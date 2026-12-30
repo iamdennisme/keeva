@@ -92,7 +92,7 @@ impl Core {
     pub(super) fn disable_enrollment(&self, id: &str) -> Reply {
         let mut reply = Reply::default();
         let planned = self.with(|s| {
-            if s.access.stopped {
+            if s.access.stopped || s.unlocked.is_none() {
                 return None;
             }
             let v = s.access.target.as_ref().filter(|v| v.id == id)?.clone();

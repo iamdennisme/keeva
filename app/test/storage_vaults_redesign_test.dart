@@ -183,6 +183,7 @@ void main() {
     api
       ..recent = [vLocal, vCloud, vLost]
       ..startup = 'v-local'
+      ..phase = AccessPhase.unlocked
       ..connections = const [
         ConnectionSummaryView(
           id: 'dav-1',
@@ -253,6 +254,7 @@ void main() {
     api
       ..recent = [vActive]
       ..startup = 'v-cloud'
+      ..phase = AccessPhase.unlocked
       ..connections = const [
         ConnectionSummaryView(
           id: 'dav-1',
@@ -905,6 +907,7 @@ void main() {
     api
       ..recent = [vOnedrive]
       ..startup = 'v-onedrive'
+      ..phase = AccessPhase.unlocked
       ..connections = const [
         ConnectionSummaryView(
           id: 'od-1',
@@ -963,7 +966,8 @@ void main() {
     final current = localVault('v-current', '个人主库');
     api
       ..recent = [current]
-      ..startup = 'v-current';
+      ..startup = 'v-current'
+      ..phase = AccessPhase.unlocked;
     final host = makeHost(tester);
     await tester.pumpWidget(
       wrap(AppSettingsPage(host: host, platform: const _TestPlatform())),
@@ -1080,5 +1084,26 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('重新授权失败，请稍后重试'), findsOneWidget);
     expect(api.reauthorizations, ['od-1']);
+  });
+
+  testWidgets('锁定态设置页隐藏密码库与存储分类', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1100, 760);
+    addTearDown(tester.view.reset);
+    final vLocal = localVault('v-local', '个人主库');
+    api
+      ..recent = [vLocal]
+      ..startup = 'v-local'
+      ..phase = AccessPhase.locked;
+    final host = makeHost(tester);
+    await tester.pumpWidget(
+      wrap(AppSettingsPage(host: host, platform: const _TestPlatform())),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('settings-category-vaults')), findsNothing);
+    expect(find.byKey(const Key('settings-category-storage')), findsNothing);
+    expect(find.byKey(const Key('settings-locked-notice')), findsOneWidget);
   });
 }

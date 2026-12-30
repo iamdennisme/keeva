@@ -147,6 +147,12 @@ fn reopening_compares_opened_file_identity_before_inheriting_enrollment() {
 fn disable_removes_registration_and_keychain_item() {
     let mut f = Fixture::new();
     let id = enrolled(&mut f);
+    // Disabling quick unlock while locked is rejected.
+    f.run(f.core.set_quick_unlock(&id, false, 0));
+    assert!(configured(&f, &id));
+    assert!(!f.platform.keychain().is_empty());
+    // Unlocking enables disabling quick unlock.
+    f.unlock(&id, PASSWORD);
     f.run(f.core.set_quick_unlock(&id, false, 0));
     assert!(!configured(&f, &id));
     assert!(f.platform.keychain().is_empty());
@@ -195,6 +201,7 @@ fn failed_sweep_delete_keeps_the_orphan_without_looping_and_next_start_removes_i
 fn disabling_quick_unlock_drops_the_registration_even_when_the_item_cannot_be_deleted() {
     let mut f = Fixture::new();
     let id = enrolled(&mut f);
+    f.unlock(&id, PASSWORD);
     support::drive_with(
         &f.core,
         &mut f.platform,
@@ -327,7 +334,7 @@ fn clamshell_unavailability_disables_quick_unlock_and_restores_after_environment
     assert_eq!(quick_unlock_action(&f, &id), Some(false));
     assert!(!f.core.access_view().auto_quick_unlock_ready);
     assert!(f.core.settings_projection().quick_unlock_configured);
-    assert!(f.core.settings_projection().can_toggle_quick_unlock);
+    assert!(!f.core.settings_projection().can_toggle_quick_unlock);
 
     let blocked = f
         .core
@@ -337,6 +344,7 @@ fn clamshell_unavailability_disables_quick_unlock_and_restores_after_environment
 
     f.unlock(&id, PASSWORD);
     assert_eq!(f.core.access_view().phase, AccessPhase::Unlocked);
+    assert!(f.core.settings_projection().can_toggle_quick_unlock);
     f.run(f.core.lock());
     assert_eq!(quick_unlock_action(&f, &id), Some(false));
 
@@ -438,9 +446,12 @@ fn enrolled_quick_unlock_stays_disabled_across_unavailable_reasons_and_can_be_di
     assert_eq!(quick_unlock_action(&f, &id), Some(false));
     assert!(!f.core.access_view().auto_quick_unlock_ready);
 
-    // 3. While biometric is unavailable, user can still disable quick unlock from Settings.
+    // 3. While biometric is unavailable and locked, quick unlock cannot be disabled;
+    //    after unlocking with password, user can disable quick unlock from Settings.
     set_biometric(&mut f, None);
     assert!(f.core.settings_projection().quick_unlock_configured);
+    assert!(!f.core.settings_projection().can_toggle_quick_unlock);
+    f.unlock(&id, "changed-synthetic-pw");
     assert!(f.core.settings_projection().can_toggle_quick_unlock);
     f.run(f.core.set_quick_unlock(&id, false, 0));
     assert!(!f.core.settings_projection().quick_unlock_configured);

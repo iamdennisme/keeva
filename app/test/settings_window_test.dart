@@ -11,6 +11,7 @@ import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/close.dart';
 import 'package:keeva/src/rust/api/menu.dart';
 import 'package:keeva/src/rust/api/remote.dart';
+import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
@@ -84,9 +85,12 @@ void main() {
 
   late MockStreamHandlerEventSink events;
 
-  Future<({List<MethodCall> calls, EffectHost host})> mountMain(
+  Future<({List<MethodCall> calls, EffectHost host, FakeUiPushHub hub})>
+  mountMain(
     WidgetTester t, {
     UiLaunchIntentView? initialIntent,
+    Future<bool> Function(String? argument)? onOpenSettingsView,
+    Future<void> Function()? onCloseSettingsView,
   }) async {
     t.view
       ..devicePixelRatio = 1
@@ -125,9 +129,16 @@ void main() {
       detachUiFn: hub.detach,
     );
     addTearDown(host.dispose);
-    await t.pumpWidget(bindMainWindow(host, platform));
+    await t.pumpWidget(
+      bindMainWindow(
+        host,
+        platform,
+        onOpenSettingsView: onOpenSettingsView,
+        onCloseSettingsView: onCloseSettingsView,
+      ),
+    );
     await t.pumpAndSettle();
-    return (calls: calls, host: host);
+    return (calls: calls, host: host, hub: hub);
   }
 
   setUp(() {
@@ -243,6 +254,41 @@ void main() {
     api.pending!.complete(const QuickUnlockOutcomeView.unchanged());
     await t.pumpAndSettle();
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.byType(AppSettingsPage), findsNothing);
+  });
+
+  testWidgets('桌面端锁屏、手动与空闲锁定时均强制调用 onCloseSettingsView', (t) async {
+    for (final reason in [
+      LockReasonView.screenLocked,
+      LockReasonView.manual,
+      LockReasonView.idle,
+    ]) {
+      unlockFixture();
+      var closeCalls = 0;
+      final mounted = await mountMain(
+        t,
+        onOpenSettingsView: (_) async => true,
+        onCloseSettingsView: () async {
+          closeCalls++;
+        },
+      );
+      mounted.hub.emitNotice(GlobalNoticeView.locked(reason: reason));
+      await t.pumpAndSettle();
+      expect(closeCalls, 1, reason: 'reason=$reason');
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('单窗口模式锁屏事件自动关闭设置页', (t) async {
+    unlockFixture();
+    final mounted = await mountMain(
+      t,
+      initialIntent: UiLaunchIntentView.openSettings,
+    );
+    expect(find.byType(AppSettingsPage), findsOneWidget);
+    mounted.hub.emitNotice(
+      const GlobalNoticeView.locked(reason: LockReasonView.screenLocked),
+    );
     await t.pumpAndSettle();
     expect(find.byType(AppSettingsPage), findsNothing);
   });

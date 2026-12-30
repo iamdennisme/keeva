@@ -118,11 +118,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
     if (initialCategory != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        if (initialCategory.section != null) {
-          _openVaultCategory(initialCategory);
-        } else {
-          _openCategory(initialCategory);
-        }
+        _openInitialOrArgumentCategory(initialCategory);
       });
     }
   }
@@ -139,16 +135,32 @@ class AppSettingsPageState extends State<AppSettingsPage> {
     if (!mounted) return;
     final category = _categoryForArgument(argument);
     if (category == null) return;
+    _openInitialOrArgumentCategory(category);
+  }
+
+  void _openInitialOrArgumentCategory(SettingsCategory category) {
     if (category.section != null) {
       _openVaultCategory(category);
-    } else {
-      _openCategory(category);
+      return;
     }
+    if (!_isCategoryAllowed(category)) {
+      _selected = SettingsCategory.appearance;
+      _librarySection = null;
+      _compactDetail = false;
+      _toast(_l10n.settingsOpenVaultFirst);
+      return;
+    }
+    _openCategory(category);
   }
 
   void _onCoordinatorChanged() {
     if (!mounted) return;
     _syncControlsBusy();
+    if (!_isCategoryAllowed(_selected)) {
+      _selected = SettingsCategory.appearance;
+      _librarySection = null;
+      _compactDetail = false;
+    }
     setState(() {});
   }
 
@@ -237,6 +249,18 @@ class AppSettingsPageState extends State<AppSettingsPage> {
 
   bool get hasUnsubmittedInput =>
       _libraryKey.currentState?.hasUnsubmittedInput ?? false;
+
+  bool _isCategoryAllowed(
+    SettingsCategory category, [
+    AppSettingsSnapshot? snapshot,
+  ]) {
+    final snap = snapshot ?? _coordinator.snapshot;
+    return isSettingsCategoryAllowed(
+      category,
+      access: snap.access,
+      library: snap.library,
+    );
+  }
 
   void _openVaultCategory(SettingsCategory category) {
     if (!canRequestClose) return;
@@ -425,7 +449,8 @@ class AppSettingsPageState extends State<AppSettingsPage> {
   };
 
   void _openCategory(SettingsCategory category) {
-    if (_settingsBusy ||
+    if (!_isCategoryAllowed(category) ||
+        _settingsBusy ||
         _libraryKey.currentState?.finishFieldEditing() == false) {
       return;
     }
@@ -555,6 +580,10 @@ class AppSettingsPageState extends State<AppSettingsPage> {
     required AppSettingsSnapshot snapshot,
   }) {
     final contentPadding = settingsDetailContentPadding(context, compact);
+    final lockedRestricted = isSettingsLockedRestricted(snapshot.access);
+    final effectiveSelected = _isCategoryAllowed(_selected, snapshot)
+        ? _selected
+        : SettingsCategory.appearance;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -567,7 +596,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
             autofocus: routeCanPop,
             child: SettingsNavigationPane(
               compact: compact,
-              selected: _selected,
+              selected: effectiveSelected,
               busy: _controlsBusy,
               canLeaveRoute: routeCanPop,
               projection: snapshot.projection,
@@ -579,6 +608,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
               androidAutofillNeedsAttention:
                   _isAndroid == true &&
                   _androidFillStatus?.needsAttention == true,
+              lockedRestricted: lockedRestricted,
               library: snapshot.library,
               writable: snapshot.writable,
               navFocus: _focus.navFocus,
@@ -598,18 +628,18 @@ class AppSettingsPageState extends State<AppSettingsPage> {
             showBack: detailOnly,
             canLeaveRoute: routeCanPop,
             busy: _controlsBusy,
-            selected: _selected,
+            selected: effectiveSelected,
             titleFocusNode: _focus.detailHeading,
             backFocusNode: _focus.backFocus,
             onBack: _returnToCategories,
             onLeaveRoute: () => unawaited(_leaveRoute()),
-            headerActions: _headerActionsFor(_selected),
+            headerActions: _headerActionsFor(effectiveSelected),
             onPrepareLeaveRoute: _prepareLeaveRoute,
             onCancelLeavePointer: _cancelLeavePointer,
             contentPadding: contentPadding,
-            applicationChild: _selected.section == null
+            applicationChild: effectiveSelected.section == null
                 ? buildApplicationSettingsSection(
-                    category: _selected,
+                    category: effectiveSelected,
                     compact: compact,
                     snapshot: snapshot,
                     coordinator: _coordinator,
@@ -626,7 +656,7 @@ class AppSettingsPageState extends State<AppSettingsPage> {
               context: context,
               libraryKey: _libraryKey,
               section: _librarySection,
-              selected: _selected,
+              selected: effectiveSelected,
               compact: compact,
               showBack: detailOnly,
               contentPadding: contentPadding,

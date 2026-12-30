@@ -22,6 +22,29 @@ impl Core {
             .unwrap_or_default()
     }
 
+    pub(in crate::session) fn sensitive_settings_locked_in(&self, state: &State) -> bool {
+        if state.unlocked.is_some() {
+            return false;
+        }
+        if matches!(
+            state.phase(),
+            AccessPhase::Locked
+                | AccessPhase::Unlocking
+                | AccessPhase::Checking
+                | AccessPhase::Restoring
+        ) {
+            return true;
+        }
+        state.access.target.is_some()
+            || self
+                .recent()
+                .is_some_and(|recent| !recent.all_entries().is_empty())
+    }
+
+    pub(in crate::session) fn sensitive_settings_locked(&self) -> bool {
+        self.with(|state| self.sensitive_settings_locked_in(state))
+    }
+
     fn project_oauth_provider(
         &self,
         snapshot: &crate::SettingsSnapshot,
@@ -74,9 +97,9 @@ impl Core {
                     && self.recent().and_then(|r| r.registration(&v.id)).is_some()
             });
             let can_toggle_quick_unlock = !state.access.stopped
+                && state.unlocked.is_some()
                 && (quick_unlock_configured
-                    || (state.unlocked.is_some()
-                        && state.quick.pending.is_none()
+                    || (state.quick.pending.is_none()
                         && state.access.biometric.is_some()
                         && target.is_some_and(|v| v.identity.is_some())));
             SettingsProjection {
@@ -357,12 +380,18 @@ impl Core {
     }
 
     pub fn set_unlock_landing(&self, landing: crate::UnlockLanding) -> bool {
+        if self.sensitive_settings_locked() {
+            return false;
+        }
         self.update_settings_logged(DiagnosticReason::SettingUnlockLanding, |s| {
             s.unlock_landing = landing
         })
     }
 
     pub fn set_idle_timeout(&self, timeout: crate::IdleTimeout) -> bool {
+        if self.sensitive_settings_locked() {
+            return false;
+        }
         self.update_settings_then_logged(
             DiagnosticReason::SettingIdleTimeout,
             |s| s.idle_timeout = timeout,
@@ -371,6 +400,9 @@ impl Core {
     }
 
     pub fn set_lock_on_screen_sleep(&self, enabled: bool) -> bool {
+        if self.sensitive_settings_locked() {
+            return false;
+        }
         self.update_settings_then_logged(
             DiagnosticReason::SettingLockOnScreenSleep,
             |s| s.lock_on_screen_sleep = enabled,
@@ -379,6 +411,9 @@ impl Core {
     }
 
     pub fn set_clipboard_timeout(&self, timeout: crate::ClipboardTimeout) -> bool {
+        if self.sensitive_settings_locked() {
+            return false;
+        }
         self.update_settings_then_logged(
             DiagnosticReason::SettingClipboardTimeout,
             |s| s.clipboard_timeout = timeout,

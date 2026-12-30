@@ -1133,19 +1133,51 @@ fn settings_projection_aggregates_settings_and_quick_unlock_enablement() {
     core.lock();
     let locked_proj = core.settings_projection();
     assert!(locked_proj.quick_unlock_configured);
-    assert!(locked_proj.can_toggle_quick_unlock);
+    assert!(!locked_proj.can_toggle_quick_unlock);
 
-    core.with(|state| {
-        state.access.target.as_mut().unwrap().identity = None;
-        state.access.suspended.clear();
-    });
+    // Locked disable must be ignored.
     core.set_quick_unlock(&id, false, 16);
+    assert!(core.settings_projection().quick_unlock_configured);
+
+    // Unlock with matching identity to disable quick unlock, then re-unlock without identity.
+    let unlock_to_disable = core.submit_access_at(
+        AccessIntent::UnlockWithPassword {
+            id: id.clone(),
+            secret: Zeroizing::new("synthetic-secret".into()),
+        },
+        17,
+    );
+    let unlock_disable_token = unlock_to_disable
+        .effects
+        .into_iter()
+        .find_map(|e| match e {
+            Effect::ReadFile { token, .. } => Some(token),
+            _ => None,
+        })
+        .unwrap();
+    core.report(
+        Outcome::FileRead {
+            token: unlock_disable_token,
+            result: Ok(FileRead {
+                bytes: Zeroizing::new(std::fs::read(&file).unwrap()),
+                identity: Some(FileIdentity {
+                    scope: "test".into(),
+                    value: "local-id".into(),
+                }),
+                writable: Some(true),
+            }),
+        },
+        18,
+    );
+    assert!(core.settings_projection().can_toggle_quick_unlock);
+    core.set_quick_unlock(&id, false, 19);
+    core.lock();
     let unlock_again = core.submit_access_at(
         AccessIntent::UnlockWithPassword {
             id,
             secret: Zeroizing::new("synthetic-secret".into()),
         },
-        17,
+        20,
     );
     let unlock_again_token = unlock_again
         .effects
@@ -1164,7 +1196,7 @@ fn settings_projection_aggregates_settings_and_quick_unlock_enablement() {
                 writable: Some(true),
             }),
         },
-        18,
+        21,
     );
     let no_identity_proj = core.settings_projection();
     assert!(!no_identity_proj.quick_unlock_configured);
@@ -2226,4 +2258,98 @@ fn add_webdav_connection_rejects_invalid_credentials_before_keychain_put() {
             .any(|effect| matches!(effect, Effect::KeychainPut { .. }))
     );
     assert!(core.with(|state| state.connections.pending.is_some()));
+}
+
+#[test]
+fn locked_state_blocks_sensitive_settings_and_allows_appearance_and_updates() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Arc::new(keeva_platform::MemoryAppStorage::new());
+    let core = Core::new();
+    core.start(storage);
+    // Fresh Welcome state (no vaults) allows initial settings configuration.
+    assert!(core.set_idle_timeout(crate::IdleTimeout::FifteenMinutes));
+    assert!(core.set_diagnostic_logging_enabled(true));
+    let conn = ConnectionRecord::webdav(
+        "conn-dav".into(),
+        "DAV".into(),
+        "https://dav.example.invalid/".into(),
+        "remote-connection-v1:conn-dav".into(),
+    );
+    core.connections().unwrap().upsert(conn).unwrap();
+
+    // Unlock a vault, then lock so AccessPhase::Locked holds.
+    unlock_fixture(&core, dir.path(), &fixture(), PASSWORD, 100);
+    let id = core.access_view().target.unwrap().id;
+    core.lock();
+    assert_eq!(core.access_view().phase, AccessPhase::Locked);
+
+    // Allowed while locked: Appearance + About/Updates.
+    assert!(core.set_color_style(crate::ColorStyle::Emerald));
+    assert!(core.set_appearance_mode(crate::AppearanceMode::Dark));
+    assert!(core.set_app_language(crate::AppLanguage::En));
+    assert!(core.set_surface_material(crate::SurfaceMaterial::Standard));
+    assert!(core.set_icon_pack(crate::IconPack::Solar));
+    assert!(core.set_auto_check_updates(false));
+    assert!(core.set_last_update_check_ms(Some(1234)));
+
+    // Blocked while locked: Security, Data, Backup, Relocate, Diagnostics, Autofill, AutoType, UnlockLanding.
+    assert!(!core.set_unlock_landing(crate::UnlockLanding::Totp));
+    assert!(!core.set_idle_timeout(crate::IdleTimeout::OneMinute));
+    assert!(!core.set_lock_on_screen_sleep(false));
+    assert!(!core.set_clipboard_timeout(crate::ClipboardTimeout::FifteenSeconds));
+    assert!(!core.set_diagnostic_logging_enabled(false));
+    assert!(!core.diagnostic_status().can_export);
+    assert!(!core.diagnostic_status().can_clear);
+    assert_eq!(
+        core.export_diagnostic_logs().unwrap_err(),
+        crate::DiagnosticExportError::Unavailable
+    );
+    assert_eq!(
+        core.clear_diagnostic_logs().unwrap_err(),
+        crate::DiagnosticClearError::Unavailable
+    );
+    assert_eq!(
+        core.delete_connection("conn-dav").unwrap_err(),
+        RemoteError::Unsupported
+    );
+    assert_eq!(
+        core.begin_backup_configure_local(&id, 200).unwrap_err(),
+        crate::backup::BackupError::VaultUnavailable
+    );
+    assert_eq!(
+        core.begin_backup_configure_remote(&id, "conn-dav", "/", 200)
+            .unwrap_err(),
+        crate::backup::BackupError::VaultUnavailable
+    );
+    assert_eq!(
+        core.run_vault_backup_now(&id, 200).unwrap_err(),
+        crate::backup::BackupError::VaultUnavailable
+    );
+    assert_eq!(
+        core.remove_vault_backup(&id).unwrap_err(),
+        crate::backup::BackupError::VaultUnavailable
+    );
+    assert_eq!(
+        core.reveal_vault_backup(&id).unwrap_err(),
+        crate::backup::BackupError::VaultUnavailable
+    );
+    assert_eq!(
+        core.vault_relocate_snapshot(&id).unwrap_err(),
+        relocate::RelocateError::Busy
+    );
+    assert_eq!(
+        core.begin_relocate_local_pick(&id).unwrap_err(),
+        relocate::RelocateError::Busy
+    );
+    let af = core.autofill_set_enabled(true);
+    assert!(af.effects.is_empty() && af.events.is_empty());
+    let revoke = core.autofill_revoke_client("client-1");
+    assert!(revoke.effects.is_empty() && revoke.events.is_empty());
+    let approve = core.autofill_decide_pairing("pair-1", true);
+    assert!(approve.effects.is_empty() && approve.events.is_empty());
+    let mut autotype = core.autotype_settings();
+    autotype.enabled = true;
+    let at = core.set_autotype_settings(autotype);
+    assert!(at.effects.is_empty() && at.events.is_empty());
+    assert!(!core.autotype_settings().enabled);
 }

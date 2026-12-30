@@ -1284,24 +1284,40 @@ void main() {
     expect(find.byKey(const Key('quick-unlock-none')), findsOneWidget);
   });
 
-  testWidgets('已锁定且未开启：开关关闭且不可用', (tester) async {
+  testWidgets('已锁定且未开启：隐藏安全分类并显示锁定提示', (tester) async {
     api.unlocked = false;
-    await pump(tester, openSecurity: true);
-    expect(row(tester).value, isFalse);
-    expect(row(tester).onChanged, isNull);
+    await pump(tester);
+    expect(keyed('settings-category-security'), findsNothing);
+    expect(keyed('settings-locked-notice'), findsOneWidget);
   });
 
-  testWidgets('已锁定且已开启：可以关闭，提交关闭意图', (tester) async {
+  testWidgets('已锁定且已开启：隐藏安全、数据、高级与自动填充分类，仅保留外观与关于并阻止深链参数', (tester) async {
     api
       ..unlocked = false
       ..configured = true;
-    await pump(tester, openSecurity: true);
-    expect(row(tester).value, isTrue);
-    expect(row(tester).onChanged, isNotNull);
-    await tester.tap(find.byKey(const Key('quick-unlock-switch')));
+    await pump(tester, initialArgument: 'autofill');
+    expect(keyed('settings-category-appearance'), findsOneWidget);
+    expect(keyed('settings-category-about'), findsOneWidget);
+    expect(keyed('settings-locked-notice'), findsOneWidget);
+    for (final hidden in [
+      'security',
+      'autofill',
+      'vaults',
+      'storage',
+      'advanced',
+      'general',
+      'credentials',
+      'transfer',
+    ]) {
+      expect(keyed('settings-category-$hidden'), findsNothing, reason: hidden);
+    }
+    expect(keyed('settings-detail-appearance'), findsOneWidget);
+    final page = tester.state<AppSettingsPageState>(
+      find.byType(AppSettingsPage),
+    );
+    page.openArgument('vault-general');
     await tester.pumpAndSettle();
-    expect(api.disabled, ['a']);
-    expect(row(tester).value, isFalse);
+    expect(keyed('settings-detail-appearance'), findsOneWidget);
   });
 
   testWidgets('已解锁：打开开关提交开启意图，进行中不可再点', (tester) async {

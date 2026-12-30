@@ -483,6 +483,7 @@
   "passkeyOverwriteDetail": "旧密钥会保留在历史记录中。",
   "settingsPreferenceSaveFailed": "无法保存此设置，已恢复原值，请稍后重试",
   "settingsOpenVaultFirst": "请先打开并解锁密码库",
+  "settingsLockedNotice": "解锁后查看更多设置",
   "settingsCloseTitle": "关闭设置",
   "settingsBackTitle": "返回设置",
   "settingsCategoriesLabel": "设置分类",

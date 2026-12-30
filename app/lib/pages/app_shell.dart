@@ -46,11 +46,13 @@ class AppShell extends StatefulWidget {
     required this.platform,
     this.dismissOverlays,
     this.onOpenSettingsView,
+    this.onCloseSettingsView,
   });
   final EffectHost host;
   final PlatformChannel platform;
   final VoidCallback? dismissOverlays;
   final Future<bool> Function(String? argument)? onOpenSettingsView;
+  final Future<void> Function()? onCloseSettingsView;
 
   @override
   State<AppShell> createState() => AppShellState();
@@ -589,12 +591,18 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _dismissSettings();
       _coordinator.setSettingsOpen(false);
     }
+    if (widget.onCloseSettingsView case final closeSettingsView?) {
+      unawaited(closeSettingsView());
+    }
     _activeWorkspace?.dismissTransientPanels();
     widget.dismissOverlays?.call();
   }
 
   void _dismissLockedUi() {
     _dismissSettings();
+    if (widget.onCloseSettingsView case final closeSettingsView?) {
+      unawaited(closeSettingsView());
+    }
     widget.dismissOverlays?.call();
   }
 

@@ -223,12 +223,6 @@ class VaultPickerMenuState extends State<VaultPickerMenu> {
     return VaultInfoPanel(
       vault: v,
       backup: backup,
-      onRetryBackup: backup?.status == BackupStatusKindView.failed
-          ? () {
-              onClose();
-              unawaited(runVaultBackupNow(vaultId: v.id));
-            }
-          : null,
       anchor: anchor,
       beside: beside,
       groupId: _menu,

@@ -564,8 +564,10 @@ fn mid_request_autofill_disconnect_clears_inflight_and_allows_reconnect() {
     });
     let mut f = Fixture::new();
     f.platform.add_file("/syn/af.kdbx", &vault_bytes, true);
-    let _id = f.open("/syn/af.kdbx");
+    let id = f.open("/syn/af.kdbx");
+    f.unlock(&id, PASSWORD);
     let mut client = AutofillClient::pair(&mut f, 15);
+    f.run(f.core.lock());
     let first_conn = client.connection_id.clone();
 
     // Send a query while locked (queues an unlock-wait request), then disconnect mid-request.

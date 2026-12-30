@@ -65,6 +65,7 @@ KeevaApp bindMainWindow(
   EffectHost host,
   PlatformChannel platform, {
   Future<bool> Function(String? argument)? onOpenSettingsView,
+  Future<void> Function()? onCloseSettingsView,
 }) {
   final navigator = GlobalKey<NavigatorState>();
   final shell = GlobalKey<AppShellState>();
@@ -83,6 +84,7 @@ KeevaApp bindMainWindow(
     navigatorKey: navigator,
     shellKey: shell,
     onOpenSettingsView: onOpenSettingsView,
+    onCloseSettingsView: onCloseSettingsView,
   );
 }
 
@@ -108,6 +110,7 @@ class _MultiViewKeevaRootState extends State<MultiViewKeevaRoot>
     widget.host,
     widget.platform,
     onOpenSettingsView: _openSettingsView,
+    onCloseSettingsView: _forceCloseSettingsView,
   );
   late final StreamSubscription<Map<Object?, Object?>> _viewEvents;
   final _settingsNavigator = GlobalKey<NavigatorState>();
@@ -171,6 +174,7 @@ class _MultiViewKeevaRootState extends State<MultiViewKeevaRoot>
           _settingsPage.currentState?.openArgument(argument);
         }
       case 'settingsViewClosed':
+        _confirmingSettingsClose = false;
         if (_settingsViewId != null) {
           setState(() {
             _settingsViewId = null;
@@ -179,6 +183,18 @@ class _MultiViewKeevaRootState extends State<MultiViewKeevaRoot>
         }
       case 'settingsViewCloseRequested':
         unawaited(_requestSettingsClose());
+    }
+  }
+
+  Future<void> _forceCloseSettingsView() async {
+    if (_settingsViewId == null) return;
+    _confirmingSettingsClose = false;
+    await widget.platform.closeSettingsView();
+    if (mounted && _settingsViewId != null) {
+      setState(() {
+        _settingsViewId = null;
+        _settingsArgument = null;
+      });
     }
   }
 
@@ -529,6 +545,7 @@ class KeevaApp extends StatefulWidget {
     this.navigatorKey,
     this.shellKey,
     this.onOpenSettingsView,
+    this.onCloseSettingsView,
   }) : fillBridge = null,
        fillController = null,
        autofillHomeKey = null,
@@ -543,7 +560,8 @@ class KeevaApp extends StatefulWidget {
     this.autofillHomeKey,
     this.navigatorObservers = const [],
   }) : shellKey = null,
-       onOpenSettingsView = null;
+       onOpenSettingsView = null,
+       onCloseSettingsView = null;
 
   final EffectHost host;
   final PlatformChannel platform;
@@ -554,6 +572,7 @@ class KeevaApp extends StatefulWidget {
   final GlobalKey? autofillHomeKey;
   final List<NavigatorObserver> navigatorObservers;
   final Future<bool> Function(String? argument)? onOpenSettingsView;
+  final Future<void> Function()? onCloseSettingsView;
 
   @override
   State<KeevaApp> createState() => _KeevaAppState();
@@ -641,6 +660,7 @@ class _KeevaAppState extends State<KeevaApp> with WidgetsBindingObserver {
       platform: widget.platform,
       dismissOverlays: _mainRoutes.dismissOverlays,
       onOpenSettingsView: widget.onOpenSettingsView,
+      onCloseSettingsView: widget.onCloseSettingsView,
     );
   }
 

@@ -6,6 +6,9 @@ use super::{
 
 impl Core {
     pub fn set_diagnostic_logging_enabled(&self, enabled: bool) -> bool {
+        if self.sensitive_settings_locked() {
+            return false;
+        }
         let op_id = self.diagnostics.next_op_id();
         if self.diagnostics.is_enabled() {
             self.diagnostics.record(
@@ -70,18 +73,23 @@ impl Core {
     }
 
     pub fn diagnostic_status(&self) -> DiagnosticStatus {
-        let (started, stopped, export_in_progress, last_export) = self.with(|state| {
+        let (started, stopped, locked, export_in_progress, last_export) = self.with(|state| {
             (
                 state.access.started,
                 state.access.stopped,
+                self.sensitive_settings_locked_in(state),
                 state.exports.pending_diagnostic.is_some(),
                 state.exports.last_diagnostic,
             )
         });
         let has_logs = self.diagnostics.has_logs_state().ok();
         let clearing = self.diagnostics.is_clearing();
-        let can_use_logs =
-            started && !stopped && has_logs != Some(false) && !clearing && !export_in_progress;
+        let can_use_logs = started
+            && !stopped
+            && !locked
+            && has_logs != Some(false)
+            && !clearing
+            && !export_in_progress;
         DiagnosticStatus {
             enabled: self.diagnostics.is_enabled(),
             has_logs,
@@ -99,7 +107,10 @@ impl Core {
         }
         let has_logs = self.diagnostics.has_logs_state();
         self.with(|state| {
-            if state.access.stopped || !state.access.started {
+            if state.access.stopped
+                || !state.access.started
+                || self.sensitive_settings_locked_in(state)
+            {
                 return Err(DiagnosticExportError::Unavailable);
             }
             if state.exports.pending_diagnostic.is_some() {
@@ -143,6 +154,9 @@ impl Core {
     }
 
     pub fn clear_diagnostic_logs(&self) -> Result<(), DiagnosticClearError> {
+        if self.sensitive_settings_locked() {
+            return Err(DiagnosticClearError::Unavailable);
+        }
         self.diagnostics.clear()
     }
 

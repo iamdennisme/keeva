@@ -36,6 +36,30 @@ Map<UnlockLandingView, String> unlockLandingOptions(AppLocalizations l10n) => {
   UnlockLandingView.lastSection: l10n.settingsUnlockLandingLastSection,
 };
 
+bool isSettingsLockedRestricted(AccessView access) {
+  if (access.phase == AccessPhase.unlocked) return false;
+  if (access.phase == AccessPhase.locked ||
+      access.phase == AccessPhase.unlocking ||
+      access.phase == AccessPhase.checking ||
+      access.phase == AccessPhase.restoring) {
+    return true;
+  }
+  return access.target != null || access.recent.isNotEmpty;
+}
+
+bool isSettingsCategoryAllowed(
+  SettingsCategory category, {
+  required AccessView access,
+  required LibrarySettingsView? library,
+}) {
+  if (category.section != null) return library != null;
+  if (isSettingsLockedRestricted(access)) {
+    return category == SettingsCategory.appearance ||
+        category == SettingsCategory.about;
+  }
+  return true;
+}
+
 enum SettingsCategory {
   appearance(IdentityGlyph.palette),
   security(IdentityGlyph.timer),
@@ -149,6 +173,7 @@ class SettingsNavigationPane extends StatelessWidget {
     this.vaultCount = 0,
     this.storageCount = 0,
     this.androidAutofillNeedsAttention = false,
+    this.lockedRestricted = false,
     required this.library,
     required this.writable,
     required this.navFocus,
@@ -169,6 +194,7 @@ class SettingsNavigationPane extends StatelessWidget {
   final int vaultCount;
   final int storageCount;
   final bool androidAutofillNeedsAttention;
+  final bool lockedRestricted;
   final LibrarySettingsView? library;
   final bool writable;
   final Map<SettingsCategory, FocusNode> navFocus;
@@ -235,6 +261,20 @@ class SettingsNavigationPane extends StatelessWidget {
   }
 
   Widget _buildCategories(AppLocalizations l10n, KUi ui, bool hasAutofill) {
+    if (lockedRestricted) {
+      return Column(
+        spacing: KSpace.lg,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _categoryGroup(l10n, ui, compact, l10n.settingsGroupPreferences, [
+            SettingsCategory.appearance,
+          ]),
+          _categoryGroup(l10n, ui, compact, l10n.settingsGroupSystem, [
+            SettingsCategory.about,
+          ]),
+        ],
+      );
+    }
     return Column(
       spacing: KSpace.lg,
       children: [
@@ -261,6 +301,45 @@ class SettingsNavigationPane extends StatelessWidget {
           SettingsCategory.about,
         ]),
       ],
+    );
+  }
+
+  Widget _buildLockedFooter(
+    AppLocalizations l10n,
+    KUi ui, {
+    required bool compact,
+    required EdgeInsetsDirectional padding,
+  }) {
+    final content = Row(
+      mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+      spacing: KSpace.xs,
+      children: [
+        GlyphIcon(
+          Glyph.lock,
+          size: KIconSize.sm,
+          color: ui.colors.onSurfaceVariant,
+        ),
+        Flexible(
+          child: Text(
+            l10n.settingsLockedNotice,
+            style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
+          ),
+        ),
+      ],
+    );
+    if (compact) {
+      return Padding(
+        key: const Key('settings-locked-notice'),
+        padding: padding,
+        child: Center(child: content),
+      );
+    }
+    return DecoratedBox(
+      key: const Key('settings-locked-notice'),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: ui.colors.outline)),
+      ),
+      child: Padding(padding: padding, child: content),
     );
   }
 
@@ -310,7 +389,16 @@ class SettingsNavigationPane extends StatelessWidget {
             horizontal + endInset,
             vertical + chrome.bottom,
           ),
-          children: [categories],
+          children: [
+            categories,
+            if (lockedRestricted)
+              _buildLockedFooter(
+                l10n,
+                ui,
+                compact: true,
+                padding: const EdgeInsetsDirectional.only(top: KSpace.lg),
+              ),
+          ],
         ),
       );
     }
@@ -331,11 +419,25 @@ class SettingsNavigationPane extends StatelessWidget {
                 horizontal + chrome.start,
                 topBar - chrome.top,
                 horizontal + endInset,
-                vertical + chrome.bottom,
+                lockedRestricted ? KSpace.lg : vertical + chrome.bottom,
               ),
               children: [categories],
             ),
           ),
+          if (lockedRestricted)
+            _buildLockedFooter(
+              l10n,
+              ui,
+              compact: false,
+              padding: EdgeInsetsDirectional.fromSTEB(
+                horizontal +
+                    chrome.start +
+                    (ui.touch ? KSpace.sm : KSpace.rowGap),
+                KSpace.md,
+                horizontal + endInset + (ui.touch ? KSpace.sm : KSpace.rowGap),
+                vertical + chrome.bottom,
+              ),
+            ),
         ],
       ),
     );

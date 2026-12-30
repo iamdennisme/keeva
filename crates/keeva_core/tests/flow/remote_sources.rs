@@ -175,7 +175,6 @@ fn offline_unlock_uses_the_callers_clock_for_idle_locking() {
         )
         .unwrap();
     fixture.restart();
-    assert!(fixture.core.set_idle_timeout(IdleTimeout::OneMinute));
     fixture.run(fixture.core.open_offline_cache(vault_id, 100_000).unwrap());
     let reply = fixture.core.submit_access_at(
         AccessIntent::UnlockWithPassword {
@@ -186,6 +185,7 @@ fn offline_unlock_uses_the_callers_clock_for_idle_locking() {
     );
     assert!(reply.events.contains(&Event::Unlocked));
     fixture.run(reply);
+    assert!(fixture.core.set_idle_timeout(IdleTimeout::OneMinute));
     fixture.run(fixture.core.activity(100_500));
     assert!(
         fixture.core.access_view().phase == AccessPhase::Unlocked,
@@ -654,7 +654,7 @@ fn deleting_a_connection_removes_only_its_ciphertext_caches() {
     use keeva_core::VaultSource;
     use keeva_core::remote::cache::{CacheMetadata, RemoteCacheStore};
     let mut fixture = Fixture::new();
-    fixture.open("/syn/a.kdbx");
+    let local_id = fixture.open("/syn/a.kdbx");
     connect_fixture(&mut fixture);
     let first = fixture.core.list_connections()[0].id.clone();
     connect_fixture(&mut fixture);
@@ -691,6 +691,7 @@ fn deleting_a_connection_removes_only_its_ciphertext_caches() {
             .unwrap();
     }
     fixture.restart();
+    fixture.unlock(&local_id, super::support::PASSWORD);
     fixture.run(fixture.core.delete_connection(&first).unwrap());
     let cache = RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()));
     assert!(
@@ -783,7 +784,7 @@ fn failed_ciphertext_file_cleanup_reports_storage_without_dropping_connection_ef
     use keeva_core::VaultSource;
     use keeva_core::remote::cache::{CacheMetadata, RemoteCacheStore};
     let mut fixture = Fixture::new();
-    fixture.open("/syn/a.kdbx");
+    let local_id = fixture.open("/syn/a.kdbx");
     connect_fixture(&mut fixture);
     let connection = fixture.core.list_connections()[0].id.clone();
     let source = VaultSource::WebDav {
@@ -812,6 +813,7 @@ fn failed_ciphertext_file_cleanup_reports_storage_without_dropping_connection_ef
         .unwrap();
     std::fs::remove_file(&ciphertext).unwrap();
     std::fs::create_dir(&ciphertext).unwrap();
+    fixture.unlock(&local_id, super::support::PASSWORD);
     let reply = fixture.core.delete_connection(&connection).unwrap();
     assert!(
         reply
@@ -1146,6 +1148,7 @@ fn deleting_connection_preserves_other_credentials_and_local_vaults() {
         .clone();
     let first_account = format!("remote-connection-v1:{first}");
     let second_account = format!("remote-connection-v1:{second}");
+    fixture.unlock(&local_id, super::support::PASSWORD);
     let reply = fixture
         .core
         .delete_connection(&first)
@@ -1219,6 +1222,8 @@ fn write_access(
 
 #[test]
 fn deleting_current_remote_target_cascades_and_falls_back_to_next_or_welcome() {
+    use keeva_core::VaultSource;
+    use keeva_core::remote::cache::{CacheMetadata, RemoteCacheStore};
     let mut fixture = Fixture::new();
     fixture.open("/syn/a.kdbx");
     connect_fixture(&mut fixture);
@@ -1234,6 +1239,20 @@ fn deleting_current_remote_target_cascades_and_falls_back_to_next_or_welcome() {
         vec![remote_record("synthetic-active-remote", &id), local_record],
         vec![],
     );
+    RemoteCacheStore::load(crate::support::dir_storage(fixture.dir.path()))
+        .put(
+            &CacheMetadata {
+                vault_id: "synthetic-active-remote".into(),
+                source: VaultSource::WebDav {
+                    connection_id: id.clone(),
+                    remote_path: "/synthetic.kdbx".into(),
+                },
+                remote_version: None,
+                updated_at_ms: 10,
+            },
+            &super::support::synthetic_vault(),
+        )
+        .unwrap();
     fixture.restart();
     assert_eq!(
         fixture
@@ -1244,6 +1263,13 @@ fn deleting_current_remote_target_cascades_and_falls_back_to_next_or_welcome() {
             .map(|target| target.id.as_str()),
         Some("synthetic-active-remote")
     );
+    fixture.run(
+        fixture
+            .core
+            .open_offline_cache("synthetic-active-remote", 20)
+            .unwrap(),
+    );
+    fixture.unlock("synthetic-active-remote", super::support::PASSWORD);
     let reply = fixture
         .core
         .delete_connection(&id)
@@ -1292,7 +1318,28 @@ fn deleting_current_remote_target_cascades_and_falls_back_to_next_or_welcome() {
         vec![remote_record("synthetic-only-remote", &id2)],
         vec![],
     );
+    RemoteCacheStore::load(crate::support::dir_storage(only_remote.dir.path()))
+        .put(
+            &CacheMetadata {
+                vault_id: "synthetic-only-remote".into(),
+                source: VaultSource::WebDav {
+                    connection_id: id2.clone(),
+                    remote_path: "/synthetic.kdbx".into(),
+                },
+                remote_version: None,
+                updated_at_ms: 10,
+            },
+            &super::support::synthetic_vault(),
+        )
+        .unwrap();
     only_remote.restart();
+    only_remote.run(
+        only_remote
+            .core
+            .open_offline_cache("synthetic-only-remote", 20)
+            .unwrap(),
+    );
+    only_remote.unlock("synthetic-only-remote", super::support::PASSWORD);
     let reply2 = only_remote
         .core
         .delete_connection(&id2)
@@ -1370,7 +1417,7 @@ fn deleting_connection_of_unlocked_remote_vault_locks_and_falls_back_without_rem
 #[test]
 fn deleting_remote_registrations_releases_only_exclusive_keys_and_quick_accounts() {
     let mut fixture = Fixture::new();
-    fixture.open("/syn/a.kdbx");
+    let local_id = fixture.open("/syn/a.kdbx");
     connect_fixture(&mut fixture);
     let id = fixture.core.list_connections()[0].id.clone();
     fixture
@@ -1413,6 +1460,12 @@ fn deleting_remote_registrations_releases_only_exclusive_keys_and_quick_accounts
     }
     write_access(&fixture, vec![local], vec![remote, shared_remote]);
     fixture.restart();
+    fixture
+        .platform
+        .add_file("/syn/helper.kdbx", &super::support::synthetic_vault(), true);
+    let helper_id = fixture.open("/syn/helper.kdbx");
+    let _ = local_id;
+    fixture.unlock(&helper_id, super::support::PASSWORD);
     let reply = fixture
         .core
         .delete_connection(&id)
@@ -1456,6 +1509,11 @@ fn deleting_remote_registrations_releases_only_exclusive_keys_and_quick_accounts
             .keychain()
             .contains_key("synthetic-local-quick"),
         "local registration must retain its quick credential"
+    );
+    fixture.run(
+        fixture
+            .core
+            .submit_access_at(keeva_core::AccessIntent::ForgetRecent(helper_id), 0),
     );
     fixture.restart();
     assert!(
@@ -1621,7 +1679,8 @@ fn failed_connection_deletion_commit_preserves_metadata_and_secret() {
 #[test]
 fn failed_recent_deletion_commit_keeps_connection_cleanup_effects() {
     let mut fixture = Fixture::new();
-    fixture.open("/syn/a.kdbx");
+    let local_id = fixture.open("/syn/a.kdbx");
+    fixture.unlock(&local_id, super::support::PASSWORD);
     connect_fixture(&mut fixture);
     let id = fixture.core.list_connections()[0].id.clone();
     std::fs::remove_file(fixture.dir.path().join("access-v2.json")).unwrap();

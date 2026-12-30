@@ -327,6 +327,9 @@ impl Core {
     }
 
     pub fn autofill_set_enabled(&self, enabled: bool) -> Reply {
+        if self.sensitive_settings_locked() {
+            return Reply::default();
+        }
         self.autofill_action(None, |s, now, reply| {
             if !s.stopped
                 && let Some(reg) = &mut s.registration
@@ -344,11 +347,17 @@ impl Core {
         self.autofill_action(None, |s, now, r| s.runtime.appearance_changed(self, now, r))
     }
     pub fn autofill_decide_pairing(&self, id: &str, approved: bool) -> Reply {
+        if approved && self.sensitive_settings_locked() {
+            return Reply::default();
+        }
         self.autofill_action(None, |s, now, r| {
             s.runtime.decide(self, id, approved, now, r)
         })
     }
     pub fn autofill_revoke_client(&self, id: &str) -> Reply {
+        if self.sensitive_settings_locked() {
+            return Reply::default();
+        }
         self.autofill_action(None, |s, now, r| s.runtime.revoke(self, id, now, r))
     }
     pub fn autofill_local_event(&self, event: LocalIpcEvent, now_ms: u64) -> Reply {

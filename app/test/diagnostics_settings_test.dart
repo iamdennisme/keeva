@@ -142,11 +142,7 @@ void main() {
     }
   }
 
-  for (final phase in [
-    AccessPhase.welcome,
-    AccessPhase.locked,
-    AccessPhase.unlocked,
-  ]) {
+  for (final phase in [AccessPhase.welcome, AccessPhase.unlocked]) {
     testWidgets('$phase allows changing recording when logs are empty', (
       tester,
     ) async {
@@ -160,11 +156,41 @@ void main() {
     });
   }
 
+  testWidgets('locked hides advanced diagnostics category and shows notice', (
+    tester,
+  ) async {
+    api.phase = AccessPhase.locked;
+    api.target = const VaultSummary(
+      sourceKind: VaultSourceKindView.local,
+      id: 'synthetic',
+      displayName: '合成密码库',
+      fileName: 'synthetic.kdbx',
+      directory: '',
+      readOnly: false,
+      canRevealInFileManager: false,
+    );
+    platform = _Picker();
+    host = EffectHost(platform, observeSystemEvents: false);
+    addTearDown(host.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: kTestLocalizationsDelegates,
+        supportedLocales: kTestSupportedLocales,
+        locale: kTestLocaleZh,
+        theme: keevaTheme(brightness: Brightness.light),
+        home: AppSettingsPage(host: host),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(settingsKey('settings-category-advanced'), findsNothing);
+    expect(settingsKey('settings-locked-notice'), findsOneWidget);
+  });
+
   testWidgets('unreadable retained logs allow retry and confirmed clear', (
     tester,
   ) async {
     api.hasLogs = null;
-    await open(tester, AccessPhase.locked);
+    await open(tester, AccessPhase.unlocked);
     expect(find.text('无法读取日志状态'), findsOneWidget);
     expectLogActions(tester, enabled: true);
     api.exportError = const DiagnosticExportErrorView.file(
@@ -184,7 +210,7 @@ void main() {
     tester,
   ) async {
     api.persist = false;
-    await open(tester, AccessPhase.locked);
+    await open(tester, AccessPhase.unlocked);
     await tapSettings(tester, 'diagnostics-enabled');
     expect(api.toggles, [true]);
     expect(toggle(tester).value, isFalse);
@@ -198,7 +224,7 @@ void main() {
     api
       ..enabled = true
       ..hasLogs = true;
-    await open(tester, AccessPhase.locked);
+    await open(tester, AccessPhase.unlocked);
     await tapSettings(tester, 'diagnostics-enabled');
     expect(api.toggles, [false]);
     expectLogActions(tester, enabled: true);
@@ -222,7 +248,7 @@ void main() {
       ..hasLogs = true
       ..canExport = false
       ..canClear = true;
-    await open(tester, AccessPhase.locked);
+    await open(tester, AccessPhase.unlocked);
     expect(
       tester.widget<KButton>(settingsKey('diagnostics-export')).onPressed,
       isNull,
@@ -338,7 +364,7 @@ void main() {
     tester,
   ) async {
     api.hasLogs = true;
-    await open(tester, AccessPhase.locked);
+    await open(tester, AccessPhase.unlocked);
     for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.escape]) {
       await tapSettings(tester, 'diagnostics-clear');
       expect(find.byType(KConfirmation), findsOneWidget);
@@ -365,8 +391,8 @@ void main() {
       expect(find.byType(KConfirmation), findsNothing);
       expect(api.clears, 0);
       await tapSettings(tester, 'app-settings');
-      await tapSettings(tester, 'settings-category-advanced');
-      expectLogActions(tester, enabled: true);
+      expect(settingsKey('settings-category-advanced'), findsNothing);
+      expect(settingsKey('settings-locked-notice'), findsOneWidget);
     },
   );
 
@@ -378,7 +404,7 @@ void main() {
           ..enabled = true
           ..hasLogs = true;
         if (failure) api.clearError = DiagnosticClearErrorView.io;
-        await open(tester, AccessPhase.locked);
+        await open(tester, AccessPhase.unlocked);
         await tapSettings(tester, 'diagnostics-clear');
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pumpAndSettle();
@@ -406,7 +432,7 @@ void main() {
 
   testWidgets('诊断日志合并为单一诊断日志分组并使用 SettingsActionRow 与错误反馈色', (tester) async {
     api.hasLogs = true;
-    await open(tester, AccessPhase.locked);
+    await open(tester, AccessPhase.unlocked);
     expect(find.text('诊断日志'), findsOneWidget);
     expect(find.text('本地记录'), findsNothing);
     expect(find.text('已保留的日志'), findsNothing);

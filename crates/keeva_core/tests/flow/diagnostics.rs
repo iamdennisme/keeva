@@ -92,7 +92,8 @@ fn lifecycle_fresh_and_legacy_settings_respect_toggle_across_restarts() {
     assert!(!f.core.settings().diagnostic_logging_enabled);
     assert!(!f.dir.path().join(DIAGNOSTICS_DIR_NAME).exists());
 
-    // 3. Enable logging and restart -> startup recovery is logged (switch read before recovery).
+    // 3. Enable logging while unlocked and restart -> startup recovery is logged (switch read before recovery).
+    f.unlock(&id, PASSWORD);
     assert!(f.core.set_diagnostic_logging_enabled(true));
     assert_eq!(f.core.diagnostic_status().has_logs, Some(true));
     let before_restart_ops: Vec<u64> = read_retained_records(f.dir.path())
@@ -115,7 +116,8 @@ fn lifecycle_fresh_and_legacy_settings_respect_toggle_across_restarts() {
         "op_id across restarts must not repeat from 1"
     );
 
-    // 4. Disable logging -> immediately stops new appends while preserving old files across restart.
+    // 4. Disable logging while unlocked -> immediately stops new appends while preserving old files across restart.
+    f.unlock(&id, PASSWORD);
     assert!(f.core.set_diagnostic_logging_enabled(false));
     let count_after_disable = read_retained_records(f.dir.path()).len();
     f.unlock(&id, PASSWORD);
@@ -787,11 +789,24 @@ fn status_export_failures_and_clear_preserve_logs_and_toggle() {
     assert!(f.core.set_diagnostic_logging_enabled(true));
     let id = f.open("/syn/a.kdbx");
     f.unlock(&id, PASSWORD);
-    // Lock and verify diagnostic status/export/clear work while locked AND while disabled.
+    // Lock and verify diagnostic status/export/clear/toggle are blocked while locked.
     f.run(f.core.lock());
     assert_eq!(f.core.access_view().phase, AccessPhase::Locked);
     assert_eq!(f.core.diagnostic_status().has_logs, Some(true));
+    assert!(!f.core.diagnostic_status().can_export);
+    assert!(!f.core.diagnostic_status().can_clear);
+    assert!(!f.core.set_diagnostic_logging_enabled(false));
+    assert_eq!(
+        f.core.export_diagnostic_logs().err(),
+        Some(DiagnosticExportError::Unavailable)
+    );
+    assert_eq!(
+        f.core.clear_diagnostic_logs(),
+        Err(DiagnosticClearError::Unavailable)
+    );
 
+    // Unlock to verify export/clear while disabled.
+    f.unlock(&id, PASSWORD);
     assert!(f.core.set_diagnostic_logging_enabled(false));
     assert_eq!(f.core.diagnostic_status().has_logs, Some(true));
 
@@ -1038,7 +1053,9 @@ fn close_save_late_receipts_and_fault_resilience_never_block_main_flows() {
         r.stage == DiagnosticStage::LateReceipt && r.outcome == DiagnosticOutcome::Revoked
     }));
 
+    f.unlock(&id, PASSWORD);
     assert_eq!(f.core.clear_diagnostic_logs(), Ok(()));
+    f.run(f.core.lock());
     let diag_path = f.dir.path().join(DIAGNOSTICS_DIR_NAME);
     #[cfg(unix)]
     {
@@ -1086,14 +1103,18 @@ fn close_save_late_receipts_and_fault_resilience_never_block_main_flows() {
         e,
         keeva_core::Event::Save(keeva_core::save::Event::Saved { .. })
     )));
-    f.run(f.core.lock());
-    assert_eq!(f.core.access_view().phase, AccessPhase::Locked);
-    let _ = f.core.shutdown();
-    let _ = rev;
     assert_eq!(
         f.core.clear_diagnostic_logs(),
         Err(DiagnosticClearError::Io)
     );
+    f.run(f.core.lock());
+    assert_eq!(f.core.access_view().phase, AccessPhase::Locked);
+    assert_eq!(
+        f.core.clear_diagnostic_logs(),
+        Err(DiagnosticClearError::Unavailable)
+    );
+    let _ = f.core.shutdown();
+    let _ = rev;
 }
 
 #[test]

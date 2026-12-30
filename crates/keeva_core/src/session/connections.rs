@@ -190,6 +190,9 @@ impl Core {
             if !state.access.started || state.access.stopped {
                 return Err(RemoteError::NotStarted);
             }
+            if self.sensitive_settings_locked_in(state) {
+                return Err(RemoteError::Unsupported);
+            }
             if state.connections.pending.is_some() {
                 return Err(RemoteError::Busy);
             }
@@ -218,6 +221,9 @@ impl Core {
         let raced = self.with(|state| {
             if !state.access.started || state.access.stopped {
                 return Err(RemoteError::NotStarted);
+            }
+            if self.sensitive_settings_locked_in(state) {
+                return Err(RemoteError::Unsupported);
             }
             if state.connections.pending.is_some() {
                 return Err(RemoteError::Busy);

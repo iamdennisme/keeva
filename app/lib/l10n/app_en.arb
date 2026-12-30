@@ -770,6 +770,7 @@
   "passkeyOverwriteDetail": "The previous passkey will remain in history.",
   "settingsPreferenceSaveFailed": "Unable to save this setting. Previous value restored. Try again later.",
   "settingsOpenVaultFirst": "Open and unlock a vault first",
+  "settingsLockedNotice": "Unlock for more settings",
   "settingsCloseTitle": "Close settings",
   "settingsBackTitle": "Back to settings",
   "settingsCategoriesLabel": "Settings categories",

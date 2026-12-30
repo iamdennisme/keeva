@@ -24,6 +24,9 @@ impl Core {
     pub fn set_autotype_settings(&self, settings: AutoTypeSettings) -> Reply {
         self.with(|s| {
             let mut reply = Reply::default();
+            if self.sensitive_settings_locked_in(s) {
+                return reply;
+            }
             s.autotype.apply_settings(settings);
             self.sync_autotype_hotkey(s, &mut reply);
             reply.events.push(Event::AutoTypeChanged);

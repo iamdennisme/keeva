@@ -245,6 +245,9 @@ impl Core {
         vault_id: &str,
         _now_ms: u64,
     ) -> Result<Reply, BackupError> {
+        if self.sensitive_settings_locked() {
+            return Err(BackupError::VaultUnavailable);
+        }
         let vault = self.require_available_vault(vault_id)?;
         let suggested_name = default_backup_file_name(&vault);
         let initial_directory = self.effective_local_vault_dir();
@@ -290,6 +293,9 @@ impl Core {
         folder_path: &str,
         _now_ms: u64,
     ) -> Result<Reply, BackupError> {
+        if self.sensitive_settings_locked() {
+            return Err(BackupError::VaultUnavailable);
+        }
         let vault = self.require_available_vault(vault_id)?;
         let connection = self
             .connections()
@@ -363,6 +369,9 @@ impl Core {
     }
 
     pub fn run_vault_backup_now(&self, vault_id: &str, _now_ms: u64) -> Result<Reply, BackupError> {
+        if self.sensitive_settings_locked() {
+            return Err(BackupError::VaultUnavailable);
+        }
         let vault = self.require_available_vault(vault_id)?;
         let record = self
             .backups()
@@ -378,6 +387,9 @@ impl Core {
     }
 
     pub fn remove_vault_backup(&self, vault_id: &str) -> Result<Reply, BackupError> {
+        if self.sensitive_settings_locked() {
+            return Err(BackupError::VaultUnavailable);
+        }
         let store = self.backups().ok_or(BackupError::NotStarted)?;
         let mut reply = self.with(|state| {
             let mut reply = Reply::default();
@@ -407,6 +419,9 @@ impl Core {
     }
 
     pub fn reveal_vault_backup(&self, vault_id: &str) -> Result<Reply, BackupError> {
+        if self.sensitive_settings_locked() {
+            return Err(BackupError::VaultUnavailable);
+        }
         let record = self
             .backups()
             .and_then(|s| s.get(vault_id))
@@ -1624,11 +1639,24 @@ mod tests {
         core
     }
 
+    fn unlock_session_for_test(core: &Core) {
+        let dir = tempfile::tempdir().unwrap();
+        crate::session::tests::unlock_fixture(
+            core,
+            dir.path(),
+            &fixture(),
+            crate::session::tests::PASSWORD,
+            1,
+        );
+        assert_eq!(core.access_view().phase, AccessPhase::Unlocked);
+    }
+
     #[test]
     fn local_configure_sha_dedup_coalescing_and_relocate_conflict() {
         let core = start_core();
         let bytes_v1 = fixture();
         let bytes_v2 = fixture();
+        unlock_session_for_test(&core);
         let vault = seed_local_vault(&core, "v1", "/tmp/primary", "Personal.kdbx");
 
         // Configure local backup for a locked vault (reads ciphertext directly).
@@ -1765,6 +1793,7 @@ mod tests {
     #[test]
     fn remote_backup_survives_lock_and_oauth_refresh_and_cleans_on_delete_connection() {
         let core = start_core();
+        unlock_session_for_test(&core);
         let conn = ConnectionRecord::dropbox(
             "conn-dbx".into(),
             "Dropbox".into(),
@@ -1900,6 +1929,8 @@ mod tests {
         assert_eq!(rec.last_backed_up_sha256.as_deref(), Some(sha.as_str()));
 
         // Deleting the connection unbinds the backup record but keeps the local primary vault.
+        // Re-unlock first because connection deletion requires an unlocked session.
+        unlock_session_for_test(&core);
         let del_reply = core.delete_connection("conn-dbx").unwrap();
         assert!(del_reply.events.contains(&Event::BackupChanged));
         assert!(core.backups().unwrap().get("v1").is_none());
@@ -1915,6 +1946,7 @@ mod tests {
     #[test]
     fn android_saf_save_grant_with_none_directory_succeeds() {
         let core = start_core();
+        unlock_session_for_test(&core);
         let bytes = fixture();
         let vault = seed_local_vault(&core, "v-saf", "", "Personal.kdbx");
         let pick_reply = core.begin_backup_configure_local("v-saf", 10).unwrap();
@@ -2018,6 +2050,7 @@ mod tests {
     #[test]
     fn remote_backup_configure_rejects_collision_with_other_vault_primary_file() {
         let core = start_core();
+        unlock_session_for_test(&core);
         core.local_data
             .get()
             .unwrap()
@@ -2062,6 +2095,7 @@ mod tests {
     #[test]
     fn concurrent_remove_during_manual_backup_write_does_not_resurrect_record() {
         let core = start_core();
+        unlock_session_for_test(&core);
         let vault = seed_local_vault(&core, "v1", "/tmp/primary", "Personal.kdbx");
         let bytes = Zeroizing::new(fixture());
         core.backups()
@@ -2123,6 +2157,7 @@ mod tests {
     #[test]
     fn delete_connection_cancels_active_local_backup_of_removed_vault() {
         let core = start_core();
+        unlock_session_for_test(&core);
         core.local_data
             .get()
             .unwrap()

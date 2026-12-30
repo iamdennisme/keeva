@@ -212,7 +212,7 @@ impl Core {
         vault_id: &str,
     ) -> Result<crate::recent::RecentVault, RelocateError> {
         self.with(|state| {
-            if state.save.pending.is_some() {
+            if self.sensitive_settings_locked_in(state) || state.save.pending.is_some() {
                 return Err(RelocateError::Busy);
             }
             if state
@@ -820,9 +820,9 @@ impl Core {
             tx.target_identity.as_ref(),
         )?;
 
-        // Check busy / dirty draft before committing.
+        // Check locked / busy / dirty draft before committing.
         self.with(|state| {
-            if state.save.pending.is_some() {
+            if self.sensitive_settings_locked_in(state) || state.save.pending.is_some() {
                 return Err(RelocateError::Busy);
             }
             if state
@@ -911,6 +911,9 @@ impl Core {
 
     /// Build a `PickSaveFile` effect pre-filled with the vault's suggested name and effective local dir.
     pub fn begin_relocate_local_pick(&self, vault_id: &str) -> Result<Reply, RelocateError> {
+        if self.sensitive_settings_locked() {
+            return Err(RelocateError::Busy);
+        }
         let Some(record) = self
             .recent()
             .and_then(|recent| recent.all_entries().into_iter().find(|v| v.id == vault_id))
@@ -1090,6 +1093,22 @@ mod tests {
         )
         .unwrap();
 
+        // Locked state blocks committing relocation.
+        assert_eq!(
+            core.commit_relocated_vault(tx.clone(), &bytes).unwrap_err(),
+            RelocateError::Busy
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        crate::session::tests::unlock_fixture(
+            &core,
+            dir.path(),
+            &bytes,
+            crate::session::tests::PASSWORD,
+            0,
+        );
+        core.with(|s| s.access.target = Some(vault.clone()));
+
         // Step 3 mismatch must fail and leave original vault untouched.
         let mut corrupted = bytes.clone();
         corrupted[0] ^= 0xFF;
@@ -1099,7 +1118,13 @@ mod tests {
             RelocateError::VerifyFailed
         );
         assert_eq!(
-            core.recent().unwrap().list()[0].directory,
+            core.recent()
+                .unwrap()
+                .list()
+                .iter()
+                .find(|v| v.id == "v1")
+                .unwrap()
+                .directory,
             "/Users/test/Documents/Keeva"
         );
 
@@ -1109,7 +1134,13 @@ mod tests {
         assert_eq!(outcome.new_directory, "/Users/test/CloudSync");
         assert!(reply.events.contains(&Event::AccessChanged));
         assert_eq!(
-            core.recent().unwrap().list()[0].directory,
+            core.recent()
+                .unwrap()
+                .list()
+                .iter()
+                .find(|v| v.id == "v1")
+                .unwrap()
+                .directory,
             "/Users/test/CloudSync"
         );
         assert_eq!(
@@ -1130,6 +1161,19 @@ mod tests {
         let vault = local_vault("v1", "/Users/test/Documents/Keeva", "Main.kdbx");
         core.recent().unwrap().store_entry(vault, true).unwrap();
 
+        assert_eq!(
+            core.begin_relocate_local_pick("v1").unwrap_err(),
+            RelocateError::Busy
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        crate::session::tests::unlock_fixture(
+            &core,
+            dir.path(),
+            &fixture(),
+            crate::session::tests::PASSWORD,
+            0,
+        );
         let reply = core.begin_relocate_local_pick("v1").unwrap();
         assert!(matches!(
             reply.effects.as_slice(),

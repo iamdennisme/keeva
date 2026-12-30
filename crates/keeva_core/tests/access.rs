@@ -1033,9 +1033,12 @@ fn disabling_quick_unlock_while_the_authenticated_file_is_opening_revokes_it() {
     let id = f.open(&c, "v", "v", "v");
     f.read(&c, f.unlock(&c, &id, PASSWORD), "v", "v");
     let secret = f.enable_and_lock(&c, &id);
-    let file = f.authenticate(&c, &id, secret);
-    let open = file;
+    let open = f.authenticate(&c, &id, secret);
+    // Disabling quick unlock while locked/unauthenticated must be ignored.
     c.set_quick_unlock(&id, false, 1);
+    assert!(c.settings_projection().quick_unlock_configured);
+    // Explicit lock revokes the in-flight authenticated file read.
+    c.lock();
     let late = c.report(
         Outcome::FileRead {
             token: access_token(&open),

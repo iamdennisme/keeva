@@ -174,8 +174,11 @@ fn authenticated_autofill_reads_committed_fields_and_expires_with_the_vault() {
     db.save(&mut bytes, DatabaseKey::new().with_password(PASSWORD))
         .unwrap();
     f.platform.add_file("/syn/autofill.kdbx", &bytes, true);
-    let id = f.open("/syn/autofill.kdbx");
+    let vault_id = f.open("/syn/autofill.kdbx");
+    f.unlock(&vault_id, PASSWORD);
     let mut client = Client::pair(&mut f);
+    f.run(f.core.lock());
+    assert!(client.read(&mut f.platform)["type"] == "invalidate");
     let query = request("query", 1, "password", "fill");
     assert!(client.exchange(&mut f, query.clone())["type"] == "locked");
     let unlock = json!({"type":"unlock","requestId":query["requestId"],"context":query["context"]});
@@ -186,7 +189,7 @@ fn authenticated_autofill_reads_committed_fields_and_expires_with_the_vault() {
     assert!(f.platform.sent_frames.is_empty());
     let unlock = f.core.submit_access_at(
         AccessIntent::UnlockWithPassword {
-            id,
+            id: vault_id.clone(),
             secret: Zeroizing::new(PASSWORD.to_owned()),
         },
         client.now,
@@ -262,6 +265,7 @@ fn authenticated_autofill_reads_committed_fields_and_expires_with_the_vault() {
     assert!(client.read(&mut f.platform)["type"] == "error");
 
     let paired = f.core.autofill_view().client_ids;
+    f.unlock(&vault_id, PASSWORD);
     drive(
         &f.core,
         &mut f.platform,
@@ -273,6 +277,7 @@ fn authenticated_autofill_reads_committed_fields_and_expires_with_the_vault() {
     f.run(f.core.shutdown());
     f.restart();
     assert!(!f.core.autofill_view().enabled);
+    f.unlock(&vault_id, PASSWORD);
     drive(
         &f.core,
         &mut f.platform,
@@ -290,7 +295,10 @@ fn authenticated_autofill_reads_committed_fields_and_expires_with_the_vault() {
 fn query_at_idle_deadline_keeps_its_unlock_request_in_the_new_session() {
     let mut f = Fixture::new();
     let id = f.open("/syn/a.kdbx");
+    f.unlock(&id, PASSWORD);
     let mut client = Client::pair(&mut f);
+    f.run(f.core.lock());
+    assert!(client.read(&mut f.platform)["type"] == "invalidate");
     let unlock = f.core.submit_access_at(
         AccessIntent::UnlockWithPassword {
             id: id.clone(),

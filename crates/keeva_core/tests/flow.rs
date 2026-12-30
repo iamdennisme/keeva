@@ -216,8 +216,8 @@ fn screen_lock_and_sleep_lock_by_setting_and_clear_clipboard() {
         assert!(events.contains(&Event::Locked(reason)));
         assert!(f.platform.clipboard_text().is_none());
     }
-    f.core.set_lock_on_screen_sleep(false);
     f.unlock(&id, PASSWORD);
+    f.core.set_lock_on_screen_sleep(false);
     f.run(f.core.system_event(SystemEvent::ScreenLocked));
     assert_eq!(f.core.access_view().phase, AccessPhase::Unlocked);
 }
