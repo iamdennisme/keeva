@@ -403,43 +403,63 @@ class SettingsNavigationPane extends StatelessWidget {
       );
     }
     return LayoutBuilder(
-      builder: (context, viewport) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (chrome.top > 0)
-            SizedBox(
-              height: chrome.top.clamp(0.0, viewport.maxHeight),
-              child: const KWindowDragArea(),
-            ),
-          Expanded(
-            child: ListView(
-              key: const PageStorageKey('settings-category-scroll'),
-              primary: false,
-              padding: EdgeInsetsDirectional.fromSTEB(
-                horizontal + chrome.start,
-                topBar - chrome.top,
-                horizontal + endInset,
-                lockedRestricted ? KSpace.lg : vertical + chrome.bottom,
+      builder: (context, viewport) {
+        final pinFooter =
+            lockedRestricted && viewport.maxHeight >= KSpace.fabClearance;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (chrome.top > 0)
+              SizedBox(
+                height: chrome.top.clamp(0.0, viewport.maxHeight),
+                child: const KWindowDragArea(),
               ),
-              children: [categories],
-            ),
-          ),
-          if (lockedRestricted)
-            _buildLockedFooter(
-              l10n,
-              ui,
-              compact: false,
-              padding: EdgeInsetsDirectional.fromSTEB(
-                horizontal +
-                    chrome.start +
-                    (ui.touch ? KSpace.sm : KSpace.rowGap),
-                KSpace.md,
-                horizontal + endInset + (ui.touch ? KSpace.sm : KSpace.rowGap),
-                vertical + chrome.bottom,
+            Expanded(
+              child: ListView(
+                key: const PageStorageKey('settings-category-scroll'),
+                primary: false,
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  horizontal + chrome.start,
+                  topBar - chrome.top,
+                  horizontal + endInset,
+                  pinFooter ? KSpace.lg : vertical + chrome.bottom,
+                ),
+                children: [
+                  categories,
+                  if (lockedRestricted && !pinFooter)
+                    _buildLockedFooter(
+                      l10n,
+                      ui,
+                      compact: false,
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        ui.touch ? KSpace.sm : KSpace.rowGap,
+                        KSpace.md,
+                        ui.touch ? KSpace.sm : KSpace.rowGap,
+                        0,
+                      ),
+                    ),
+                ],
               ),
             ),
-        ],
-      ),
+            if (pinFooter)
+              _buildLockedFooter(
+                l10n,
+                ui,
+                compact: false,
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  horizontal +
+                      chrome.start +
+                      (ui.touch ? KSpace.sm : KSpace.rowGap),
+                  KSpace.md,
+                  horizontal +
+                      endInset +
+                      (ui.touch ? KSpace.sm : KSpace.rowGap),
+                  vertical + chrome.bottom,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
