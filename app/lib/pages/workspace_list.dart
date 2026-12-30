@@ -107,12 +107,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
           ),
           body: _buildBody(context, page, inRecycle, chrome),
         ),
-        if (compact &&
-            model.canWrite &&
-            !inRecycle &&
-            model.scope.kind != ScopeKindView.totp &&
-            model.scope.kind != ScopeKindView.passkey)
-          _buildNewEntryFab(l, chrome),
+        if (compact) _buildBottomDock(context, l, chrome, inRecycle),
       ],
     );
     if (inheritedCache != null) return content;
@@ -140,22 +135,14 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
       endInset,
       0,
     );
+    final Widget content;
     if (empty) {
-      return Padding(
+      content = Padding(
         padding: horizontalPad,
-        child: banner != null
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  banner,
-                  Expanded(child: _buildEmptyState(context, query)),
-                ],
-              )
-            : _buildEmptyState(context, query),
+        child: _buildEmptyState(context, query),
       );
-    }
-    if (model.scope.kind == ScopeKindView.totp) {
-      final list = WorkspaceTotpList(
+    } else if (model.scope.kind == ScopeKindView.totp) {
+      content = WorkspaceTotpList(
         model: model,
         controls: controls,
         actions: actions,
@@ -165,27 +152,27 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
           startInset,
           0,
           endInset,
-          KSpace.sm + chrome.bottom,
+          (model.compact ? KSpace.fabClearance : KSpace.sm) + chrome.bottom,
         ),
       );
-      if (banner == null) return list;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(padding: horizontalPad, child: banner),
-          Expanded(child: list),
-        ],
+    } else {
+      content = _buildListView(
+        context,
+        page,
+        query,
+        inRecycle,
+        chrome,
+        startInset,
+        endInset,
       );
     }
-    return _buildListView(
-      context,
-      page,
-      query,
-      inRecycle,
-      chrome,
-      banner,
-      startInset,
-      endInset,
+    if (banner == null) return content;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(padding: horizontalPad, child: banner),
+        Expanded(child: content),
+      ],
     );
   }
 
@@ -250,14 +237,11 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     String query,
     bool inRecycle,
     EdgeInsetsDirectional chrome,
-    Widget? banner,
     double startInset,
     double endInset,
   ) {
     final ui = KUi.of(context);
     final showSections = page.showSections;
-    final hasBanner = banner != null;
-    final bannerOffset = hasBanner ? 1 : 0;
     return ListView.separated(
       key: PageStorageKey(model.scope),
       controller: controls.scrollController,
@@ -265,24 +249,13 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
         startInset,
         0,
         endInset,
-        (model.compact && model.canWrite && !inRecycle
-                ? KSpace.fabClearance
-                : KSpace.sm) +
-            chrome.bottom,
+        (model.compact ? KSpace.fabClearance : KSpace.sm) + chrome.bottom,
       ),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: bannerOffset + page.groups.length + page.entries.length,
-      separatorBuilder: (_, index) {
-        if (hasBanner && index == 0) {
-          return const SizedBox.shrink();
-        }
-        return _buildSeparator(ui, page, index - bannerOffset, showSections);
-      },
-      itemBuilder: (_, index) {
-        if (hasBanner && index == 0) {
-          return banner;
-        }
-        final listIndex = index - bannerOffset;
+      itemCount: page.groups.length + page.entries.length,
+      separatorBuilder: (_, index) =>
+          _buildSeparator(ui, page, index, showSections),
+      itemBuilder: (_, listIndex) {
         if (listIndex < page.groups.length) {
           final group = page.groups[listIndex];
           return WorkspaceListGroupRow(
@@ -362,23 +335,129 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     );
   }
 
-  Widget _buildNewEntryFab(AppLocalizations l, EdgeInsetsDirectional chrome) =>
-      PositionedDirectional(
-        end: KSpace.fabEdgeMargin + chrome.end,
-        bottom: KSpace.fabEdgeMargin + chrome.bottom,
-        child: Semantics(
-          button: true,
-          label: l.listNewEntry,
-          child: KButton(
-            l.commonNew,
-            key: const Key('workspace-new-entry'),
-            focusNode: controls.newEntryFocus,
-            glyph: Glyph.plus,
-            kind: KButtonKind.primary,
-            capsule: true,
-            layout: KButtonLayout.fab,
-            onPressed: actions.onBeginNewEntry,
+  ({Key key, String label, VoidCallback onPressed})? _resolveBottomFabAction(
+    AppLocalizations l,
+    bool inRecycle,
+  ) {
+    if (!model.canWrite ||
+        inRecycle ||
+        model.scope.kind == ScopeKindView.passkey) {
+      return null;
+    }
+    if (model.scope.kind == ScopeKindView.totp) {
+      if (actions.onBeginNewTotp case final onAddTotp?) {
+        return (
+          key: const Key('workspace-add-totp'),
+          label: l.listAddTotp,
+          onPressed: onAddTotp,
+        );
+      }
+      return null;
+    }
+    return (
+      key: const Key('workspace-new-entry'),
+      label: l.listNewEntry,
+      onPressed: actions.onBeginNewEntry,
+    );
+  }
+
+  Widget _buildBottomDock(
+    BuildContext context,
+    AppLocalizations l,
+    EdgeInsetsDirectional chrome,
+    bool inRecycle,
+  ) {
+    final keyboardOpen =
+        MediaQuery.viewInsetsOf(context).bottom > 0 ||
+        KAmbientCanvas.viewInsetsBottomOf(context) > 0;
+    if (keyboardOpen) return const SizedBox.shrink();
+    final ui = KUi.of(context);
+    final c = ui.colors;
+    final fabAction = _resolveBottomFabAction(l, inRecycle);
+    final dock = KFloatingNavDock(
+      key: const Key('workspace-bottom-nav'),
+      items: [
+        KFloatingNavItem(
+          key: const Key('workspace-bottom-nav-all'),
+          label: l.commonAll,
+          icon: IdentityGlyphIcon(
+            IdentityGlyph.vault,
+            size: KIconSize.md,
+            color: c.onSurfaceVariant,
+          ),
+          selectedIcon: IdentityGlyphIcon(
+            IdentityGlyph.vault,
+            size: KIconSize.md,
+            color: c.onPrimaryContainer,
+          ),
+          selected: model.scope.kind == ScopeKindView.all,
+          onPressed: () => actions.onNavigateScope(
+            const BrowseScopeView(kind: ScopeKindView.all),
           ),
         ),
-      );
+        KFloatingNavItem(
+          key: const Key('workspace-bottom-nav-totp'),
+          label: l.navTotpShort,
+          semanticsLabel: l.commonTotp,
+          icon: IdentityGlyphIcon(
+            IdentityGlyph.timer,
+            size: KIconSize.md,
+            color: c.onSurfaceVariant,
+          ),
+          selectedIcon: IdentityGlyphIcon(
+            IdentityGlyph.timer,
+            size: KIconSize.md,
+            color: c.onPrimaryContainer,
+          ),
+          selected: model.scope.kind == ScopeKindView.totp,
+          onPressed: () => actions.onNavigateScope(
+            const BrowseScopeView(kind: ScopeKindView.totp),
+          ),
+        ),
+        KFloatingNavItem(
+          key: const Key('workspace-bottom-nav-favorites'),
+          label: l.commonFavorites,
+          icon: IdentityGlyphIcon(
+            IdentityGlyph.star,
+            size: KIconSize.md,
+            color: c.onSurfaceVariant,
+          ),
+          selectedIcon: IdentityGlyphIcon(
+            IdentityGlyph.star,
+            size: KIconSize.md,
+            color: c.onPrimaryContainer,
+          ),
+          selected: model.scope.kind == ScopeKindView.favorites,
+          onPressed: () => actions.onNavigateScope(
+            const BrowseScopeView(kind: ScopeKindView.favorites),
+          ),
+        ),
+      ],
+    );
+    return PositionedDirectional(
+      start: KSpace.fabEdgeMargin + chrome.start,
+      end: KSpace.fabEdgeMargin + chrome.end,
+      bottom: KSpace.fabEdgeMargin + chrome.bottom,
+      child: fabAction != null
+          ? Row(
+              spacing: KSpace.md,
+              children: [
+                Expanded(child: dock),
+                KFloatingFab(
+                  key: fabAction.key,
+                  focusNode: controls.newEntryFocus,
+                  glyph: Glyph.plus,
+                  label: fabAction.label,
+                  onPressed: fabAction.onPressed,
+                ),
+              ],
+            )
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: KLayout.entryList),
+                child: dock,
+              ),
+            ),
+    );
+  }
 }

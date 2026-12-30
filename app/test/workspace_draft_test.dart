@@ -2010,4 +2010,30 @@ void main() {
     await tapWorkspace(t, 'workspace-library-info');
     expect(find.text('此 WebDAV 未提供强版本校验，请避免多端同时保存'), findsOneWidget);
   });
+
+  testWidgets('移动端可写列表底部胶囊导航与圆形新建按钮在全部/验证码/收藏间位置稳定且不跳动', (t) async {
+    api.workspaceWriteRestriction = null;
+    await mountWorkspace(t, api, size: const Size(390, 844));
+    expect(workspaceKey('workspace-bottom-nav'), findsOneWidget);
+    expect(workspaceKey('workspace-new-entry'), findsOneWidget);
+    final dockRectAll = t.getRect(workspaceKey('workspace-bottom-nav'));
+    final fabRectAll = t.getRect(workspaceKey('workspace-new-entry'));
+    expect(dockRectAll.overlaps(fabRectAll), isFalse);
+    expect(dockRectAll.right, lessThan(fabRectAll.left));
+
+    await tapWorkspace(t, 'workspace-bottom-nav-totp');
+    expect(api.workspaceQueries.last.scope.kind, ScopeKindView.totp);
+    expect(workspaceKey('workspace-bottom-nav'), findsOneWidget);
+    expect(workspaceKey('workspace-new-entry'), findsNothing);
+    expect(workspaceKey('workspace-add-totp'), findsOneWidget);
+    expect(t.getRect(workspaceKey('workspace-bottom-nav')), dockRectAll);
+    expect(t.getRect(workspaceKey('workspace-add-totp')), fabRectAll);
+
+    await tapWorkspace(t, 'workspace-bottom-nav-favorites');
+    expect(api.workspaceQueries.last.scope.kind, ScopeKindView.favorites);
+    expect(workspaceKey('workspace-new-entry'), findsOneWidget);
+    expect(workspaceKey('workspace-add-totp'), findsNothing);
+    expect(t.getRect(workspaceKey('workspace-bottom-nav')), dockRectAll);
+    expect(t.getRect(workspaceKey('workspace-new-entry')), fabRectAll);
+  });
 }

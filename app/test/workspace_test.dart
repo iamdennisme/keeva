@@ -1083,4 +1083,50 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(UnlockPage), findsOneWidget);
   });
+
+  testWidgets('移动端只读列表底部胶囊导航居中且隐藏新建按钮，顶栏可锁定', (t) async {
+    await mountWorkspace(t, api, size: const Size(390, 844));
+    expect(workspaceKey('workspace-bottom-nav'), findsOneWidget);
+    expect(workspaceKey('workspace-bottom-nav-all'), findsOneWidget);
+    expect(workspaceKey('workspace-bottom-nav-totp'), findsOneWidget);
+    expect(workspaceKey('workspace-bottom-nav-favorites'), findsOneWidget);
+    expect(workspaceKey('workspace-new-entry'), findsNothing);
+    expect(workspaceKey('workspace-add-totp'), findsNothing);
+    expect(workspaceKey('workspace-header-lock'), findsOneWidget);
+    final dockRectAll = t.getRect(workspaceKey('workspace-bottom-nav'));
+
+    await tapWorkspace(t, 'workspace-bottom-nav-totp');
+    expect(api.workspaceQueries.last.scope.kind, ScopeKindView.totp);
+    expect(workspaceKey('workspace-bottom-nav'), findsOneWidget);
+    expect(workspaceKey('workspace-add-totp'), findsNothing);
+    expect(t.getRect(workspaceKey('workspace-bottom-nav')), dockRectAll);
+
+    await tapWorkspace(t, 'workspace-bottom-nav-favorites');
+    expect(api.workspaceQueries.last.scope.kind, ScopeKindView.favorites);
+    expect(workspaceKey('workspace-add-totp'), findsNothing);
+    expect(t.getRect(workspaceKey('workspace-bottom-nav')), dockRectAll);
+
+    await tapWorkspace(t, 'workspace-bottom-nav-all');
+    expect(api.workspaceQueries.last.scope.kind, ScopeKindView.all);
+
+    await tapWorkspace(t, 'workspace-header-lock');
+    await t.pumpAndSettle();
+    expect(find.byType(UnlockPage), findsOneWidget);
+  });
+
+  testWidgets('移动端列表中部右滑打开侧边栏，进入条目详情后右滑不再打开侧边栏', (t) async {
+    await mountWorkspace(t, api, size: const Size(390, 844));
+    await t.dragFrom(const Offset(200, 420), const Offset(220, 0));
+    await t.pumpAndSettle();
+    expect(find.byType(Drawer), findsOneWidget);
+
+    await t.dragFrom(const Offset(200, 420), const Offset(-220, 0));
+    await t.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
+
+    await tapWorkspace(t, 'entry-synthetic');
+    await t.dragFrom(const Offset(200, 420), const Offset(220, 0));
+    await t.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
+  });
 }

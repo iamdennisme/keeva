@@ -81,6 +81,7 @@ Widget buildWorkspaceListPane({
   required bool compact,
   required bool single,
   required bool rail,
+  VoidCallback? onLock,
   Widget? topBanner,
 }) => WorkspaceEntryList(
   topBanner: topBanner,
@@ -135,6 +136,7 @@ Widget buildWorkspaceListPane({
     onRetry: controller.retry,
     onReloadLatest: () => unawaited(controller.reloadLatest()),
     onOpenTagSheet: () => unawaited(controller.openTagSheet()),
+    onLock: onLock,
   ),
 );
 
@@ -206,6 +208,7 @@ Widget _buildListContainer({
   required double width,
   required bool compact,
   required bool single,
+  VoidCallback? onLock,
   Widget? listTopBanner,
 }) => RepaintBoundary(
   child: KGlassSurface.workspaceList(
@@ -218,6 +221,7 @@ Widget _buildListContainer({
         compact: compact,
         single: single,
         rail: controller.isRailForWidth(width),
+        onLock: onLock,
         topBanner: listTopBanner,
       ),
     ),
@@ -353,6 +357,7 @@ Widget _buildSingleStageSwitcher({
   required KUi ui,
   required double width,
   required bool compact,
+  required VoidCallback onLock,
   Widget? listTopBanner,
 }) => ListenableBuilder(
   listenable: controller.singleStageActiveListenable,
@@ -377,6 +382,7 @@ Widget _buildSingleStageSwitcher({
             width: width,
             compact: compact,
             single: true,
+            onLock: onLock,
             listTopBanner: listTopBanner,
           );
   },
@@ -434,6 +440,7 @@ Widget _buildScaffoldBody({
           ui: ui,
           width: width,
           compact: compact,
+          onLock: onLock,
           listTopBanner: listTopBanner,
         ),
       )
@@ -447,6 +454,7 @@ Widget _buildScaffoldBody({
           width: width,
           compact: compact,
           single: false,
+          onLock: onLock,
           listTopBanner: listTopBanner,
         ),
       ),
@@ -495,51 +503,62 @@ Widget buildWorkspaceScaffold({
     thickness: KStroke.border,
     color: ui.liquid ? ui.workspaceRim : ui.colors.outline,
   );
-  return Scaffold(
-    key: scaffoldKey,
-    backgroundColor: ui.liquid ? Colors.transparent : ui.colors.surface,
-    drawerScrimColor: ui.colors.scrim,
-    onDrawerChanged: (opened) {
-      if (!opened) controller.dismissVaultInfo();
+  final scaffoldBody = _buildScaffoldBody(
+    direction: direction,
+    scaffoldKey: scaffoldKey,
+    editorKey: editorKey,
+    controller: controller,
+    host: host,
+    target: target,
+    recent: recent,
+    accessActions: accessActions,
+    onSelectVault: onSelectVault,
+    onOpenVaultSource: onOpenVaultSource,
+    onCreateVault: onCreateVault,
+    onLock: onLock,
+    onSettings: onSettings,
+    onEditMenuChanged: onEditMenuChanged,
+    listTopBanner: listTopBanner,
+    ui: ui,
+    paneDivider: paneDivider,
+    width: width,
+    compact: compact,
+    single: single,
+  );
+  final drawer = compact
+      ? _buildCompactDrawer(
+          context: context,
+          controller: controller,
+          scaffoldKey: scaffoldKey,
+          target: target,
+          recent: recent,
+          accessActions: accessActions,
+          onSelectVault: onSelectVault,
+          onOpenVaultSource: onOpenVaultSource,
+          onCreateVault: onCreateVault,
+          onLock: onLock,
+          onSettings: onSettings,
+          ui: ui,
+          width: width,
+        )
+      : null;
+  return ListenableBuilder(
+    listenable: controller.singleStageActiveListenable,
+    child: scaffoldBody,
+    builder: (context, body) {
+      final stageActive = controller.draft != null || controller.showDetail;
+      return Scaffold(
+        key: scaffoldKey,
+        backgroundColor: ui.liquid ? Colors.transparent : ui.colors.surface,
+        drawerScrimColor: ui.colors.scrim,
+        drawerEnableOpenDragGesture: compact && !stageActive,
+        drawerEdgeDragWidth: compact ? width : null,
+        onDrawerChanged: (opened) {
+          if (!opened) controller.dismissVaultInfo();
+        },
+        drawer: drawer,
+        body: body,
+      );
     },
-    drawer: compact
-        ? _buildCompactDrawer(
-            context: context,
-            controller: controller,
-            scaffoldKey: scaffoldKey,
-            target: target,
-            recent: recent,
-            accessActions: accessActions,
-            onSelectVault: onSelectVault,
-            onOpenVaultSource: onOpenVaultSource,
-            onCreateVault: onCreateVault,
-            onLock: onLock,
-            onSettings: onSettings,
-            ui: ui,
-            width: width,
-          )
-        : null,
-    body: _buildScaffoldBody(
-      direction: direction,
-      scaffoldKey: scaffoldKey,
-      editorKey: editorKey,
-      controller: controller,
-      host: host,
-      target: target,
-      recent: recent,
-      accessActions: accessActions,
-      onSelectVault: onSelectVault,
-      onOpenVaultSource: onOpenVaultSource,
-      onCreateVault: onCreateVault,
-      onLock: onLock,
-      onSettings: onSettings,
-      onEditMenuChanged: onEditMenuChanged,
-      listTopBanner: listTopBanner,
-      ui: ui,
-      paneDivider: paneDivider,
-      width: width,
-      compact: compact,
-      single: single,
-    ),
   );
 }

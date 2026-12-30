@@ -70,6 +70,14 @@ class WorkspaceListHeader extends StatelessWidget {
         ),
       ?_buildStructureAction(scope, page),
       ?_buildPrimaryAction(l, empty, compact, scope),
+      if (compact && !drilled && actions.onLock != null)
+        KIconAction(
+          key: const Key('workspace-header-lock'),
+          style: KIconActionStyle.liquidToolbar,
+          glyph: Glyph.lock,
+          label: l.commonLock,
+          onPressed: actions.onLock,
+        ),
     ];
     if (drilled) {
       final trailingReserve =
@@ -248,31 +256,21 @@ class WorkspaceListHeader extends StatelessWidget {
     BrowseScopeView scope,
   ) {
     if (scope.kind == ScopeKindView.totp) {
-      if (!model.canWrite || actions.onBeginNewTotp == null) {
+      if (!model.canWrite || actions.onBeginNewTotp == null || compact) {
         return null;
       }
-      if (!compact) {
-        return KTooltip(
-          message: l.listAddTotp,
-          child: KButton(
-            l.commonAdd,
-            key: const Key('workspace-add-totp'),
-            focusNode: controls.newEntryFocus,
-            glyph: Glyph.plus,
-            kind: KButtonKind.tonal,
-            invertOnHover: true,
-            layout: KButtonLayout.compact,
-            onPressed: actions.onBeginNewTotp,
-          ),
-        );
-      }
-      return KIconAction(
-        key: const Key('workspace-add-totp'),
-        style: KIconActionStyle.liquidToolbar,
-        focusNode: controls.newEntryFocus,
-        glyph: Glyph.plus,
-        label: l.listAddTotp,
-        onPressed: actions.onBeginNewTotp,
+      return KTooltip(
+        message: l.listAddTotp,
+        child: KButton(
+          l.commonAdd,
+          key: const Key('workspace-add-totp'),
+          focusNode: controls.newEntryFocus,
+          glyph: Glyph.plus,
+          kind: KButtonKind.tonal,
+          invertOnHover: true,
+          layout: KButtonLayout.compact,
+          onPressed: actions.onBeginNewTotp,
+        ),
       );
     }
     if (scope.kind == ScopeKindView.passkey) {
