@@ -8,6 +8,7 @@ import 'api/autofill.dart';
 import 'api/backup.dart';
 import 'api/close.dart';
 import 'api/diagnostics.dart';
+import 'api/fill_policy.dart';
 import 'api/generator.dart';
 import 'api/menu.dart';
 import 'api/passkey.dart';
@@ -315,6 +316,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PasskeySummaryView dco_decode_box_autoadd_passkey_summary_view(dynamic raw);
 
   @protected
+  PolicyAssignmentView dco_decode_box_autoadd_policy_assignment_view(
+    dynamic raw,
+  );
+
+  @protected
   QuickUnlockErrorView dco_decode_box_autoadd_quick_unlock_error_view(
     dynamic raw,
   );
@@ -329,6 +335,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SaveBlockKindView dco_decode_box_autoadd_save_block_kind_view(dynamic raw);
+
+  @protected
+  SaveFillPolicyInput dco_decode_box_autoadd_save_fill_policy_input(
+    dynamic raw,
+  );
 
   @protected
   StructureDecisionView dco_decode_box_autoadd_structure_decision_view(
@@ -407,6 +418,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UpdateReleaseView dco_decode_box_autoadd_update_release_view(dynamic raw);
+
+  @protected
+  UrlMatchModeView dco_decode_box_autoadd_url_match_mode_view(dynamic raw);
 
   @protected
   VaultSummary dco_decode_box_autoadd_vault_summary(dynamic raw);
@@ -678,6 +692,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FileErrorView dco_decode_file_error_view(dynamic raw);
 
   @protected
+  FillPolicyImpactView dco_decode_fill_policy_impact_view(dynamic raw);
+
+  @protected
+  FillPolicyView dco_decode_fill_policy_view(dynamic raw);
+
+  @protected
   GeneratorCandidateView dco_decode_generator_candidate_view(dynamic raw);
 
   @protected
@@ -691,6 +711,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GlobalNoticeView dco_decode_global_notice_view(dynamic raw);
+
+  @protected
+  GroupFillPolicyView dco_decode_group_fill_policy_view(dynamic raw);
 
   @protected
   GroupNodeView dco_decode_group_node_view(dynamic raw);
@@ -727,6 +750,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ImportSlotView dco_decode_import_slot_view(dynamic raw);
+
+  @protected
+  InheritedFillPolicyView dco_decode_inherited_fill_policy_view(dynamic raw);
 
   @protected
   LibrarySettingsEditView dco_decode_library_settings_edit_view(dynamic raw);
@@ -794,6 +820,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FieldViewDto> dco_decode_list_field_view_dto(dynamic raw);
+
+  @protected
+  List<FillPolicyView> dco_decode_list_fill_policy_view(dynamic raw);
 
   @protected
   List<GlobalNoticeView> dco_decode_list_global_notice_view(dynamic raw);
@@ -1099,6 +1128,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  UrlMatchModeView? dco_decode_opt_box_autoadd_url_match_mode_view(dynamic raw);
+
+  @protected
   VaultSummary? dco_decode_opt_box_autoadd_vault_summary(dynamic raw);
 
   @protected
@@ -1168,6 +1200,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PasskeySummaryView dco_decode_passkey_summary_view(dynamic raw);
 
   @protected
+  PolicyAssignmentView dco_decode_policy_assignment_view(dynamic raw);
+
+  @protected
   QuickUnlockErrorView dco_decode_quick_unlock_error_view(dynamic raw);
 
   @protected
@@ -1219,6 +1254,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SaveBlockKindView dco_decode_save_block_kind_view(dynamic raw);
+
+  @protected
+  SaveFillPolicyInput dco_decode_save_fill_policy_input(dynamic raw);
 
   @protected
   SavedDraftView dco_decode_saved_draft_view(dynamic raw);
@@ -1394,6 +1432,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UpdateStateView dco_decode_update_state_view(dynamic raw);
+
+  @protected
+  UrlMatchModeView dco_decode_url_match_mode_view(dynamic raw);
 
   @protected
   VaultBackupSummaryView dco_decode_vault_backup_summary_view(dynamic raw);
@@ -1821,6 +1862,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PolicyAssignmentView sse_decode_box_autoadd_policy_assignment_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   QuickUnlockErrorView sse_decode_box_autoadd_quick_unlock_error_view(
     SseDeserializer deserializer,
   );
@@ -1837,6 +1883,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SaveBlockKindView sse_decode_box_autoadd_save_block_kind_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SaveFillPolicyInput sse_decode_box_autoadd_save_fill_policy_input(
     SseDeserializer deserializer,
   );
 
@@ -1935,6 +1986,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UpdateReleaseView sse_decode_box_autoadd_update_release_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  UrlMatchModeView sse_decode_box_autoadd_url_match_mode_view(
     SseDeserializer deserializer,
   );
 
@@ -2286,6 +2342,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FileErrorView sse_decode_file_error_view(SseDeserializer deserializer);
 
   @protected
+  FillPolicyImpactView sse_decode_fill_policy_impact_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FillPolicyView sse_decode_fill_policy_view(SseDeserializer deserializer);
+
+  @protected
   GeneratorCandidateView sse_decode_generator_candidate_view(
     SseDeserializer deserializer,
   );
@@ -2307,6 +2371,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GlobalNoticeView sse_decode_global_notice_view(SseDeserializer deserializer);
+
+  @protected
+  GroupFillPolicyView sse_decode_group_fill_policy_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   GroupNodeView sse_decode_group_node_view(SseDeserializer deserializer);
@@ -2353,6 +2422,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ImportSlotView sse_decode_import_slot_view(SseDeserializer deserializer);
+
+  @protected
+  InheritedFillPolicyView sse_decode_inherited_fill_policy_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   LibrarySettingsEditView sse_decode_library_settings_edit_view(
@@ -2440,6 +2514,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FieldViewDto> sse_decode_list_field_view_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FillPolicyView> sse_decode_list_fill_policy_view(
     SseDeserializer deserializer,
   );
 
@@ -2807,6 +2886,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  UrlMatchModeView? sse_decode_opt_box_autoadd_url_match_mode_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   VaultSummary? sse_decode_opt_box_autoadd_vault_summary(
     SseDeserializer deserializer,
   );
@@ -2894,6 +2978,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PolicyAssignmentView sse_decode_policy_assignment_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   QuickUnlockErrorView sse_decode_quick_unlock_error_view(
     SseDeserializer deserializer,
   );
@@ -2969,6 +3058,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SaveBlockKindView sse_decode_save_block_kind_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SaveFillPolicyInput sse_decode_save_fill_policy_input(
     SseDeserializer deserializer,
   );
 
@@ -3206,6 +3300,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UpdateStateView sse_decode_update_state_view(SseDeserializer deserializer);
+
+  @protected
+  UrlMatchModeView sse_decode_url_match_mode_view(SseDeserializer deserializer);
 
   @protected
   VaultBackupSummaryView sse_decode_vault_backup_summary_view(
@@ -3745,6 +3842,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_policy_assignment_view(
+    PolicyAssignmentView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_quick_unlock_error_view(
     QuickUnlockErrorView self,
     SseSerializer serializer,
@@ -3765,6 +3868,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_save_block_kind_view(
     SaveBlockKindView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_save_fill_policy_input(
+    SaveFillPolicyInput self,
     SseSerializer serializer,
   );
 
@@ -3879,6 +3988,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_update_release_view(
     UpdateReleaseView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_url_match_mode_view(
+    UrlMatchModeView self,
     SseSerializer serializer,
   );
 
@@ -4333,6 +4448,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_file_error_view(FileErrorView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_fill_policy_impact_view(
+    FillPolicyImpactView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_fill_policy_view(
+    FillPolicyView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_generator_candidate_view(
     GeneratorCandidateView self,
     SseSerializer serializer,
@@ -4359,6 +4486,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_global_notice_view(
     GlobalNoticeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_group_fill_policy_view(
+    GroupFillPolicyView self,
     SseSerializer serializer,
   );
 
@@ -4419,6 +4552,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_import_slot_view(
     ImportSlotView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_inherited_fill_policy_view(
+    InheritedFillPolicyView self,
     SseSerializer serializer,
   );
 
@@ -4524,6 +4663,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_field_view_dto(
     List<FieldViewDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_fill_policy_view(
+    List<FillPolicyView> self,
     SseSerializer serializer,
   );
 
@@ -4969,6 +5114,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_url_match_mode_view(
+    UrlMatchModeView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_vault_summary(
     VaultSummary? self,
     SseSerializer serializer,
@@ -5074,6 +5225,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_policy_assignment_view(
+    PolicyAssignmentView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_quick_unlock_error_view(
     QuickUnlockErrorView self,
     SseSerializer serializer,
@@ -5172,6 +5329,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_save_block_kind_view(
     SaveBlockKindView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_save_fill_policy_input(
+    SaveFillPolicyInput self,
     SseSerializer serializer,
   );
 
@@ -5466,6 +5629,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_update_state_view(
     UpdateStateView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_url_match_mode_view(
+    UrlMatchModeView self,
     SseSerializer serializer,
   );
 

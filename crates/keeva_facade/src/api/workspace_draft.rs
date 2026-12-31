@@ -83,6 +83,8 @@ pub struct DraftAutoTypeView {
     pub enabled: bool,
     pub default_sequence: String,
     pub associations: Vec<DraftAutoTypeAssociationView>,
+    pub policy_id: Option<String>,
+    pub url_match_mode: Option<super::fill_policy::UrlMatchModeView>,
 }
 
 #[derive(Clone)]
@@ -101,6 +103,7 @@ pub struct DraftView {
     pub passkey: Option<PasskeySummaryView>,
     pub attachments: Vec<DraftAttachmentView>,
     pub autotype: DraftAutoTypeView,
+    pub inherited_fill_policy: super::fill_policy::InheritedFillPolicyView,
     pub dirty: bool,
     pub can_undo: bool,
     pub can_redo: bool,

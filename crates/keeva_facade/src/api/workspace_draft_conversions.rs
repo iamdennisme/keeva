@@ -172,7 +172,10 @@ impl From<draft::View> for DraftView {
                         sequence: a.sequence,
                     })
                     .collect(),
+                policy_id: form.autotype.policy_id,
+                url_match_mode: form.autotype.url_match_mode.map(Into::into),
             },
+            inherited_fill_policy: value.inherited_fill_policy.into(),
             dirty: value.dirty,
             can_undo: value.can_undo,
             can_redo: value.can_redo,
@@ -244,6 +247,8 @@ impl TryFrom<DraftChangeView> for Change {
                             sequence: a.sequence,
                         })
                         .collect(),
+                    policy_id: at.policy_id,
+                    url_match_mode: at.url_match_mode.map(Into::into),
                 })
             }
             Kind::SetTemplate => Self::SetTemplate {

@@ -4,6 +4,7 @@
 //! disk I/O or spawn per-call OS threads; reply side effects run through `HostRuntime`'s bounded
 //! background `SyncEffectWorker` (pure `WakeAt` replies schedule directly on `WakeScheduler`):
 //! - Pure reads / validation / formatting: `access_view`, `autofill_view`,
+//!   `fill_policies`, `fill_policy_impact`, `group_fill_policy`,
 //!   `update_state`,
 //!   `autofill_web_totp_bind_view`, `autofill_can_save_web_totp_bind`, `close_request_active`,
 //!   `generator_character_classes_*`, `generator_limits`, `generator_generate_{random,phrase}`,
@@ -36,6 +37,7 @@ mod autofill_conversions;
 pub mod backup;
 pub mod close;
 pub mod diagnostics;
+pub mod fill_policy;
 pub mod generator;
 pub mod menu;
 pub mod passkey;

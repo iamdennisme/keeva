@@ -182,6 +182,7 @@ pub(crate) fn map_global_notice(event: &Event) -> Option<GlobalNoticeView> {
         Event::Save(
             keeva_core::save::Event::WebTotpSaved { .. }
             | keeva_core::save::Event::AutoTypeAssociationSaved { .. }
+            | keeva_core::save::Event::FillPolicySaved { .. }
             | keeva_core::save::Event::CredentialSaved { .. }
             | keeva_core::save::Event::PasskeyCreated { .. }
             | keeva_core::save::Event::ImportSaved { .. },

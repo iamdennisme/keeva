@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'fill_policy.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
@@ -249,16 +250,24 @@ class DraftAutoTypeView {
   final bool enabled;
   final String defaultSequence;
   final List<DraftAutoTypeAssociationView> associations;
+  final String? policyId;
+  final UrlMatchModeView? urlMatchMode;
 
   const DraftAutoTypeView({
     required this.enabled,
     required this.defaultSequence,
     required this.associations,
+    this.policyId,
+    this.urlMatchMode,
   });
 
   @override
   int get hashCode =>
-      enabled.hashCode ^ defaultSequence.hashCode ^ associations.hashCode;
+      enabled.hashCode ^
+      defaultSequence.hashCode ^
+      associations.hashCode ^
+      policyId.hashCode ^
+      urlMatchMode.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -267,7 +276,9 @@ class DraftAutoTypeView {
           runtimeType == other.runtimeType &&
           enabled == other.enabled &&
           defaultSequence == other.defaultSequence &&
-          associations == other.associations;
+          associations == other.associations &&
+          policyId == other.policyId &&
+          urlMatchMode == other.urlMatchMode;
 }
 
 enum DraftChangeKindView {
@@ -447,6 +458,7 @@ class DraftView {
   final PasskeySummaryView? passkey;
   final List<DraftAttachmentView> attachments;
   final DraftAutoTypeView autotype;
+  final InheritedFillPolicyView inheritedFillPolicy;
   final bool dirty;
   final bool canUndo;
   final bool canRedo;
@@ -468,6 +480,7 @@ class DraftView {
     this.passkey,
     required this.attachments,
     required this.autotype,
+    required this.inheritedFillPolicy,
     required this.dirty,
     required this.canUndo,
     required this.canRedo,
@@ -491,6 +504,7 @@ class DraftView {
       passkey.hashCode ^
       attachments.hashCode ^
       autotype.hashCode ^
+      inheritedFillPolicy.hashCode ^
       dirty.hashCode ^
       canUndo.hashCode ^
       canRedo.hashCode ^
@@ -516,6 +530,7 @@ class DraftView {
           passkey == other.passkey &&
           attachments == other.attachments &&
           autotype == other.autotype &&
+          inheritedFillPolicy == other.inheritedFillPolicy &&
           dirty == other.dirty &&
           canUndo == other.canUndo &&
           canRedo == other.canRedo &&

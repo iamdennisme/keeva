@@ -282,6 +282,11 @@ enum DraftSaveIssueView {
   credentialKeyFileFailed,
   credentialSameFile,
   alreadyExists,
+  policyInvalidName,
+  policyDuplicateName,
+  policyInvalidSequence,
+  policyNotFound,
+  policyBuiltinImmutable,
 }
 
 class LibrarySettingsEditView {

@@ -58,6 +58,11 @@ impl From<save::Error> for DraftSaveIssueView {
             save::Error::CredentialKeyFile => Self::CredentialKeyFileFailed,
             save::Error::CredentialSameFile => Self::CredentialSameFile,
             save::Error::CredentialExpired => Self::Expired,
+            save::Error::PolicyInvalidName => Self::PolicyInvalidName,
+            save::Error::PolicyDuplicateName => Self::PolicyDuplicateName,
+            save::Error::PolicyInvalidSequence => Self::PolicyInvalidSequence,
+            save::Error::PolicyNotFound => Self::PolicyNotFound,
+            save::Error::PolicyBuiltinImmutable => Self::PolicyBuiltinImmutable,
         }
     }
 }
@@ -94,6 +99,11 @@ impl From<DraftSaveIssueView> for save::Error {
             DraftSaveIssueView::CredentialKeyFileFailed => Self::CredentialKeyFile,
             DraftSaveIssueView::CredentialSameFile => Self::CredentialSameFile,
             DraftSaveIssueView::AlreadyExists => Self::Publish(FileError::AlreadyExists),
+            DraftSaveIssueView::PolicyInvalidName => Self::PolicyInvalidName,
+            DraftSaveIssueView::PolicyDuplicateName => Self::PolicyDuplicateName,
+            DraftSaveIssueView::PolicyInvalidSequence => Self::PolicyInvalidSequence,
+            DraftSaveIssueView::PolicyNotFound => Self::PolicyNotFound,
+            DraftSaveIssueView::PolicyBuiltinImmutable => Self::PolicyBuiltinImmutable,
         }
     }
 }

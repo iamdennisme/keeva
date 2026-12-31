@@ -38,6 +38,11 @@ pub enum DraftSaveIssueView {
     CredentialKeyFileFailed,
     CredentialSameFile,
     AlreadyExists,
+    PolicyInvalidName,
+    PolicyDuplicateName,
+    PolicyInvalidSequence,
+    PolicyNotFound,
+    PolicyBuiltinImmutable,
 }
 
 /// 该保存错误是否提供「重试保存」。判定只在 Rust，UI 不按枚举自行推断。
