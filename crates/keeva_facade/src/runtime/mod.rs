@@ -1001,7 +1001,7 @@ impl HostRuntime {
     pub(crate) fn keychain_get(
         &self,
         account: &str,
-        interactive: bool,
+        interaction: keeva_platform::KeychainInteraction,
         prompt: Option<KeychainPromptKind>,
     ) -> keeva_platform::PlatformResult<zeroize::Zeroizing<Vec<u8>>, keeva_platform::KeychainError>
     {
@@ -1011,9 +1011,9 @@ impl HostRuntime {
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         if let Some(storage) = storage {
-            secure_store::keychain_get(&*storage, &*self.platform, account, interactive, prompt)
+            secure_store::keychain_get(&*storage, &*self.platform, account, interaction, prompt)
         } else {
-            self.platform.keychain_get(account, interactive, prompt)
+            self.platform.keychain_get(account, interaction, prompt)
         }
     }
 
@@ -1625,10 +1625,12 @@ impl HostRuntime {
             Effect::KeychainGet {
                 token,
                 account,
-                interactive,
+                interaction,
             } => {
-                let prompt = interactive.then_some(KeychainPromptKind::Access);
-                let result = self.keychain_get(&account, interactive, prompt);
+                let prompt = interaction
+                    .is_interactive()
+                    .then_some(KeychainPromptKind::Access);
+                let result = self.keychain_get(&account, interaction, prompt);
                 let outcome = platform_result_to_outcome(result, |result| Outcome::KeychainRead {
                     token,
                     result,
@@ -1895,7 +1897,7 @@ mod tests {
         fn keychain_get(
             &self,
             _: &str,
-            _: bool,
+            _: keeva_platform::KeychainInteraction,
             _: Option<KeychainPromptKind>,
         ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
             Err(PlatformFailure::new(KeychainError::NotFound))
@@ -2316,7 +2318,7 @@ mod tests {
             fn keychain_get(
                 &self,
                 a: &str,
-                i: bool,
+                i: keeva_platform::KeychainInteraction,
                 k: Option<KeychainPromptKind>,
             ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
                 self.inner.keychain_get(a, i, k)
@@ -2681,7 +2683,7 @@ mod tests {
             fn keychain_get(
                 &self,
                 a: &str,
-                i: bool,
+                i: keeva_platform::KeychainInteraction,
                 k: Option<KeychainPromptKind>,
             ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
                 self.inner.keychain_get(a, i, k)
@@ -2902,7 +2904,7 @@ mod tests {
             fn keychain_get(
                 &self,
                 a: &str,
-                i: bool,
+                i: keeva_platform::KeychainInteraction,
                 k: Option<KeychainPromptKind>,
             ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
                 self.inner.keychain_get(a, i, k)
@@ -3163,7 +3165,7 @@ mod tests {
             fn keychain_get(
                 &self,
                 a: &str,
-                i: bool,
+                i: keeva_platform::KeychainInteraction,
                 k: Option<KeychainPromptKind>,
             ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
                 self.inner.keychain_get(a, i, k)
@@ -3433,7 +3435,7 @@ mod tests {
             fn keychain_get(
                 &self,
                 a: &str,
-                i: bool,
+                i: keeva_platform::KeychainInteraction,
                 k: Option<KeychainPromptKind>,
             ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
                 self.inner.keychain_get(a, i, k)
@@ -3718,7 +3720,7 @@ mod tests {
             fn keychain_get(
                 &self,
                 a: &str,
-                i: bool,
+                i: keeva_platform::KeychainInteraction,
                 k: Option<KeychainPromptKind>,
             ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
                 self.inner.keychain_get(a, i, k)
@@ -3947,7 +3949,7 @@ mod tests {
             fn keychain_get(
                 &self,
                 a: &str,
-                i: bool,
+                i: keeva_platform::KeychainInteraction,
                 k: Option<KeychainPromptKind>,
             ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
                 self.inner.keychain_get(a, i, k)
@@ -4221,7 +4223,7 @@ mod tests {
             fn keychain_get(
                 &self,
                 k: &str,
-                a: bool,
+                a: keeva_platform::KeychainInteraction,
                 pr: Option<KeychainPromptKind>,
             ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
                 self.inner.keychain_get(k, a, pr)
@@ -4802,7 +4804,7 @@ mod tests {
             fn keychain_get(
                 &self,
                 a: &str,
-                i: bool,
+                i: keeva_platform::KeychainInteraction,
                 k: Option<KeychainPromptKind>,
             ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
                 self.inner.keychain_get(a, i, k)
@@ -5115,7 +5117,7 @@ mod tests {
             fn keychain_get(
                 &self,
                 account: &str,
-                _: bool,
+                _: keeva_platform::KeychainInteraction,
                 _: Option<KeychainPromptKind>,
             ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
                 self.items
@@ -5225,12 +5227,20 @@ mod tests {
         .unwrap();
 
         let decrypted = rt
-            .keychain_get("remote-connection-v1:synthetic", false, None)
+            .keychain_get(
+                "remote-connection-v1:synthetic",
+                keeva_platform::KeychainInteraction::Silent,
+                None,
+            )
             .unwrap();
         assert_eq!(decrypted.as_slice(), payload.as_slice());
 
         let raw_dek = host
-            .keychain_get("remote-connection-v1:synthetic", false, None)
+            .keychain_get(
+                "remote-connection-v1:synthetic",
+                keeva_platform::KeychainInteraction::Silent,
+                None,
+            )
             .unwrap();
         assert_eq!(raw_dek.len(), keeva_core::secure_envelope::DEK_LEN);
         assert_ne!(raw_dek.as_slice(), payload.as_slice());

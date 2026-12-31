@@ -71,6 +71,8 @@ enum Input {
     WebCredentialUnlock {
         request_id: String,
         context: Context,
+        #[serde(default)]
+        open_window: bool,
     },
     WebCredentialCancel {
         request_id: String,
@@ -78,6 +80,8 @@ enum Input {
     Unlock {
         request_id: String,
         context: Context,
+        #[serde(default)]
+        open_window: bool,
     },
     Cancel {
         request_id: String,
@@ -752,10 +756,12 @@ impl Connection {
             Input::WebCredentialUnlock {
                 request_id,
                 context,
+                open_window,
             }
             | Input::Unlock {
                 request_id,
                 context,
+                open_window,
             } => self.receive_web_credential_unlock(
                 core,
                 identity,
@@ -764,6 +770,7 @@ impl Connection {
                 now,
                 &request_id,
                 context,
+                open_window,
             ),
             Input::WebCredentialCancel { request_id } | Input::Cancel { request_id } => {
                 if self
@@ -1542,6 +1549,7 @@ impl Connection {
         now: u64,
         request_id: &str,
         context: Context,
+        open_window: bool,
     ) -> Result<(), ChannelError> {
         let Some(capture) = self
             .web_credential
@@ -1583,8 +1591,53 @@ impl Connection {
             capture.lifetime = fresh;
         }
         *activating = true;
-        dispatch.activate_window = true;
+        if open_window {
+            dispatch.activate_window = true;
+        } else {
+            dispatch.request_unlock = true;
+        }
         self.resume_web_credential(core, identity, state, now, dispatch)
+    }
+
+    pub(in crate::session::autofill_connection) fn cancel_web_credential_unlock(
+        &mut self,
+        identity: &Identity,
+        state: &mut State,
+        now: u64,
+        dispatch: &mut Dispatch,
+    ) -> Result<(), ChannelError> {
+        let Some(capture) = self.web_credential.as_mut() else {
+            return Ok(());
+        };
+        let Phase::Locked { lease, activating } = &mut capture.phase else {
+            return Ok(());
+        };
+        if !*activating {
+            return Ok(());
+        }
+        *activating = false;
+        let id = capture.id.clone();
+        if !lease.valid(now, state.epoch)
+            || state.epoch != capture.epoch
+            || state.access.target.as_ref().map(|t| t.id.as_str()) != Some(capture.library.as_str())
+        {
+            return self.web_credential_fail(
+                identity,
+                state,
+                dispatch,
+                &id,
+                CredentialSaveError::Denied,
+            );
+        }
+        let lifetime = capture.lifetime.clone();
+        self.web_credential_reply(
+            identity,
+            state,
+            dispatch,
+            &id,
+            Response::Locked,
+            Some(lifetime),
+        )
     }
 
     pub(in crate::session::autofill_connection) fn resume_web_credential(

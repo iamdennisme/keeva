@@ -231,7 +231,12 @@ impl Core {
                 }
                 I::UnlockWithPassword { .. } | I::OpenOfflineCache(_) => {}
                 I::QuickUnlock(_) => {
-                    self.submit_quick_unlock(s, target.unwrap(), false, &mut reply);
+                    self.submit_quick_unlock(
+                        s,
+                        target.unwrap(),
+                        QuickUnlockOrigin::Manual,
+                        &mut reply,
+                    );
                 }
             }
             (reply, forget)
@@ -470,7 +475,7 @@ impl Core {
         &self,
         s: &mut State,
         v: RecentVault,
-        auto: bool,
+        origin: QuickUnlockOrigin,
         reply: &mut Reply,
     ) {
         let Some(q) = self.recent().and_then(|r| r.registration(&v.id)) else {
@@ -479,9 +484,14 @@ impl Core {
         if q.requires_password {
             return;
         }
-        s.quick
-            .auto_unlock
-            .disarm_with_cooldown(self.clock.monotonic_ms());
+        if origin == QuickUnlockOrigin::ExternalHeadless {
+            s.quick.auto_unlock.disarm();
+        } else {
+            s.quick
+                .auto_unlock
+                .disarm_with_cooldown(self.clock.monotonic_ms());
+        }
+        s.quick.external_unlock_cancelled = false;
         s.access.issue = None;
         let token = s.tokens.issue(TokenOwner::QuickUnlock);
         let op_id = self.diagnostics.next_op_id();
@@ -496,10 +506,16 @@ impl Core {
             .vault(Some(v.id.clone()))
             .related_op(s.access.last_failure_op_id.get(&v.id).copied()),
         );
+        let interaction = match origin {
+            QuickUnlockOrigin::ExternalHeadless => KeychainInteraction::ExternalInteractive,
+            QuickUnlockOrigin::Manual | QuickUnlockOrigin::AutoForeground => {
+                KeychainInteraction::ForegroundInteractive
+            }
+        };
         reply.effects.push(Effect::KeychainGet {
             account: q.account.clone(),
             token,
-            interactive: true,
+            interaction,
         });
         let can_prefetch_remote = v.source.connection_id().is_some()
             && v.unavailable_reason.is_none()
@@ -554,7 +570,7 @@ impl Core {
             op_id,
             id: v.id,
             quick: q,
-            auto,
+            origin,
         });
     }
 }

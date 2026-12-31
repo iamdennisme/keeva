@@ -2,6 +2,14 @@
 use super::quick_unlock_sweep::{decode_quick, encode_quick};
 use super::*;
 
+/// 来源决定了前台守卫、失败回退与取消语义。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::session) enum QuickUnlockOrigin {
+    Manual,
+    AutoForeground,
+    ExternalHeadless,
+}
+
 /// 进行中的快速解锁操作（同一时间一个）。
 pub(in crate::session) enum PendingQuick {
     Enable {
@@ -16,7 +24,7 @@ pub(in crate::session) enum PendingQuick {
         op_id: u64,
         id: String,
         quick: QuickUnlock,
-        auto: bool,
+        origin: QuickUnlockOrigin,
     },
 }
 
@@ -375,35 +383,56 @@ impl Core {
                 op_id,
                 id,
                 quick,
-                auto,
+                origin,
                 ..
             }) = s.quick.pending.take()
             else {
                 unreachable!()
             };
+            let external_headless = origin == QuickUnlockOrigin::ExternalHeadless;
+            let was_cancelled = matches!(result, Err(KeychainError::Cancelled));
             let Some(digest) = self.decode_quick_read(
                 s,
                 op_id,
                 &id,
                 quick.version,
-                auto,
+                origin,
                 result,
                 system_error,
                 &mut reply,
             ) else {
                 s.revoke_background_restore(None);
+                if external_headless {
+                    if was_cancelled {
+                        s.quick.external_unlock_cancelled = true;
+                    } else {
+                        s.quick.auto_unlock.disarm();
+                        reply.effects.push(Effect::ActivateWindow);
+                    }
+                }
                 return (reply, None);
             };
             let Some(target) = s.access.target.as_ref().filter(|v| v.id == id).cloned() else {
                 return (reply, None);
             };
             if let Some(digest) = digest {
-                let cached =
-                    self.begin_unlock_or_take_cached(s, &target, digest, true, op_id, &mut reply);
+                let cached = self.begin_unlock_or_take_cached(
+                    s,
+                    &target,
+                    digest,
+                    true,
+                    external_headless,
+                    op_id,
+                    &mut reply,
+                );
                 (reply, cached)
             } else {
                 s.revoke_background_restore(None);
                 self.invalidate_quick_unlock(s, &target, op_id, quick, &mut reply);
+                if external_headless {
+                    s.quick.auto_unlock.disarm();
+                    reply.effects.push(Effect::ActivateWindow);
+                }
                 (reply, None)
             }
         });
@@ -420,7 +449,7 @@ impl Core {
         op_id: u64,
         id: &str,
         version: u32,
-        auto: bool,
+        origin: QuickUnlockOrigin,
         result: Result<Zeroizing<Vec<u8>>, KeychainError>,
         system_error: Option<SystemErrorDetail>,
         reply: &mut Reply,
@@ -455,8 +484,14 @@ impl Core {
                 Some(None)
             }
             Err(KeychainError::NotForeground) => {
-                if auto {
-                    s.quick.auto_unlock.defer_until_foreground();
+                match origin {
+                    QuickUnlockOrigin::AutoForeground => {
+                        s.quick.auto_unlock.defer_until_foreground();
+                    }
+                    QuickUnlockOrigin::ExternalHeadless => {
+                        s.quick.auto_unlock.disarm();
+                    }
+                    QuickUnlockOrigin::Manual => {}
                 }
                 self.diagnostics.record(
                     DiagnosticEvent::new(
@@ -470,7 +505,7 @@ impl Core {
                     .reason(Some(DiagnosticReason::KeychainNotForeground))
                     .system_error(system_error),
                 );
-                if !auto {
+                if origin == QuickUnlockOrigin::Manual {
                     reply
                         .events
                         .push(Event::QuickUnlockFailed(QuickUnlockError::Keychain(
@@ -484,9 +519,13 @@ impl Core {
                     s.access.biometric = None;
                     s.refresh_capability(reply);
                 }
-                s.quick
-                    .auto_unlock
-                    .disarm_with_cooldown(self.clock.monotonic_ms());
+                if origin == QuickUnlockOrigin::ExternalHeadless {
+                    s.quick.auto_unlock.disarm();
+                } else {
+                    s.quick
+                        .auto_unlock
+                        .disarm_with_cooldown(self.clock.monotonic_ms());
+                }
                 let (level, outcome_kind) = if e == KeychainError::Cancelled {
                     (DiagnosticLevel::INFO, DiagnosticOutcome::Cancelled)
                 } else {

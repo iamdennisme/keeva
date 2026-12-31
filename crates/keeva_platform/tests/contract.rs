@@ -12,9 +12,9 @@ mod fake;
 use fake::{FakePlatform, FileFailure, KeychainFailure};
 use keeva_platform::{
     BANNED_WORDS, ClipboardClearResult, CloseScope, Effect, EffectClass, FileError, FileRead,
-    ImageReadError, InstallPackageError, InstallPackageOutcome, KeychainError, KeychainPolicy,
-    KeychainPromptKind, Outcome, PackageKind, Platform, PlatformFailure, SystemErrorDetail,
-    SystemErrorDomain, WebAuthError, drive_effects, execute_effect,
+    ImageReadError, InstallPackageError, InstallPackageOutcome, KeychainError, KeychainInteraction,
+    KeychainPolicy, KeychainPromptKind, Outcome, PackageKind, Platform, PlatformFailure,
+    SystemErrorDetail, SystemErrorDomain, WebAuthError, drive_effects, execute_effect,
 };
 use std::collections::BTreeSet;
 use zeroize::Zeroizing;
@@ -285,7 +285,7 @@ fn capability_inventory_matches_effects() {
         KeychainGet {
             token,
             account: account.clone(),
-            interactive: false,
+            interaction: KeychainInteraction::Silent,
         },
         KeychainDelete { token, account },
         KeychainList { token },
@@ -675,7 +675,11 @@ fn run_platform_contract(platform: &dyn Platform) {
     assert_eq!(platform.keychain_list().unwrap(), ["fixture"]);
     assert_eq!(
         platform
-            .keychain_get("fixture", true, Some(KeychainPromptKind::Access))
+            .keychain_get(
+                "fixture",
+                KeychainInteraction::ForegroundInteractive,
+                Some(KeychainPromptKind::Access),
+            )
             .unwrap()
             .as_slice(),
         b"test"
@@ -683,7 +687,11 @@ fn run_platform_contract(platform: &dyn Platform) {
     platform.keychain_delete("fixture").unwrap();
     assert_eq!(
         platform
-            .keychain_get("fixture", true, Some(KeychainPromptKind::Access))
+            .keychain_get(
+                "fixture",
+                KeychainInteraction::ForegroundInteractive,
+                Some(KeychainPromptKind::Access),
+            )
             .unwrap_err()
             .error,
         KeychainError::NotFound
@@ -1127,26 +1135,37 @@ fn biometric_change_invalidates_material_and_allows_reenrollment() {
     platform.change_biometry();
     assert_eq!(
         platform
-            .keychain_get("device", false, None)
+            .keychain_get("device", KeychainInteraction::Silent, None)
             .unwrap()
             .as_slice(),
         b"two"
     );
     assert_eq!(
         platform
-            .keychain_get("fixture", true, Some(KeychainPromptKind::Access))
+            .keychain_get(
+                "fixture",
+                KeychainInteraction::ForegroundInteractive,
+                Some(KeychainPromptKind::Access),
+            )
             .unwrap_err()
             .error,
         KeychainError::NotFound
     );
-    assert_eq!(platform.last_interactive(), Some(true));
+    assert_eq!(
+        platform.last_interaction(),
+        Some(KeychainInteraction::ForegroundInteractive)
+    );
     assert_eq!(platform.last_prompt(), Some(KeychainPromptKind::Access));
     platform
         .keychain_put("fixture", b"new", policy, Some(KeychainPromptKind::Enroll))
         .unwrap();
     assert_eq!(
         platform
-            .keychain_get("fixture", true, Some(KeychainPromptKind::Access))
+            .keychain_get(
+                "fixture",
+                KeychainInteraction::ForegroundInteractive,
+                Some(KeychainPromptKind::Access),
+            )
             .unwrap()
             .as_slice(),
         b"new"
@@ -1342,7 +1361,7 @@ fn execute_effect_attaches_only_whitelisted_system_error_on_failure() {
             Effect::KeychainGet {
                 token: 13,
                 account: "fixture".into(),
-                interactive: true,
+                interaction: KeychainInteraction::ForegroundInteractive,
             },
         );
         let receipt = receipt.unwrap();

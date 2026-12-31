@@ -484,7 +484,7 @@ impl Platform for JniPlatformAdapter {
     fn keychain_get(
         &self,
         account: &str,
-        interactive: bool,
+        interaction: keeva_platform::KeychainInteraction,
         prompt: Option<KeychainPromptKind>,
     ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
         let prompt_str = prompt
@@ -492,7 +492,8 @@ impl Platform for JniPlatformAdapter {
             .unwrap_or("");
         let arg = serde_json::json!({
             "account": account,
-            "interactive": interactive,
+            "interactive": interaction.is_interactive(),
+            "allowBackground": interaction.allows_background_presentation(),
             "prompt": prompt_str,
         })
         .to_string();

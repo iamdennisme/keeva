@@ -477,7 +477,11 @@ fn read_source_bytes_for_relocate(
                 .connection_record(connection_id)
                 .ok_or(RelocateErrorView::NotFound)?;
             let mut secret = rt
-                .keychain_get(&conn.keychain_account, false, None)
+                .keychain_get(
+                    &conn.keychain_account,
+                    keeva_platform::KeychainInteraction::Silent,
+                    None,
+                )
                 .map_err(|_| RelocateErrorView::Remote)?;
             let mut persist = |account: &str, bytes: &[u8]| {
                 rt.keychain_put(
@@ -655,7 +659,11 @@ pub fn relocate_vault_remote(
         Ok(bytes) => bytes,
         Err(error) => return RelocateOutcomeView::Failed { error },
     };
-    let mut secret = match rt.keychain_get(&conn.keychain_account, false, None) {
+    let mut secret = match rt.keychain_get(
+        &conn.keychain_account,
+        keeva_platform::KeychainInteraction::Silent,
+        None,
+    ) {
         Ok(secret) => secret,
         Err(_) => {
             return RelocateOutcomeView::Failed {
@@ -1092,7 +1100,7 @@ mod remote_projection_tests {
         fn keychain_get(
             &self,
             _: &str,
-            _: bool,
+            _: keeva_platform::KeychainInteraction,
             _: Option<keeva_platform::KeychainPromptKind>,
         ) -> keeva_platform::PlatformResult<
             zeroize::Zeroizing<Vec<u8>>,

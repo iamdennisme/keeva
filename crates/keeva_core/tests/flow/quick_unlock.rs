@@ -94,7 +94,7 @@ fn cancel_retains_enrollment_and_allows_retry() {
         |effect| match effect {
             Effect::KeychainGet {
                 token,
-                interactive: true,
+                interaction: keeva_core::KeychainInteraction::ForegroundInteractive,
                 ..
             } => Some(Outcome::KeychainRead {
                 token: *token,

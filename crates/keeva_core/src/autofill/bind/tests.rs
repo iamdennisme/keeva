@@ -184,7 +184,8 @@ fn receive_web_split_preserves_state_transitions_typed_upload_errors_and_clock()
         json!({"type": "unlock", "requestId": req_id(2), "context": ctx()}),
     );
     let step = conn.receive(&unlock_msg, &identity, &core, now).unwrap();
-    assert!(step.activate_window);
+    assert!(step.request_unlock);
+    assert!(!step.activate_window);
     assert!(step.outbound.is_empty());
 
     let vault_id = core.access_view().target.unwrap().id;

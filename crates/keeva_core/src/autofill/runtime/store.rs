@@ -43,7 +43,7 @@ impl Runtime {
         r.effects.push(Effect::KeychainGet {
             token,
             account: IDENTITY_ACCOUNT.into(),
-            interactive: false,
+            interaction: crate::KeychainInteraction::Silent,
         });
     }
 

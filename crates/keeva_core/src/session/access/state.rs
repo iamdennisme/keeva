@@ -230,6 +230,7 @@ pub(in crate::session) struct Job {
     pub(super) file: Option<SourceSelection>,
     pub(super) kind: ReceiptKind,
     pub(super) background_restore: bool,
+    pub(super) external_headless: bool,
 }
 
 impl Job {
@@ -271,6 +272,7 @@ impl Job {
             file: None,
             kind: ReceiptKind::Pick,
             background_restore: false,
+            external_headless: false,
         }
     }
 }

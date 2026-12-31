@@ -159,9 +159,12 @@ impl Fixture {
             .into_iter()
             .find_map(|e| match e {
                 Effect::KeychainGet {
-                    token, interactive, ..
+                    token, interaction, ..
                 } => {
-                    assert!(interactive);
+                    assert_eq!(
+                        interaction,
+                        keeva_core::KeychainInteraction::ForegroundInteractive
+                    );
                     Some(token)
                 }
                 _ => None,

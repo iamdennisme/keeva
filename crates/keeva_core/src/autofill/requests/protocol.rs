@@ -118,6 +118,8 @@ pub(super) enum Input {
     Unlock {
         request_id: String,
         context: Context,
+        #[serde(default)]
+        open_window: bool,
     },
     Cancel {
         request_id: String,

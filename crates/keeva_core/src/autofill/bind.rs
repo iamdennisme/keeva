@@ -64,6 +64,7 @@ struct WebChunk {
 struct WebUnlock {
     request_id: String,
     context: crate::autofill::requests::Context,
+    open_window: bool,
 }
 
 enum WebTerminal {

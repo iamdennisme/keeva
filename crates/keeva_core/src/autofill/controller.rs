@@ -400,6 +400,8 @@ impl Core {
     }
 
     pub(super) fn autofill_session_changed(&self, reply: &mut Reply) {
+        let external_cancelled =
+            self.with(|s| std::mem::take(&mut s.quick.external_unlock_cancelled));
         let cancelled = reply.events.iter().any(|e| {
             matches!(
                 e,
@@ -409,7 +411,9 @@ impl Core {
             )
         });
         reply.append(self.autofill_action(None, |s, now, r| {
-            if cancelled {
+            if external_cancelled {
+                s.runtime.cancel_external_unlock(self, now, r);
+            } else if cancelled {
                 s.runtime.invalidate(self, now, r);
             }
         }));
@@ -1152,5 +1156,299 @@ mod tests {
         assert!(locked_core.can_save_web_totp_bind(locked_valid.clone()));
         locked_core.lock();
         assert!(!locked_core.can_save_web_totp_bind(locked_valid));
+    }
+
+    #[test]
+    fn external_headless_unlock_succeeds_cancels_to_locked_and_falls_back_on_error_or_open_window()
+    {
+        let clock = Arc::new(FakeClock::new(NOW));
+        let fixture = crate::session::tests::fixture();
+        let (core, _directory, mut client) = setup_with_fixture(clock.clone(), 31, &fixture);
+        // Report biometric capability and enroll quick unlock while unlocked.
+        let cap_reply = core.system_event(crate::SystemEvent::AppActivated);
+        if let Some(cap_token) = cap_reply.effects.iter().find_map(|e| match e {
+            Effect::BiometricCapability { token } => Some(*token),
+            _ => None,
+        }) {
+            core.report(
+                Outcome::BiometricCapability {
+                    token: cap_token,
+                    method: Some(crate::BiometricMethod::TouchId),
+                },
+                NOW,
+            );
+        }
+        let vault_id = core.access_view().target.unwrap().id;
+        let enroll = core.set_quick_unlock(&vault_id, true, NOW);
+        let (put_token, quick_bytes) = enroll
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::KeychainPut { token, bytes, .. } => Some((*token, bytes.clone())),
+                _ => None,
+            })
+            .expect("set_quick_unlock emits KeychainPut");
+        assert!(core.claim_effect(put_token));
+        core.report(
+            Outcome::KeychainStored {
+                token: put_token,
+                result: Ok(()),
+            },
+            NOW,
+        );
+        // Hide/deactivate app and lock vault.
+        core.system_event(crate::SystemEvent::AppDeactivated);
+        core.report_window_visibility(crate::WindowVisibility::Hidden, true);
+        let lock_frames = deliver(&core, core.lock());
+        for frame in lock_frames {
+            plaintext(&mut client, &frame);
+        }
+
+        let ctx = json!({
+            "tabId": 7,
+            "frameId": 0,
+            "documentId": "doc-headless",
+            "topDocumentId": "doc-headless",
+            "frameOrigin": "https://example.invalid",
+            "topOrigin": "https://example.invalid"
+        });
+        let req_id = "AAAAAAAAAAAAAAAAAAAAAA";
+        let locked_frames = deliver(
+            &core,
+            receive(
+                &core,
+                command(
+                    &mut client,
+                    json!({
+                        "type": "query",
+                        "requestId": req_id,
+                        "context": ctx,
+                        "intent": "fill",
+                        "fieldSet": "password"
+                    }),
+                ),
+            ),
+        );
+        assert_eq!(plaintext(&mut client, &locked_frames[0])["type"], "locked");
+
+        // 1. Default unlock uses ExternalInteractive without activating main window.
+        let unlock_reply = receive(
+            &core,
+            command(
+                &mut client,
+                json!({"type": "unlock", "requestId": req_id, "context": ctx}),
+            ),
+        );
+        assert!(
+            !unlock_reply
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::ActivateWindow)),
+            "headless biometric unlock must not activate the main window"
+        );
+        let bio_token = unlock_reply
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::KeychainGet {
+                    token,
+                    interaction: crate::KeychainInteraction::ExternalInteractive,
+                    ..
+                } => Some(*token),
+                _ => None,
+            })
+            .expect("must emit ExternalInteractive KeychainGet");
+
+        // 2. Cancelling biometric does NOT activate window and resets extension to `locked`.
+        let cancel_reply = core.report(
+            Outcome::KeychainRead {
+                token: bio_token,
+                result: Err(crate::KeychainError::Cancelled),
+            },
+            NOW + 10,
+        );
+        assert!(
+            !cancel_reply
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::ActivateWindow)),
+            "cancelled headless biometric must not pop open the main window"
+        );
+        let cancel_frames = deliver(&core, cancel_reply);
+        assert_eq!(cancel_frames.len(), 1);
+        let cancel_msg = plaintext(&mut client, &cancel_frames[0]);
+        assert_eq!(cancel_msg["type"], "locked");
+        assert_eq!(cancel_msg["requestId"], req_id);
+
+        // 3. Immediate retry works (no 800ms cooldown) and NotForeground falls back to ActivateWindow.
+        let retry_reply = receive(
+            &core,
+            command(
+                &mut client,
+                json!({"type": "unlock", "requestId": req_id, "context": ctx}),
+            ),
+        );
+        let bio_token_2 = retry_reply
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::KeychainGet {
+                    token,
+                    interaction: crate::KeychainInteraction::ExternalInteractive,
+                    ..
+                } => Some(*token),
+                _ => None,
+            })
+            .expect("immediate retry must re-trigger ExternalInteractive");
+        let nf_reply = core.report(
+            Outcome::KeychainRead {
+                token: bio_token_2,
+                result: Err(crate::KeychainError::NotForeground),
+            },
+            NOW + 20,
+        );
+        assert!(
+            nf_reply
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::ActivateWindow)),
+            "NotForeground on external headless unlock must fall back to ActivateWindow"
+        );
+
+        // 4. New request with explicit openWindow: true skips headless biometric and opens window.
+        let req_id_2 = "BBBBBBBBBBBBBBBBBBBBBA";
+        let locked_2 = deliver(
+            &core,
+            receive(
+                &core,
+                command(
+                    &mut client,
+                    json!({
+                        "type": "query",
+                        "requestId": req_id_2,
+                        "context": ctx,
+                        "intent": "fill",
+                        "fieldSet": "password"
+                    }),
+                ),
+            ),
+        );
+        assert_eq!(plaintext(&mut client, &locked_2[0])["type"], "locked");
+        let open_win_reply = receive(
+            &core,
+            command(
+                &mut client,
+                json!({
+                    "type": "unlock",
+                    "requestId": req_id_2,
+                    "context": ctx,
+                    "openWindow": true
+                }),
+            ),
+        );
+        assert!(
+            open_win_reply
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::ActivateWindow))
+        );
+        assert!(
+            !open_win_reply
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::KeychainGet { .. }))
+        );
+
+        // 5. Headless unlock full success resumes candidates without ever activating main window.
+        let req_id_3 = "CCCCCCCCCCCCCCCCCCCCCA";
+        let locked_3 = deliver(
+            &core,
+            receive(
+                &core,
+                command(
+                    &mut client,
+                    json!({
+                        "type": "query",
+                        "requestId": req_id_3,
+                        "context": ctx,
+                        "intent": "fill",
+                        "fieldSet": "password"
+                    }),
+                ),
+            ),
+        );
+        assert_eq!(plaintext(&mut client, &locked_3[0])["type"], "locked");
+        let unlock_ok_start = receive(
+            &core,
+            command(
+                &mut client,
+                json!({"type": "unlock", "requestId": req_id_3, "context": ctx}),
+            ),
+        );
+        assert!(
+            !unlock_ok_start
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::ActivateWindow))
+        );
+        let bio_token_3 = unlock_ok_start
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::KeychainGet {
+                    token,
+                    interaction: crate::KeychainInteraction::ExternalInteractive,
+                    ..
+                } => Some(*token),
+                _ => None,
+            })
+            .expect("third unlock emits ExternalInteractive");
+        let read_step = core.report(
+            Outcome::KeychainRead {
+                token: bio_token_3,
+                result: Ok(quick_bytes),
+            },
+            NOW + 30,
+        );
+        assert!(
+            !read_step
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::ActivateWindow))
+        );
+        let file_token = read_step
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::ReadFile { token, .. } => Some(*token),
+                _ => None,
+            })
+            .expect("KeychainRead triggers vault ReadFile");
+        let opened = core.report(
+            Outcome::FileRead {
+                token: file_token,
+                result: Ok(keeva_platform::FileRead {
+                    bytes: Zeroizing::new(fixture),
+                    identity: Some(keeva_platform::FileIdentity {
+                        scope: "test".into(),
+                        value: "fixture".into(),
+                    }),
+                    writable: Some(true),
+                }),
+            },
+            NOW + 40,
+        );
+        assert!(
+            !opened
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::ActivateWindow)),
+            "successful headless unlock must never activate main window"
+        );
+        let resumed_frames = deliver(&core, opened);
+        assert_eq!(resumed_frames.len(), 1);
+        let resumed_msg = plaintext(&mut client, &resumed_frames[0]);
+        assert_eq!(resumed_msg["type"], "candidates");
+        assert_eq!(resumed_msg["requestId"], req_id_3);
     }
 }

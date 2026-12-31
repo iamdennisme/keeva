@@ -269,12 +269,14 @@ impl Core {
         );
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::session) fn begin_unlock(
         &self,
         state: &mut State,
         target: &RecentVault,
         digest: Zeroizing<[u8; 32]>,
         quick: bool,
+        external_headless: bool,
         op_id: u64,
         reply: &mut Reply,
     ) {
@@ -302,7 +304,7 @@ impl Core {
                 ..DiagnosticMeta::default()
             }),
         );
-        let job = Job::new(
+        let mut job = Job::new(
             state.epoch,
             op_id,
             vault_id,
@@ -313,6 +315,7 @@ impl Core {
                 key: state.access.key.clone(),
             },
         );
+        job.external_headless = external_headless;
         state.begin(self, job, SourceSelection::from(target), reply);
     }
 }

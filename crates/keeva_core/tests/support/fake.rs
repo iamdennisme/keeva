@@ -11,8 +11,9 @@ use std::sync::Mutex;
 
 use keeva_platform::{
     BiometricMethod, ClipboardClearResult, CreatedFile, FileError, FileIdentity, FileRead,
-    FileSelection, ImageReadError, KeychainError, KeychainPolicy, KeychainPromptKind, Platform,
-    PlatformResult, SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
+    FileSelection, ImageReadError, KeychainError, KeychainInteraction, KeychainPolicy,
+    KeychainPromptKind, Platform, PlatformResult, SaveGrant, StatusItem, SystemErrorDetail,
+    WebAuthError,
 };
 use zeroize::Zeroizing;
 
@@ -147,10 +148,10 @@ impl Platform for FakePlatform {
     fn keychain_get(
         &self,
         account: &str,
-        interactive: bool,
+        interaction: KeychainInteraction,
         prompt: Option<KeychainPromptKind>,
     ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
-        self.inner.keychain_get(account, interactive, prompt)
+        self.inner.keychain_get(account, interaction, prompt)
     }
     fn keychain_delete(&self, account: &str) -> PlatformResult<(), KeychainError> {
         self.inner.keychain_delete(account)

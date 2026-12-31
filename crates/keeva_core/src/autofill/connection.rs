@@ -29,6 +29,7 @@ pub struct Dispatch {
     /// After a successful write publish the proposal and call `finish_pairing`.
     pub persist: Option<Identity>,
     pub activate_window: bool,
+    pub request_unlock: bool,
     /// Execute through the existing session effect loop (including claim/report).
     pub session: Reply,
     pub(crate) decode: Option<crate::autofill::PendingWebDecode>,
@@ -421,6 +422,28 @@ impl Connection {
         Ok(dispatch)
     }
 
+    /// Run when an external headless biometric unlock is cancelled by the user.
+    /// Resets any activating locked browser request back to `locked` so the
+    /// browser UI immediately recovers instead of tearing down the flow.
+    pub fn cancel_external_unlock(
+        &mut self,
+        identity: &Identity,
+        core: &Core,
+        now_ms: u64,
+    ) -> Result<Dispatch, ChannelError> {
+        self.require_paired(identity)?;
+        let mut dispatch = Dispatch::default();
+        core.with(|state| {
+            self.cancel_passkey_unlock(identity, state, now_ms, &mut dispatch)?;
+            self.cancel_web_unlock(identity, state, now_ms, &mut dispatch)?;
+            self.cancel_web_credential_unlock(identity, state, now_ms, &mut dispatch)?;
+            let vault = vault_parts(&state.access, state.unlocked.as_ref(), state.epoch);
+            let action = self.requests.cancel_unlock(vault, now_ms);
+            self.apply(action, identity, state, &mut dispatch)
+        })?;
+        Ok(dispatch)
+    }
+
     /// Call after `Core::report` applied a clipboard-write receipt. A successful
     /// copy requires the matching owner recorded by the existing clipboard flow.
     pub fn clipboard_reported(
@@ -472,7 +495,13 @@ impl Connection {
                     .transpose()?;
                 dispatch.outbound.push(self.channel.send(&plain, identity)?);
             }
-            Action::ActivateWindow => dispatch.activate_window = true,
+            Action::RequestUnlock { open_window } => {
+                if open_window {
+                    dispatch.activate_window = true;
+                } else {
+                    dispatch.request_unlock = true;
+                }
+            }
             Action::CopyTotp { operation, code } => {
                 let result = state
                     .copy_text(code, ClipboardSource::Entry, ClipboardField::Totp)

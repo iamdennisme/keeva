@@ -615,7 +615,7 @@ fn webdav_remote_create_without_key_skips_local_picker_and_verifies_wire_payload
         matches!(
             begin.effects.as_slice(),
             [Effect::KeychainGet {
-                interactive: false,
+                interaction: keeva_core::KeychainInteraction::Silent,
                 ..
             }]
         ),
@@ -844,7 +844,7 @@ fn prepared_remote_upload(
     assert!(matches!(
         credential.effects.as_slice(),
         [Effect::KeychainGet {
-            interactive: false,
+            interaction: keeva_core::KeychainInteraction::Silent,
             ..
         }]
     ));
@@ -917,7 +917,7 @@ fn wrote_remote(
     assert!(matches!(
         read.effects.as_slice(),
         [Effect::KeychainGet {
-            interactive: false,
+            interaction: keeva_core::KeychainInteraction::Silent,
             ..
         }]
     ));

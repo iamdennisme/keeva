@@ -13,9 +13,9 @@ use keeva_core::{CloseCoordinationKind, CloseScope, SystemEvent};
 use keeva_platform::{
     BiometricMethod, ClipboardClearResult, CreatedFile, FileError, FileIdentity, FileRead,
     FileSelection, GlobalHotkey, ImageReadError, InputInjectionCapability, InputInjectionError,
-    InputStep, InstallPackageError, InstallPackageOutcome, KeychainError, KeychainPolicy,
-    KeychainPromptKind, PackageKind, Platform, PlatformFailure, PlatformResult, SaveGrant,
-    StatusItem, SystemErrorDetail, WebAuthError,
+    InputStep, InstallPackageError, InstallPackageOutcome, KeychainError, KeychainInteraction,
+    KeychainPolicy, KeychainPromptKind, PackageKind, Platform, PlatformFailure, PlatformResult,
+    SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
 };
 use serde::Serialize;
 use zeroize::Zeroizing;
@@ -23,7 +23,11 @@ use zeroize::Zeroizing;
 use crate::runtime::close_driver::CloseHostCallbacks;
 use crate::runtime::{HostRuntime, labels};
 
-pub const KEEVA_HOST_ABI_VERSION: u32 = 1;
+pub const KEEVA_HOST_ABI_VERSION: u32 = 2;
+
+const KEYCHAIN_INTERACTION_SILENT: u32 = 0;
+const KEYCHAIN_INTERACTION_FOREGROUND: u32 = 1;
+const KEYCHAIN_INTERACTION_EXTERNAL: u32 = 2;
 
 const OP_OK: u32 = 0;
 const OP_ERR_NOT_FOUND: u32 = 1;
@@ -62,7 +66,7 @@ pub struct KeevaPlatformVTable {
         unsafe extern "C" fn(*mut c_void, u64, *const c_char, *const u8, usize, u32, *const c_char),
     >,
     pub keychain_get:
-        Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char, bool, *const c_char)>,
+        Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char, u32, *const c_char)>,
     pub keychain_delete: Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char)>,
     pub keychain_list: Option<unsafe extern "C" fn(*mut c_void, u64)>,
     pub biometric_capability: Option<unsafe extern "C" fn(*mut c_void, u64)>,
@@ -595,7 +599,7 @@ impl Platform for CPlatformAdapter {
     fn keychain_get(
         &self,
         account: &str,
-        interactive: bool,
+        interaction: KeychainInteraction,
         prompt: Option<KeychainPromptKind>,
     ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
         let Some(f) = self.vtable.keychain_get else {
@@ -607,13 +611,18 @@ impl Platform for CPlatformAdapter {
         let (Some(acc), Some(prompt_c)) = (try_cstr(account), try_cstr(prompt_str)) else {
             return Err(PlatformFailure::new(KeychainError::Failed));
         };
+        let interaction_mode = match interaction {
+            KeychainInteraction::Silent => KEYCHAIN_INTERACTION_SILENT,
+            KeychainInteraction::ForegroundInteractive => KEYCHAIN_INTERACTION_FOREGROUND,
+            KeychainInteraction::ExternalInteractive => KEYCHAIN_INTERACTION_EXTERNAL,
+        };
         let (op_id, rx) = self.ops.allocate();
         unsafe {
             f(
                 self.vtable.user_data,
                 op_id,
                 acc.as_ptr(),
-                interactive,
+                interaction_mode,
                 prompt_c.as_ptr(),
             )
         };
@@ -1312,7 +1321,7 @@ mod tests {
             user_data: *mut c_void,
             op_id: u64,
             _acc: *const c_char,
-            _interactive: bool,
+            _interaction_mode: u32,
             _prompt: *const c_char,
         ) {
             let ops = unsafe { &*user_data.cast::<Arc<OpTable>>() }.clone();
@@ -1370,7 +1379,9 @@ mod tests {
         assert_eq!(read.bytes.as_slice(), b"hello");
         assert_eq!(read.writable, Some(true));
 
-        let err = adapter.keychain_get("acc", false, None).unwrap_err();
+        let err = adapter
+            .keychain_get("acc", KeychainInteraction::Silent, None)
+            .unwrap_err();
         assert_eq!(err.error, KeychainError::NotFound);
         assert_eq!(
             err.system_error,
@@ -1392,7 +1403,7 @@ mod tests {
         );
         assert_eq!(
             adapter
-                .keychain_get("acc\0evil", false, None)
+                .keychain_get("acc\0evil", KeychainInteraction::Silent, None)
                 .unwrap_err()
                 .error,
             KeychainError::Failed

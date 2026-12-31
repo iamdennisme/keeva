@@ -1,9 +1,9 @@
 use crate::{
     BiometricMethod, ClipboardClearResult, CreatedFile, Effect, FileError, FileIdentity, FileRead,
     FileSelection, GlobalHotkey, ImageReadError, InputInjectionCapability, InputInjectionError,
-    InputStep, InstallPackageError, InstallPackageOutcome, KeychainError, KeychainPolicy,
-    KeychainPromptKind, Outcome, PackageKind, PlatformFailure, PlatformResult, SaveGrant,
-    StatusItem, SystemErrorDetail, WebAuthError,
+    InputStep, InstallPackageError, InstallPackageOutcome, KeychainError, KeychainInteraction,
+    KeychainPolicy, KeychainPromptKind, Outcome, PackageKind, PlatformFailure, PlatformResult,
+    SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
 };
 use std::collections::VecDeque;
 use zeroize::Zeroizing;
@@ -42,7 +42,7 @@ pub trait Platform: Send + Sync {
     fn keychain_get(
         &self,
         account: &str,
-        interactive: bool,
+        interaction: KeychainInteraction,
         prompt: Option<KeychainPromptKind>,
     ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError>;
     fn keychain_delete(&self, account: &str) -> PlatformResult<(), KeychainError>;
@@ -233,11 +233,13 @@ fn execute_keychain_and_runtime_effect(platform: &dyn Platform, effect: Effect) 
         Effect::KeychainGet {
             token,
             account,
-            interactive,
+            interaction,
         } => {
-            let prompt = interactive.then_some(KeychainPromptKind::Access);
+            let prompt = interaction
+                .is_interactive()
+                .then_some(KeychainPromptKind::Access);
             result_dispatch(
-                platform.keychain_get(&account, interactive, prompt),
+                platform.keychain_get(&account, interaction, prompt),
                 |result| Outcome::KeychainRead { token, result },
             )
         }
@@ -471,7 +473,7 @@ mod tests {
 
     #[derive(Default)]
     struct RecordingState {
-        keychain_calls: Vec<(String, bool, Option<KeychainPromptKind>)>,
+        keychain_calls: Vec<(String, KeychainInteraction, Option<KeychainPromptKind>)>,
         released: Vec<String>,
         last_clipboard: Option<(String, bool)>,
         window_visible: bool,
@@ -534,15 +536,15 @@ mod tests {
         fn keychain_get(
             &self,
             account: &str,
-            interactive: bool,
+            interaction: KeychainInteraction,
             prompt: Option<KeychainPromptKind>,
         ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
             self.state.lock().unwrap().keychain_calls.push((
                 account.to_owned(),
-                interactive,
+                interaction,
                 prompt,
             ));
-            if interactive {
+            if interaction.is_interactive() {
                 Ok(Zeroizing::new(b"secret-material".to_vec()))
             } else {
                 Err(PlatformFailure::with_system_error(
@@ -632,7 +634,7 @@ mod tests {
             Effect::KeychainGet {
                 token: 1,
                 account: "quick-account".into(),
-                interactive: true,
+                interaction: KeychainInteraction::ForegroundInteractive,
             },
         );
         assert!(wake.is_none());
@@ -644,12 +646,29 @@ mod tests {
             })
         ));
 
+        let (external_out, external_wake) = execute_effect(
+            &platform,
+            Effect::KeychainGet {
+                token: 4,
+                account: "external-account".into(),
+                interaction: KeychainInteraction::ExternalInteractive,
+            },
+        );
+        assert!(external_wake.is_none());
+        assert!(matches!(
+            external_out,
+            Some(Outcome::KeychainRead {
+                token: 4,
+                result: Ok(_)
+            })
+        ));
+
         let (silent_out, _) = execute_effect(
             &platform,
             Effect::KeychainGet {
                 token: 2,
                 account: "remote-account".into(),
-                interactive: false,
+                interaction: KeychainInteraction::Silent,
             },
         );
         assert!(matches!(
@@ -665,10 +684,15 @@ mod tests {
             vec![
                 (
                     "quick-account".into(),
-                    true,
+                    KeychainInteraction::ForegroundInteractive,
                     Some(KeychainPromptKind::Access)
                 ),
-                ("remote-account".into(), false, None),
+                (
+                    "external-account".into(),
+                    KeychainInteraction::ExternalInteractive,
+                    Some(KeychainPromptKind::Access)
+                ),
+                ("remote-account".into(), KeychainInteraction::Silent, None),
             ]
         );
 

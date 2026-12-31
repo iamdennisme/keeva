@@ -266,6 +266,34 @@ impl Core {
         });
     }
 
+    pub(crate) fn try_external_headless_quick_unlock(&self, reply: &mut Reply) -> bool {
+        self.with(|s| {
+            if s.access.stopped
+                || s.close_coordination_active()
+                || s.phase() == AccessPhase::Unlocked
+            {
+                return true;
+            }
+            if matches!(s.quick.pending, Some(PendingQuick::Unlock { .. })) {
+                return true;
+            }
+            if s.phase() != AccessPhase::Locked {
+                return false;
+            }
+            let Some(target) = self.visible_target(s).cloned() else {
+                return false;
+            };
+            if !self.quick_unlock_enabled_for_target(s, &target, true) {
+                return false;
+            }
+            self.submit_quick_unlock(s, target, QuickUnlockOrigin::ExternalHeadless, reply);
+            if !reply.events.contains(&Event::AccessChanged) {
+                reply.events.push(Event::AccessChanged);
+            }
+            true
+        })
+    }
+
     pub fn try_auto_quick_unlock(&self, presentation: UnlockPresentation) -> Reply {
         self.track_access(|| {
             let now_ms = self.clock.monotonic_ms();
@@ -307,7 +335,7 @@ impl Core {
                     return reply;
                 }
                 s.quick.auto_unlock.disarm_with_cooldown(now_ms);
-                self.submit_quick_unlock(s, target, true, &mut reply);
+                self.submit_quick_unlock(s, target, QuickUnlockOrigin::AutoForeground, &mut reply);
                 reply
             })
         })
@@ -435,7 +463,7 @@ mod tests {
             Effect::KeychainGet {
                 account,
                 token,
-                interactive: true,
+                interaction: KeychainInteraction::ForegroundInteractive,
             } if account == expected_account => Some(*token),
             _ => None,
         })

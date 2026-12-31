@@ -952,8 +952,11 @@ impl Runtime {
         if has_prompt || step.activate_window {
             r.effects.push(Effect::ActivateWindow);
             if !has_prompt && step.activate_window {
-                core.arm_auto_quick_unlock_from_autofill(r);
+                core.disarm_auto_quick_unlock_from_autofill(r);
             }
+        } else if step.request_unlock && !core.try_external_headless_quick_unlock(r) {
+            r.effects.push(Effect::ActivateWindow);
+            core.arm_auto_quick_unlock_from_autofill(r);
         }
         link.queue.extend(
             step.outbound
@@ -1114,6 +1117,12 @@ impl Runtime {
 
     pub(crate) fn resume(&mut self, core: &Core, now: u64, r: &mut Reply) {
         self.for_clients(core, now, r, |c, i| c.resume(i, core, now).ok());
+    }
+
+    pub(crate) fn cancel_external_unlock(&mut self, core: &Core, now: u64, r: &mut Reply) {
+        self.for_clients(core, now, r, |c, i| {
+            c.cancel_external_unlock(i, core, now).ok()
+        });
     }
 
     pub(crate) fn claim_copy(&mut self, core: &Core, token: Token, now: u64) -> Option<bool> {

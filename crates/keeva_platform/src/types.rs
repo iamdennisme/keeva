@@ -245,6 +245,23 @@ pub enum KeychainPolicy {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeychainInteraction {
+    Silent,
+    ForegroundInteractive,
+    ExternalInteractive,
+}
+
+impl KeychainInteraction {
+    pub const fn is_interactive(self) -> bool {
+        !matches!(self, Self::Silent)
+    }
+
+    pub const fn allows_background_presentation(self) -> bool {
+        matches!(self, Self::ExternalInteractive)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeychainPromptKind {
     Access,
     Enroll,

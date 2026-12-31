@@ -118,7 +118,7 @@ impl Core {
             effects: vec![Effect::KeychainGet {
                 token,
                 account,
-                interactive: false,
+                interaction: KeychainInteraction::Silent,
             }],
             ..Default::default()
         })

@@ -102,10 +102,12 @@ impl Connection {
             Input::Unlock {
                 request_id,
                 context,
+                open_window,
             } => {
                 let unlock = WebUnlock {
                     request_id,
                     context,
+                    open_window,
                 };
                 self.receive_web_unlock(identity, state, dispatch, now, unlock)?;
                 Ok(None)
@@ -348,6 +350,7 @@ impl Connection {
         let WebUnlock {
             request_id,
             context,
+            open_window,
         } = unlock;
         let Some(capture) = self
             .web_totp
@@ -384,7 +387,11 @@ impl Connection {
             );
         }
         *activating = true;
-        dispatch.activate_window = true;
+        if open_window {
+            dispatch.activate_window = true;
+        } else {
+            dispatch.request_unlock = true;
+        }
         self.resume_web(identity, state, now, dispatch)
     }
 

@@ -247,12 +247,14 @@ impl Core {
         Some((token, job, read))
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::session) fn begin_unlock_or_take_cached(
         &self,
         state: &mut State,
         target: &RecentVault,
         digest: Zeroizing<[u8; 32]>,
         quick: bool,
+        external_headless: bool,
         op_id: u64,
         reply: &mut Reply,
     ) -> Option<(Token, Job, SourceRead)> {
@@ -280,6 +282,7 @@ impl Core {
             );
             job.file = Some(SourceSelection::from(target));
             job.kind = ReceiptKind::Read;
+            job.external_headless = external_headless;
             let token = state.token();
             let source = job.file.as_ref()?.source.clone();
             state.access.issue = None;
@@ -327,6 +330,7 @@ impl Core {
                 }),
             );
             job.background_restore = false;
+            job.external_headless = external_headless;
             job.op = op;
             job.op_id = op_id;
             job.related_op_id = related_op_id;
@@ -339,7 +343,15 @@ impl Core {
             return None;
         }
 
-        self.begin_unlock(state, target, digest, quick, op_id, reply);
+        self.begin_unlock(
+            state,
+            target,
+            digest,
+            quick,
+            external_headless,
+            op_id,
+            reply,
+        );
         None
     }
 
@@ -457,6 +469,7 @@ impl Core {
                 state,
                 &target,
                 password_digest(&secret),
+                false,
                 false,
                 op_id,
                 reply,

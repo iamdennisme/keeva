@@ -338,7 +338,7 @@ mod tests {
         fn keychain_get(
             &self,
             _: &str,
-            _: bool,
+            _: keeva_platform::KeychainInteraction,
             _: Option<keeva_platform::KeychainPromptKind>,
         ) -> keeva_platform::PlatformResult<
             zeroize::Zeroizing<Vec<u8>>,

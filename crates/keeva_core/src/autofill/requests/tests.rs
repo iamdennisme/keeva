@@ -300,7 +300,7 @@ fn unlock_resumes_selected_library_once_and_requires_explicit_choice() {
     assert!(matches!(r.resume(v, 2), Action::Silent));
     assert!(matches!(
         send(&mut r, &unlock, locked(), 3),
-        Action::ActivateWindow
+        Action::RequestUnlock { open_window: false }
     ));
     let items = body(r.resume(v, 4));
     assert!(items["type"] == "candidates" && items.get("fields").is_none());
@@ -330,7 +330,7 @@ fn unlock_resumes_selected_library_once_and_requires_explicit_choice() {
         assert!(response(&mut r, &q, locked(), 1)["type"] == "locked");
         assert!(matches!(
             send(&mut r, &unlock, locked(), 1),
-            Action::ActivateWindow
+            Action::RequestUnlock { open_window: false }
         ));
         assert!(body(r.resume(target, now))["code"] == "denied");
     }
@@ -519,7 +519,7 @@ fn one_core_unlock_slot_is_shared_and_released_by_cancel_disconnect_expiry_and_l
     assert!(start(&mut a, &mut slot, 2)["type"] == "locked");
     assert!(matches!(
         a.handle(&unlock, locked(), 2, 7, &mut slot),
-        Action::ActivateWindow
+        Action::RequestUnlock { open_window: false }
     ));
     let mut b = Requests::default();
     assert!(start(&mut b, &mut slot, 60_002)["type"] == "locked");
@@ -527,7 +527,7 @@ fn one_core_unlock_slot_is_shared_and_released_by_cancel_disconnect_expiry_and_l
     assert!(body(a.resume(open(&db), 3))["code"] == "denied");
     assert!(matches!(
         b.handle(&unlock, locked(), 60_002, 7, &mut slot),
-        Action::ActivateWindow
+        Action::RequestUnlock { open_window: false }
     ));
     let new_epoch = Vault::Locked {
         epoch: 4,
@@ -537,7 +537,7 @@ fn one_core_unlock_slot_is_shared_and_released_by_cancel_disconnect_expiry_and_l
     assert!(body(b.resume(open(&db), 60_003))["code"] == "denied");
     assert!(matches!(
         a.handle(&unlock, new_epoch, 60_003, 7, &mut slot),
-        Action::ActivateWindow
+        Action::RequestUnlock { open_window: false }
     ));
     slot = UnlockSlot::default();
     let same_library = Vault::Open {

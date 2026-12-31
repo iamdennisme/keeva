@@ -1,8 +1,8 @@
 use crate::{
     BiometricMethod, ClipboardClearResult, CreatedFile, FileError, FileIdentity, FileRead,
     FileSelection, GlobalHotkey, ImageReadError, InputInjectionCapability, InputInjectionError,
-    InputStep, InstallPackageError, InstallPackageOutcome, KeychainError, KeychainPolicy,
-    PackageKind, SaveGrant, StatusItem, SystemErrorDetail, Token, WebAuthError,
+    InputStep, InstallPackageError, InstallPackageOutcome, KeychainError, KeychainInteraction,
+    KeychainPolicy, PackageKind, SaveGrant, StatusItem, SystemErrorDetail, Token, WebAuthError,
 };
 use std::fmt;
 use zeroize::Zeroizing;
@@ -74,7 +74,7 @@ pub enum Effect {
     KeychainGet {
         token: Token,
         account: String,
-        interactive: bool,
+        interaction: KeychainInteraction,
     },
     KeychainDelete {
         token: Token,
@@ -176,7 +176,8 @@ impl Effect {
             | Self::LocalIpcClose { .. } => EffectClass::RuntimeOwned,
             Self::ReadFile { .. }
             | Self::KeychainGet {
-                interactive: false, ..
+                interaction: KeychainInteraction::Silent,
+                ..
             }
             | Self::KeychainList { .. }
             | Self::BiometricCapability { .. }
@@ -188,7 +189,10 @@ impl Effect {
                 ..
             }
             | Self::KeychainGet {
-                interactive: true, ..
+                interaction:
+                    KeychainInteraction::ForegroundInteractive
+                    | KeychainInteraction::ExternalInteractive,
+                ..
             }
             | Self::ClipboardReadImage { .. }
             | Self::CaptureScreenImage { .. }

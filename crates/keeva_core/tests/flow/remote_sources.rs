@@ -2017,7 +2017,7 @@ fn webdav_core_browse_uses_keychain_and_publishes_checked_entries() {
         matches!(
             reply.effects.as_slice(),
             [Effect::KeychainGet {
-                interactive: false,
+                interaction: keeva_core::KeychainInteraction::Silent,
                 ..
             }]
         ),
@@ -3251,7 +3251,7 @@ fn webdav_core_contract_restart_reopens_online_through_device_credential_and_get
         reply.effects.iter().any(|effect| matches!(
             effect,
             Effect::KeychainGet {
-                interactive: false,
+                interaction: keeva_core::KeychainInteraction::Silent,
                 ..
             }
         )),
@@ -4824,7 +4824,7 @@ fn remote_connection_reauthorization_automatically_verifies_updated_credentials(
                 matches!(
                     completed.effects.as_slice(),
                     [Effect::KeychainGet {
-                        interactive: false,
+                        interaction: keeva_core::KeychainInteraction::Silent,
                         ..
                     }]
                 ),
@@ -5112,7 +5112,7 @@ fn dropbox_target_reauthorize_tracks_checking_phase_through_failure_and_retry() 
         matches!(
             retry.effects.as_slice(),
             [Effect::KeychainGet {
-                interactive: false,
+                interaction: keeva_core::KeychainInteraction::Silent,
                 ..
             }]
         ),
@@ -5146,7 +5146,7 @@ fn connection_creation_automatically_requests_root_browse_after_durable_store() 
         completed.effects.iter().any(|effect| matches!(
             effect,
             Effect::KeychainGet {
-                interactive: false,
+                interaction: keeva_core::KeychainInteraction::Silent,
                 ..
             }
         )),
@@ -5640,7 +5640,7 @@ fn dropbox_browse_reads_keychain_only_when_no_live_credential_is_cached() {
         let first = matches!(
             reply.effects.as_slice(),
             [Effect::KeychainGet {
-                interactive: false,
+                interaction: keeva_core::KeychainInteraction::Silent,
                 ..
             }]
         );
@@ -6064,7 +6064,7 @@ fn slice12c_keyfile_and_quick_unlock_reuse_same_epoch_inspect_with_single_downlo
             match effect {
                 Effect::KeychainGet {
                     token,
-                    interactive: true,
+                    interaction: keeva_core::KeychainInteraction::ForegroundInteractive,
                     ..
                 } => Some(Outcome::KeychainRead {
                     token: *token,
@@ -6103,7 +6103,7 @@ fn slice12c_keyfile_and_quick_unlock_reuse_same_epoch_inspect_with_single_downlo
         assert!(matches!(
             quick.effects.as_slice(),
             [Effect::KeychainGet {
-                interactive: true,
+                interaction: keeva_core::KeychainInteraction::ForegroundInteractive,
                 ..
             }]
         ));
@@ -7153,7 +7153,7 @@ fn remote_keychain_get_disables_interactive_prompt_for_silent_read() {
             matches!(
                 browse.effects.as_slice(),
                 [Effect::KeychainGet {
-                    interactive: false,
+                    interaction: keeva_core::KeychainInteraction::Silent,
                     ..
                 }]
             ),
@@ -7175,7 +7175,7 @@ fn remote_keychain_get_disables_interactive_prompt_for_silent_read() {
             matches!(
                 open.effects.as_slice(),
                 [Effect::KeychainGet {
-                    interactive: false,
+                    interaction: keeva_core::KeychainInteraction::Silent,
                     ..
                 }]
             ),
@@ -7526,11 +7526,11 @@ fn quick_unlock_on_remote_vault_prefetches_in_parallel_and_coalesces() {
                 quick.effects.as_slice(),
                 [
                     Effect::KeychainGet {
-                        interactive: true,
+                        interaction: keeva_core::KeychainInteraction::ForegroundInteractive,
                         ..
                     },
                     Effect::KeychainGet {
-                        interactive: false,
+                        interaction: keeva_core::KeychainInteraction::Silent,
                         ..
                     }
                 ]
@@ -7861,7 +7861,7 @@ fn cancelled_quick_unlock_revokes_remote_prefetch_without_running_http() {
     let remote_cred_effect = effects.next().unwrap();
     let Effect::KeychainGet {
         token: bio_token,
-        interactive: true,
+        interaction: keeva_core::KeychainInteraction::ForegroundInteractive,
         ..
     } = bio_effect
     else {
@@ -7870,7 +7870,7 @@ fn cancelled_quick_unlock_revokes_remote_prefetch_without_running_http() {
     assert!(matches!(
         remote_cred_effect,
         Effect::KeychainGet {
-            interactive: false,
+            interaction: keeva_core::KeychainInteraction::Silent,
             ..
         }
     ));
@@ -8202,7 +8202,11 @@ fn onedrive_create_refresh_rotation_save_conflict_and_uncertain_recovery() {
     assert!(unlock_events.contains(&Event::Unlocked));
     let stored_secret = fixture
         .platform
-        .keychain_get(&format!("remote-connection-v1:{conn_id}"), false, None)
+        .keychain_get(
+            &format!("remote-connection-v1:{conn_id}"),
+            keeva_core::KeychainInteraction::Silent,
+            None,
+        )
         .unwrap();
     let parsed_secret: keeva_core::OAuthSecret = serde_json::from_slice(&stored_secret).unwrap();
     assert_eq!(

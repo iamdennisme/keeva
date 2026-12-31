@@ -61,7 +61,7 @@ fn queue_remote_emits_noninteractive_keychain_get() {
     let reply = core.browse_remote_folder("conn-kget", "/").unwrap();
     assert!(reply.effects.iter().any(|effect| matches!(
         effect,
-        Effect::KeychainGet { account, interactive: false, .. } if account == "remote-connection-v1:conn-kget"
+        Effect::KeychainGet { account, interaction: KeychainInteraction::Silent, .. } if account == "remote-connection-v1:conn-kget"
     )));
 }
 

@@ -88,8 +88,9 @@ pub use keeva_platform::{
     FileIdentity, FileRead, FileSelection, GlobalHotkey, HOTKEY_MOD_ALT, HOTKEY_MOD_CTRL,
     HOTKEY_MOD_MASK, HOTKEY_MOD_META, HOTKEY_MOD_SHIFT, HotkeyKey, ImageReadError,
     InputInjectionCapability, InputInjectionError, InputKey, InputStep, InstallPackageError,
-    InstallPackageOutcome, KeychainError, KeychainPolicy, LocalIpcEvent, Outcome, PackageKind,
-    SaveGrant, SystemErrorDetail, SystemErrorDomain, SystemEvent, Token, WebAuthError,
+    InstallPackageOutcome, KeychainError, KeychainInteraction, KeychainPolicy, LocalIpcEvent,
+    Outcome, PackageKind, SaveGrant, SystemErrorDetail, SystemErrorDomain, SystemEvent, Token,
+    WebAuthError,
 };
 pub use recent::UnavailableReason;
 pub use remote::dropbox::{

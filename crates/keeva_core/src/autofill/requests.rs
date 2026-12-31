@@ -45,7 +45,9 @@ pub(crate) enum Vault<'a> {
 
 pub(crate) enum Action {
     Reply(ResponsePacket),
-    ActivateWindow,
+    RequestUnlock {
+        open_window: bool,
+    },
     CopyTotp {
         operation: String,
         code: Zeroizing<String>,
@@ -221,6 +223,7 @@ impl Requests {
             Input::Unlock {
                 request_id,
                 context,
+                open_window,
             } => {
                 let Some(locked) = self.locked.as_mut().filter(|l| {
                     l.query.id == request_id && l.query.context == context && !l.activating
@@ -237,7 +240,7 @@ impl Requests {
                             locked.lease = renewed;
                             locked.query.lifetime = fresh;
                         }
-                        Action::ActivateWindow
+                        Action::RequestUnlock { open_window }
                     }
                     _ => self.resume_with_cache(vault, now, cache),
                 }
@@ -411,6 +414,23 @@ impl Requests {
         }
         self.expire(now, vault);
         self.open_with_cache(locked.query, vault, cache)
+    }
+
+    pub(crate) fn cancel_unlock(&mut self, vault: Vault<'_>, now: u64) -> Action {
+        let Some(locked) = self.locked.as_mut().filter(|l| l.activating) else {
+            return Action::Silent;
+        };
+        locked.activating = false;
+        if !locked.matches(vault) || !locked.query.lifetime.valid(now) {
+            let id = locked.query.id.clone();
+            self.locked = None;
+            return error(&id, "denied");
+        }
+        reply(
+            &locked.query.id,
+            Response::Locked,
+            locked.query.lifetime.clone(),
+        )
     }
 
     pub(crate) fn copy_result(

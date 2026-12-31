@@ -48,6 +48,8 @@ enum Input {
     PasskeyUnlock {
         request_id: String,
         context: Context,
+        #[serde(default)]
+        open_window: bool,
     },
     Cancel {
         request_id: String,
@@ -385,6 +387,7 @@ impl Connection {
                 Input::PasskeyUnlock {
                     request_id,
                     context,
+                    open_window,
                 } => {
                     let flow = self.web_passkey.flows.get_mut(&request_id).filter(|f| {
                         f.context == context
@@ -427,7 +430,11 @@ impl Connection {
                             false,
                         );
                     }
-                    dispatch.activate_window = true;
+                    if open_window {
+                        dispatch.activate_window = true;
+                    } else {
+                        dispatch.request_unlock = true;
+                    }
                     Ok(())
                 }
                 Input::Cancel { request_id } => {
@@ -675,6 +682,48 @@ impl Connection {
             .collect();
         for id in ids {
             self.open_passkey(identity, state, dispatch, &id, now)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn cancel_passkey_unlock(
+        &mut self,
+        identity: &Identity,
+        state: &mut State,
+        now: u64,
+        dispatch: &mut Dispatch,
+    ) -> Result<(), ChannelError> {
+        self.expire_passkeys(state, now);
+        let ids: Vec<_> = self
+            .web_passkey
+            .flows
+            .iter()
+            .filter(|(_, f)| f.request.is_some() && f.snapshot.is_none() && f.lease.is_some())
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in ids {
+            let valid = self.web_passkey.flows.get_mut(&id).is_some_and(|flow| {
+                let live = flow
+                    .lease
+                    .as_ref()
+                    .is_some_and(|l| l.valid(now, state.epoch))
+                    && flow.live(state, now);
+                flow.lease = None;
+                live
+            });
+            if valid {
+                self.passkey_reply(identity, state, dispatch, &id, Response::Locked, true)?;
+            } else {
+                self.web_passkey.flows.remove(&id);
+                self.passkey_reply(
+                    identity,
+                    state,
+                    dispatch,
+                    &id,
+                    Response::Error { code: "denied" },
+                    false,
+                )?;
+            }
         }
         Ok(())
     }

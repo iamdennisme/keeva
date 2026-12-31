@@ -110,7 +110,7 @@ pub(crate) fn keychain_get(
     storage: &dyn AppStorage,
     platform: &dyn Platform,
     account: &str,
-    interactive: bool,
+    interaction: keeva_platform::KeychainInteraction,
     prompt: Option<KeychainPromptKind>,
 ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
     let key = secure_envelope::storage_key(account)
@@ -123,10 +123,10 @@ pub(crate) fn keychain_get(
     };
     let header = secure_envelope::peek_header(&envelope)
         .map_err(|_| PlatformFailure::new(KeychainError::Failed))?;
-    if !interactive && header.policy == KeychainPolicy::BiometricProtected {
+    if !interaction.is_interactive() && header.policy == KeychainPolicy::BiometricProtected {
         return Err(PlatformFailure::new(KeychainError::Unavailable));
     }
-    let dek_bytes = match platform.keychain_get(account, interactive, prompt) {
+    let dek_bytes = match platform.keychain_get(account, interaction, prompt) {
         Ok(bytes) => bytes,
         Err(failure) if failure.error == KeychainError::NotFound => {
             let _guard = INDEX_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -274,7 +274,7 @@ mod tests {
         fn keychain_get(
             &self,
             account: &str,
-            _: bool,
+            _: keeva_platform::KeychainInteraction,
             _: Option<KeychainPromptKind>,
         ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
             self.get_calls.fetch_add(1, Ordering::Relaxed);
@@ -387,9 +387,15 @@ mod tests {
         // Non-interactive biometric read must fail before touching OS keychain.
         let before = platform.get_calls.load(Ordering::Relaxed);
         assert_eq!(
-            keychain_get(&storage, &platform, "bio-acct", false, None)
-                .unwrap_err()
-                .error,
+            keychain_get(
+                &storage,
+                &platform,
+                "bio-acct",
+                keeva_platform::KeychainInteraction::Silent,
+                None
+            )
+            .unwrap_err()
+            .error,
             KeychainError::Unavailable
         );
         assert_eq!(platform.get_calls.load(Ordering::Relaxed), before);
@@ -399,7 +405,7 @@ mod tests {
                 &storage,
                 &platform,
                 "bio-acct",
-                true,
+                keeva_platform::KeychainInteraction::ForegroundInteractive,
                 Some(KeychainPromptKind::Access)
             )
             .unwrap()
@@ -407,9 +413,15 @@ mod tests {
             b"synthetic-bio-secret"
         );
         assert_eq!(
-            keychain_get(&storage, &platform, "dev-acct", false, None)
-                .unwrap()
-                .as_slice(),
+            keychain_get(
+                &storage,
+                &platform,
+                "dev-acct",
+                keeva_platform::KeychainInteraction::Silent,
+                None
+            )
+            .unwrap()
+            .as_slice(),
             b"synthetic-device-secret"
         );
 
@@ -420,7 +432,7 @@ mod tests {
                 &storage,
                 &platform,
                 "bio-acct",
-                true,
+                keeva_platform::KeychainInteraction::ForegroundInteractive,
                 Some(KeychainPromptKind::Access)
             )
             .unwrap_err()
@@ -562,9 +574,15 @@ mod tests {
         downgraded[5] = 1;
         storage.write_atomic(&bio_key, &downgraded).unwrap();
         assert_eq!(
-            keychain_get(&storage, &platform, "acct-bio", false, None)
-                .unwrap_err()
-                .error,
+            keychain_get(
+                &storage,
+                &platform,
+                "acct-bio",
+                keeva_platform::KeychainInteraction::Silent,
+                None
+            )
+            .unwrap_err()
+            .error,
             KeychainError::Failed
         );
 
@@ -574,9 +592,15 @@ mod tests {
         bad_magic[0] ^= 0xFF;
         storage.write_atomic(&bio_key, &bad_magic).unwrap();
         assert_eq!(
-            keychain_get(&storage, &platform, "acct-bio", true, None)
-                .unwrap_err()
-                .error,
+            keychain_get(
+                &storage,
+                &platform,
+                "acct-bio",
+                keeva_platform::KeychainInteraction::ForegroundInteractive,
+                None
+            )
+            .unwrap_err()
+            .error,
             KeychainError::Failed
         );
         assert_eq!(platform.get_calls.load(Ordering::Relaxed), before);
@@ -597,9 +621,15 @@ mod tests {
         let other_key = secure_envelope::storage_key("acct-other").unwrap();
         storage.write_atomic(&other_key, &original).unwrap();
         assert_eq!(
-            keychain_get(&storage, &platform, "acct-other", true, None)
-                .unwrap_err()
-                .error,
+            keychain_get(
+                &storage,
+                &platform,
+                "acct-other",
+                keeva_platform::KeychainInteraction::ForegroundInteractive,
+                None
+            )
+            .unwrap_err()
+            .error,
             KeychainError::Failed
         );
 
@@ -609,9 +639,15 @@ mod tests {
             .write_atomic(&trunc_key, &original[..secure_envelope::HEADER_LEN])
             .unwrap();
         assert_eq!(
-            keychain_get(&storage, &platform, "acct-trunc", true, None)
-                .unwrap_err()
-                .error,
+            keychain_get(
+                &storage,
+                &platform,
+                "acct-trunc",
+                keeva_platform::KeychainInteraction::ForegroundInteractive,
+                None
+            )
+            .unwrap_err()
+            .error,
             KeychainError::Failed
         );
     }

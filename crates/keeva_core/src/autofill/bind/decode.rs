@@ -107,4 +107,42 @@ impl Connection {
             Some(lifetime),
         )
     }
+
+    pub(in crate::session::autofill_connection) fn cancel_web_unlock(
+        &mut self,
+        identity: &Identity,
+        state: &mut State,
+        now: u64,
+        dispatch: &mut Dispatch,
+    ) -> Result<(), ChannelError> {
+        let Some(capture) = self.web_totp.as_mut() else {
+            return Ok(());
+        };
+        let Phase::Locked {
+            lease, activating, ..
+        } = &mut capture.phase
+        else {
+            return Ok(());
+        };
+        if !*activating {
+            return Ok(());
+        }
+        *activating = false;
+        let id = capture.id.clone();
+        if !lease.valid(now, state.epoch)
+            || state.epoch != capture.epoch
+            || state.access.target.as_ref().map(|t| t.id.as_str()) != Some(capture.library.as_str())
+        {
+            return self.web_fail(identity, state, dispatch, &id, WebTotpBindError::Denied);
+        }
+        let lifetime = capture.lifetime.clone();
+        self.web_reply(
+            identity,
+            state,
+            dispatch,
+            &id,
+            Response::Locked,
+            Some(lifetime),
+        )
+    }
 }

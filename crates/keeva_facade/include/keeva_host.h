@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-#define KEEVA_HOST_ABI_VERSION 1u
+#define KEEVA_HOST_ABI_VERSION 2u
 
 /* Completion status codes passed to keeva_host_complete_op. */
 #define KEEVA_OP_OK 0
@@ -47,6 +47,11 @@ extern "C" {
 /* Keychain policy codes delivered to keychain_put. */
 #define KEEVA_KEYCHAIN_POLICY_BIOMETRIC_PROTECTED 0
 #define KEEVA_KEYCHAIN_POLICY_DEVICE_UNLOCKED 1
+
+/* Keychain interaction codes delivered to keychain_get. */
+#define KEEVA_KEYCHAIN_INTERACTION_SILENT 0u
+#define KEEVA_KEYCHAIN_INTERACTION_FOREGROUND 1u
+#define KEEVA_KEYCHAIN_INTERACTION_EXTERNAL 2u
 
 /*
  * Payload conventions for keeva_host_complete_op(op_id, status, data, len, sys_domain, sys_code):
@@ -91,7 +96,7 @@ typedef struct KeevaPlatformVTable {
   void (*write_new_file)(void *user_data, uint64_t op_id, const char *grant, const uint8_t *bytes, size_t len);
 
   void (*keychain_put)(void *user_data, uint64_t op_id, const char *account, const uint8_t *bytes, size_t len, uint32_t policy, const char *prompt);
-  void (*keychain_get)(void *user_data, uint64_t op_id, const char *account, bool interactive, const char *prompt);
+  void (*keychain_get)(void *user_data, uint64_t op_id, const char *account, uint32_t interaction_mode, const char *prompt);
   void (*keychain_delete)(void *user_data, uint64_t op_id, const char *account);
   void (*keychain_list)(void *user_data, uint64_t op_id);
   void (*biometric_capability)(void *user_data, uint64_t op_id);

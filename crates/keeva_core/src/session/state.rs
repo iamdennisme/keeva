@@ -124,6 +124,7 @@ pub(super) struct QuickUnlockOps {
     pub(super) sweep: Option<Token>,
     pub(super) startup_unverified: HashMap<String, String>,
     pub(super) auto_unlock: auto_quick_unlock::AutoQuickUnlockState,
+    pub(super) external_unlock_cancelled: bool,
 }
 
 pub(super) struct PendingUrl {

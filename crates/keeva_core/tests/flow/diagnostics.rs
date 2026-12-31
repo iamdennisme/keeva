@@ -1285,7 +1285,7 @@ fn revoked_keychain_receipt(op: DiagnosticOp) {
                 e,
                 Effect::KeychainPut { .. }
                     | Effect::KeychainGet {
-                        interactive: true,
+                        interaction: keeva_core::KeychainInteraction::ForegroundInteractive,
                         ..
                     }
             )

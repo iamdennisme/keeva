@@ -5,8 +5,8 @@ use std::sync::Mutex;
 use keeva_platform::{
     BiometricMethod, ClipboardClearResult, CreatedFile, FileError, FileIdentity, FileRead,
     FileSelection, ImageReadError, InstallPackageError, InstallPackageOutcome, KeychainError,
-    KeychainPolicy, KeychainPromptKind, PackageKind, Platform, PlatformFailure, PlatformResult,
-    SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
+    KeychainInteraction, KeychainPolicy, KeychainPromptKind, PackageKind, Platform,
+    PlatformFailure, PlatformResult, SaveGrant, StatusItem, SystemErrorDetail, WebAuthError,
 };
 use zeroize::Zeroizing;
 
@@ -89,7 +89,7 @@ struct Inner {
     next_save: Option<String>,
     omit_display_name: bool,
     write_uncertain: bool,
-    last_interactive: Option<bool>,
+    last_interaction: Option<KeychainInteraction>,
     last_prompt: Option<KeychainPromptKind>,
     status_item: Option<StatusItem>,
     window_visible: bool,
@@ -336,8 +336,14 @@ impl FakePlatform {
         self.lock().screen_image_requests.clone()
     }
 
+    pub fn last_interaction(&self) -> Option<KeychainInteraction> {
+        self.lock().last_interaction
+    }
+
     pub fn last_interactive(&self) -> Option<bool> {
-        self.lock().last_interactive
+        self.lock()
+            .last_interaction
+            .map(KeychainInteraction::is_interactive)
     }
 
     pub fn last_prompt(&self) -> Option<KeychainPromptKind> {
@@ -664,11 +670,11 @@ impl Platform for FakePlatform {
     fn keychain_get(
         &self,
         account: &str,
-        interactive: bool,
+        interaction: KeychainInteraction,
         prompt: Option<KeychainPromptKind>,
     ) -> PlatformResult<Zeroizing<Vec<u8>>, KeychainError> {
         let mut s = self.lock();
-        s.last_interactive = Some(interactive);
+        s.last_interaction = Some(interaction);
         s.last_prompt = prompt;
         let result = (|| {
             s.take_injected_keychain_failure()?;

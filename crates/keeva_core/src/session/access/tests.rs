@@ -264,7 +264,7 @@ fn access_view_recovery_projects_ordered_actions_without_ui_branching() {
     assert!(matches!(
         reply.effects.as_slice(),
         [Effect::KeychainGet {
-            interactive: true,
+            interaction: KeychainInteraction::ForegroundInteractive,
             ..
         }]
     ));

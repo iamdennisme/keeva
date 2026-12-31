@@ -59,7 +59,7 @@ pub use create::{
     validate_create_vault_input,
 };
 use keeva_platform::*;
-pub(in crate::session) use quick_unlock::PendingQuick;
+pub(in crate::session) use quick_unlock::{PendingQuick, QuickUnlockOrigin};
 pub(in crate::session) use quick_unlock_sweep::password_digest;
 pub(in crate::session) use state::*;
 pub use types::*;

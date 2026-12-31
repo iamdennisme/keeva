@@ -430,6 +430,10 @@ impl Core {
                         s.access.last_failure_op_id.insert(id.clone(), job.op_id);
                     }
                     self.file_failure(s, &job.task, error, reply);
+                    if job.external_headless {
+                        s.quick.auto_unlock.disarm();
+                        reply.effects.push(Effect::ActivateWindow);
+                    }
                 }
                 Ok(Decoded::Header { .. }) => unreachable!("header handled off-lock"),
                 Ok(Decoded::NeedKey { file, task }) => {
@@ -485,17 +489,14 @@ impl Core {
                 ..DiagnosticMeta::default()
             }),
         );
-        s.begin(
-            self,
-            Job::new(
-                s.epoch,
-                job.op_id,
-                job.vault_id.clone(),
-                job.related_op_id,
-                task,
-            ),
-            file,
-            reply,
+        let mut next_job = Job::new(
+            s.epoch,
+            job.op_id,
+            job.vault_id.clone(),
+            job.related_op_id,
+            task,
         );
+        next_job.external_headless = job.external_headless;
+        s.begin(self, next_job, file, reply);
     }
 }
