@@ -15,6 +15,7 @@ use keeva_core::http::{
     all(target_os = "macos", target_arch = "aarch64"),
     target_os = "windows",
     target_os = "android",
+    test,
 ))]
 use keeva_core::update::UpdateTarget;
 use keeva_core::update::{
@@ -44,6 +45,27 @@ pub(crate) struct PendingInstall {
     pub(crate) expected_sha256: String,
 }
 
+#[cfg(any(target_os = "windows", test))]
+pub(crate) const WINDOWS_PORTABLE_MARKER_FILENAME: &str = ".portable";
+
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn is_windows_portable_dir(exe_dir: &Path) -> bool {
+    fs::symlink_metadata(exe_dir.join(WINDOWS_PORTABLE_MARKER_FILENAME))
+        .is_ok_and(|meta| meta.is_file())
+}
+
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn detect_windows_update_delivery_for_exe(exe_path: Option<&Path>) -> UpdateDelivery {
+    if exe_path
+        .and_then(Path::parent)
+        .is_some_and(is_windows_portable_dir)
+    {
+        UpdateDelivery::ReleasePage
+    } else {
+        UpdateDelivery::InApp(UpdateTarget::WindowsX64)
+    }
+}
+
 pub(crate) fn detect_update_delivery() -> UpdateDelivery {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
@@ -51,7 +73,7 @@ pub(crate) fn detect_update_delivery() -> UpdateDelivery {
     }
     #[cfg(target_os = "windows")]
     {
-        UpdateDelivery::InApp(UpdateTarget::WindowsX64)
+        detect_windows_update_delivery_for_exe(std::env::current_exe().ok().as_deref())
     }
     #[cfg(target_os = "android")]
     {
@@ -895,5 +917,51 @@ pub(crate) fn parse_install_package_outcome(
         "fallback_opened" => Ok(InstallPackageOutcome::FallbackOpened { hint: parsed.hint }),
         "permission_required" => Ok(InstallPackageOutcome::PermissionRequired),
         _ => Err(InstallPackageError::Failed),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_update_delivery_uses_release_page_only_for_regular_portable_marker() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let exe_path = dir.path().join("Keeva.exe");
+
+        assert_eq!(
+            detect_windows_update_delivery_for_exe(None),
+            UpdateDelivery::InApp(UpdateTarget::WindowsX64)
+        );
+        assert_eq!(
+            detect_windows_update_delivery_for_exe(Some(&exe_path)),
+            UpdateDelivery::InApp(UpdateTarget::WindowsX64)
+        );
+
+        let marker = dir.path().join(WINDOWS_PORTABLE_MARKER_FILENAME);
+        fs::create_dir(&marker).expect("create marker dir");
+        assert_eq!(
+            detect_windows_update_delivery_for_exe(Some(&exe_path)),
+            UpdateDelivery::InApp(UpdateTarget::WindowsX64)
+        );
+        fs::remove_dir(&marker).expect("remove marker dir");
+
+        #[cfg(unix)]
+        {
+            let target = dir.path().join("target-file");
+            fs::write(&target, b"synthetic").expect("write target");
+            std::os::unix::fs::symlink(&target, &marker).expect("create symlink");
+            assert_eq!(
+                detect_windows_update_delivery_for_exe(Some(&exe_path)),
+                UpdateDelivery::InApp(UpdateTarget::WindowsX64)
+            );
+            fs::remove_file(&marker).expect("remove symlink");
+        }
+
+        fs::write(&marker, b"portable").expect("write marker file");
+        assert_eq!(
+            detect_windows_update_delivery_for_exe(Some(&exe_path)),
+            UpdateDelivery::ReleasePage
+        );
     }
 }
