@@ -9,7 +9,7 @@ const MAX_NOISE_PLAINTEXT_BYTES = config.MAX_NOISE_PLAINTEXT_BYTES;
 
 const id = n => Buffer.alloc(16, n).toString('base64url');
 const context = { tabId: 1, frameId: 0, documentId: 'doc', topDocumentId: 'doc',
-  frameOrigin: 'https://example.com', topOrigin: 'https://example.com' };
+  frameOrigin: 'https://example.com', topOrigin: 'https://example.com', framePath: '/login' };
 const payload = n => ({ requestId: id(n), context, requestJson: '{"rpId":"example.com"}' });
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function port(tabId = 1) {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  framePath,
   frameTargetOptions,
   isFirefoxRuntime,
   isFrameActive,
@@ -81,6 +82,7 @@ test('Firefox runtime synthesizes documentId, targets by frameId, and treats act
     topDocumentId: syntheticDocumentId(12, 0, 'https://portal.example.test'),
     frameOrigin: 'https://portal.example.test',
     topOrigin: 'https://portal.example.test',
+    framePath: '/login',
   });
 
   // Router delivers popup commands via { frameId } on Firefox rather than { documentId }.
@@ -98,6 +100,9 @@ test('Firefox runtime synthesizes documentId, targets by frameId, and treats act
   const popupSender = { id: browser.runtime.id, url: browser.runtime.getURL('popup.html') };
   const reply = await router.message({ action: 'popup', op: 'open', contextKey: 'ff-ctx' }, popupSender);
   assert.equal(reply.status, 'ready');
+  assert.equal(framePath('https://corp.example.test/oa/login?token=secret#frag'), '/oa/login');
+  assert.equal(framePath('https://corp.example.test'), '/');
+  assert.equal(framePath('file:///etc/passwd'), null);
   assert.ok(sent.every((call) => call.opts && Object.hasOwn(call.opts, 'frameId') && !Object.hasOwn(call.opts, 'documentId')));
 });
 

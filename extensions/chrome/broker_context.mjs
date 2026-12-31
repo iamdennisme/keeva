@@ -9,6 +9,26 @@ export function origin(url) {
   }
 }
 
+export function framePath(url) {
+  try {
+    const parsed = new URL(url);
+    if (!['https:', 'http:'].includes(parsed.protocol)) return null;
+    const path = parsed.pathname || '/';
+    if (
+      !path.startsWith('/') ||
+      path.includes('?') ||
+      path.includes('#') ||
+      /[\x00-\x1f\x7f]/.test(path) ||
+      new TextEncoder().encode(path).length > 1024
+    ) {
+      return null;
+    }
+    return path;
+  } catch {
+    return null;
+  }
+}
+
 export function requestId() {
   return encodeBase64Url(crypto.getRandomValues(new Uint8Array(16)));
 }
@@ -141,8 +161,17 @@ export async function resolveSenderContextDetailed(browser, sender, signal) {
     )
       return { context: null, reason: 'cancelled' };
   }
+  const path = framePath(frame?.url);
   return {
-    context: { tabId, frameId, topDocumentId, documentId, frameOrigin, topOrigin },
+    context: {
+      tabId,
+      frameId,
+      topDocumentId,
+      documentId,
+      frameOrigin,
+      topOrigin,
+      ...(path ? { framePath: path } : {}),
+    },
     reason: null,
   };
 }

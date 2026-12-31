@@ -111,7 +111,7 @@ test('web binding uses trusted child page URL and attests its exact top document
   const begin = f.calls.find(call => call.type === 'webTotpBegin');
   assert.equal(begin.pageUrl, 'https://child.fixture.test/security');
   assert.deepEqual(begin.context, { tabId: 7, frameId: 2, documentId: 'child', topDocumentId: 'original',
-    frameOrigin: 'https://child.fixture.test', topOrigin: 'https://fixture.test' });
+    frameOrigin: 'https://child.fixture.test', topOrigin: 'https://fixture.test', framePath: '/security' });
   f.release();
   await flush();
   assert.equal(f.calls.find(call => call.message?.op === 'fillWebTotp').options.documentId, 'child');

@@ -77,6 +77,7 @@ test('query binds the actual tab and both Chrome documents, ignoring supplied or
     documentId: 'frame-doc',
     frameOrigin: 'https://login.fixture.test',
     topOrigin: 'https://login.fixture.test',
+    framePath: '/',
   });
   assert.equal(
     f.deliveries.some((d) => d.msg.op === 'apply'),
