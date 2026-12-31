@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../host/effect_host.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/fill_policy.dart';
+import '../src/rust/api/vault.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_draft.dart';
 import '../src/rust/api/workspace_save.dart';
@@ -225,7 +226,8 @@ class WorkspaceDraftShell extends StatelessWidget {
                 inherited: controller.draft.inheritedFillPolicy,
                 customFieldNames: [
                   for (final field in controller.draft.orderedFields)
-                    if (!field.isRemoved && !field.fixedName) field.name,
+                    if (!field.isRemoved && field.role == FieldRoleView.custom)
+                      field.name,
                 ],
                 showAutoTypeControls: usesDesktopWindows(
                   Theme.of(context).platform,

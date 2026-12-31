@@ -8,13 +8,13 @@ import 'package:keeva/pages/workspace_draft_fields.dart';
 import 'package:keeva/pages/workspace_draft_layout.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/autofill.dart';
+import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/src/rust/frb_generated.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'support/access_fixture.dart';
 import 'support/draft_fixture.dart';
 import 'support/l10n_test_helper.dart';
 
@@ -76,11 +76,11 @@ AutoTypeView _sampleView({
 );
 
 void main() {
-  late AccessFixture api;
+  late WorkspaceDraftFixture api;
   const platform = PlatformChannel();
 
   setUpAll(() {
-    api = AccessFixture();
+    api = WorkspaceDraftFixture();
     RustLib.initMock(api: api);
   });
 
@@ -911,6 +911,132 @@ void main() {
           }
           expect(tester.takeException(), isNull);
         }
+      },
+    );
+
+    testWidgets(
+      'WorkspaceDraftShell exposes both template and user custom fields as {S:...} chips',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 1400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final callbacks = DraftFieldCallbacks(
+          onApply: (_) => true,
+          onLocalInput: (_, _) {},
+          nextEditGroup: () => BigInt.one,
+          onToggleReveal: (_) {},
+          onRemove: (_) {},
+        );
+        final initial = draftModel(
+          fields: [
+            draftField('Title', 'Bank'),
+            draftField('UserName', 'alice'),
+            draftField(
+              'CardNumber',
+              '4111',
+              role: FieldRoleView.custom,
+              fixed: true,
+            ),
+            draftField(
+              'CorpId',
+              '1001',
+              role: FieldRoleView.custom,
+              fixed: false,
+            ),
+          ],
+        );
+        api.current = initial;
+        addTearDown(() => api.current = null);
+        final focus = DraftEditorFocus();
+        final controller = DraftEditorController(
+          session: 's-1',
+          initialDraft: initial,
+        );
+        addTearDown(controller.dispose);
+        addTearDown(focus.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: kTestLocalizationsDelegates,
+            supportedLocales: kTestSupportedLocales,
+            locale: kTestLocaleEn,
+            theme: keevaTheme(
+              brightness: Brightness.light,
+              platform: TargetPlatform.macOS,
+            ),
+            builder: (context, inner) => KFocusVisibility(child: inner!),
+            home: Scaffold(
+              body: WorkspaceDraftShell(
+                session: 's-1',
+                controller: controller,
+                focus: focus,
+                compact: false,
+                single: true,
+                saveBlock: null,
+                prompt: null,
+                fieldCallbacks: callbacks,
+                onClosePrompt: () {},
+                onCancel: () {},
+                onSave: () {},
+                onDiscard: () {},
+                onReloadLatest: () {},
+                onApply: (_) => true,
+                onSelectGroup: (_, _) {},
+                onSelectTemplate: (_) {},
+                onOpenCustomField: () {},
+                onCloseCustomField: () {},
+                onSubmitCustomField: (_, _) => null,
+                onAddStandardField: (_) {},
+                onRestoreField: (_) {},
+                onPickTags: () {},
+                onSetupTotp: () {},
+                onPickAttachment: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final toggle = find.byKey(const Key('draft-autotype-toggle'));
+        await tester.ensureVisible(toggle);
+        await tester.pumpAndSettle();
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        final picker = find.byKey(const Key('draft-fill-policy-picker'));
+        await tester.ensureVisible(picker);
+        await tester.pumpAndSettle();
+        await tester.tap(picker);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('draft-fill-policy-custom')));
+        await tester.pumpAndSettle();
+
+        final templateChip = find.byKey(
+          const Key('draft-autotype-chip-S:CardNumber'),
+        );
+        final userChip = find.byKey(const Key('draft-autotype-chip-S:CorpId'));
+        expect(templateChip, findsOneWidget);
+        expect(userChip, findsOneWidget);
+        expect(
+          find.byKey(const Key('draft-autotype-chip-S:UserName')),
+          findsNothing,
+        );
+
+        await tester.ensureVisible(templateChip);
+        await tester.pumpAndSettle();
+        await tester.tap(templateChip);
+        await tester.pumpAndSettle();
+        expect(controller.draft.autotype.defaultSequence, '{S:CardNumber}');
+
+        await tester.ensureVisible(userChip);
+        await tester.pumpAndSettle();
+        await tester.tap(userChip);
+        await tester.pumpAndSettle();
+        expect(
+          controller.draft.autotype.defaultSequence,
+          '{S:CardNumber}{S:CorpId}',
+        );
+        expect(tester.takeException(), isNull);
       },
     );
   });
