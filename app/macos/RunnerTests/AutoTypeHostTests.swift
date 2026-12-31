@@ -44,6 +44,7 @@ final class AutoTypeHostTests: XCTestCase {
       ("space", CGKeyCode(kVK_Space)),
       ("backspace", CGKeyCode(kVK_Delete)),
       ("delete", CGKeyCode(kVK_ForwardDelete)),
+      ("insert", CGKeyCode(kVK_Help)),
       ("escape", CGKeyCode(kVK_Escape)),
       ("up", CGKeyCode(kVK_UpArrow)),
       ("down", CGKeyCode(kVK_DownArrow)),
@@ -51,6 +52,24 @@ final class AutoTypeHostTests: XCTestCase {
       ("right", CGKeyCode(kVK_RightArrow)),
       ("home", CGKeyCode(kVK_Home)),
       ("end", CGKeyCode(kVK_End)),
+      ("pageUp", CGKeyCode(kVK_PageUp)),
+      ("pageDown", CGKeyCode(kVK_PageDown)),
+      ("f1", CGKeyCode(kVK_F1)),
+      ("f2", CGKeyCode(kVK_F2)),
+      ("f3", CGKeyCode(kVK_F3)),
+      ("f4", CGKeyCode(kVK_F4)),
+      ("f5", CGKeyCode(kVK_F5)),
+      ("f6", CGKeyCode(kVK_F6)),
+      ("f7", CGKeyCode(kVK_F7)),
+      ("f8", CGKeyCode(kVK_F8)),
+      ("f9", CGKeyCode(kVK_F9)),
+      ("f10", CGKeyCode(kVK_F10)),
+      ("f11", CGKeyCode(kVK_F11)),
+      ("f12", CGKeyCode(kVK_F12)),
+      ("f13", CGKeyCode(kVK_F13)),
+      ("f14", CGKeyCode(kVK_F14)),
+      ("f15", CGKeyCode(kVK_F15)),
+      ("f16", CGKeyCode(kVK_F16)),
       ("clearField", nil),
     ]
 
@@ -62,6 +81,14 @@ final class AutoTypeHostTests: XCTestCase {
     }
     XCTAssertNil(AutoTypeInputKey(rawValue: "return"))
     XCTAssertNil(AutoTypeInputKey(rawValue: "clear_field"))
+    XCTAssertEqual(
+      AutoTypeCodec.cgEventFlags(from: AutoTypeCodec.modCtrl | AutoTypeCodec.modShift),
+      [.maskControl, .maskShift]
+    )
+    XCTAssertEqual(
+      AutoTypeCodec.cgEventFlags(from: AutoTypeCodec.modAlt | AutoTypeCodec.modMeta),
+      [.maskAlternate, .maskCommand]
+    )
   }
 
   func testHotkeyJSONDecodingAndUnregisterRequests() {
@@ -124,6 +151,16 @@ final class AutoTypeHostTests: XCTestCase {
 
     XCTAssertEqual(AutoTypeCodec.decodeStepsJSON("[]"), [])
 
+    let chordJSON = #"[{"key":"left","modifiers":5},{"char":"a","modifiers":1},{"key":"f16"}]"#
+    XCTAssertEqual(
+      AutoTypeCodec.decodeStepsJSON(chordJSON),
+      [
+        .modifiedKey(.left, modifiers: 5),
+        .modifiedChar("a", modifiers: 1),
+        .key(.f16),
+      ]
+    )
+
     let invalidCases = [
       "",
       "{}",
@@ -131,6 +168,14 @@ final class AutoTypeHostTests: XCTestCase {
       #"[{"text":"a","key":"tab"}]"#,
       #"[{"text":123}]"#,
       #"[{"key":"bogus"}]"#,
+      #"[{"key":"tab","modifiers":0}]"#,
+      #"[{"key":"tab","modifiers":16}]"#,
+      #"[{"key":"clearField","modifiers":1}]"#,
+      #"[{"char":"ab","modifiers":1}]"#,
+      #"[{"char":"","modifiers":1}]"#,
+      #"[{"char":"a"}]"#,
+      #"[{"text":"a","modifiers":1}]"#,
+      #"[{"delayMs":10,"modifiers":1}]"#,
       #"[{"delayMs":-1}]"#,
       #"[{"delayMs":1.2}]"#,
       #"[{"delayMs":true}]"#,

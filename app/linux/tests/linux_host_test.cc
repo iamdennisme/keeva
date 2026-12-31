@@ -800,6 +800,16 @@ void TestAutoTypeHelpers() {
   CHECK(InputKeyToX11Keysym(AutoTypeKey::kRight).value_or(0) == 0xff53u);
   CHECK(InputKeyToX11Keysym(AutoTypeKey::kHome).value_or(0) == 0xff50u);
   CHECK(InputKeyToX11Keysym(AutoTypeKey::kEnd).value_or(0) == 0xff57u);
+  CHECK(ParseInputKeyWireName("insert") == AutoTypeKey::kInsert);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kInsert).value_or(0) == 0xff63u);
+  CHECK(ParseInputKeyWireName("pageUp") == AutoTypeKey::kPageUp);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kPageUp).value_or(0) == 0xff55u);
+  CHECK(ParseInputKeyWireName("pageDown") == AutoTypeKey::kPageDown);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kPageDown).value_or(0) == 0xff56u);
+  CHECK(ParseInputKeyWireName("f1") == AutoTypeKey::kF1);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kF1).value_or(0) == 0xffbeu);
+  CHECK(ParseInputKeyWireName("f16") == AutoTypeKey::kF16);
+  CHECK(InputKeyToX11Keysym(AutoTypeKey::kF16).value_or(0) == 0xffcdu);
   CHECK(ParseInputKeyWireName("clearField") == AutoTypeKey::kClearField);
   CHECK(!InputKeyToX11Keysym(AutoTypeKey::kClearField).has_value());
   CHECK(!ParseInputKeyWireName("unknownKey").has_value());
@@ -837,8 +847,24 @@ void TestAutoTypeHelpers() {
 
   CHECK(ParseInputStepsJson("[]", &steps));
   CHECK(steps.empty());
+  CHECK(ParseInputStepsJson(
+      R"([{"key":"left","modifiers":5},{"char":"a","modifiers":1},{"key":"f16"}])", &steps));
+  CHECK(steps.size() == 3);
+  CHECK(steps[0].kind == AutoTypeStepKind::kKey && steps[0].key == AutoTypeKey::kLeft &&
+        steps[0].modifiers == 5u);
+  CHECK(steps[1].kind == AutoTypeStepKind::kChar && steps[1].codepoint == 'a' &&
+        steps[1].modifiers == 1u);
+  CHECK(steps[2].kind == AutoTypeStepKind::kKey && steps[2].key == AutoTypeKey::kF16 &&
+        steps[2].modifiers == 0u);
   CHECK(!ParseInputStepsJson(R"([{"text":"ok","delayMs":1}])", &steps));
   CHECK(!ParseInputStepsJson(R"([{"key":"invalid"}])", &steps));
+  CHECK(!ParseInputStepsJson(R"([{"key":"tab","modifiers":0}])", &steps));
+  CHECK(!ParseInputStepsJson(R"([{"key":"tab","modifiers":16}])", &steps));
+  CHECK(!ParseInputStepsJson(R"([{"key":"clearField","modifiers":1}])", &steps));
+  CHECK(!ParseInputStepsJson(R"([{"char":"ab","modifiers":1}])", &steps));
+  CHECK(!ParseInputStepsJson(R"([{"char":"a"}])", &steps));
+  CHECK(!ParseInputStepsJson(R"([{"text":"a","modifiers":1}])", &steps));
+  CHECK(!ParseInputStepsJson(R"([{"delayMs":10,"modifiers":1}])", &steps));
   CHECK(!ParseInputStepsJson(R"([{"delayMs":-1}])", &steps));
   CHECK(!ParseInputStepsJson(R"([{"text":"unterminated])", &steps));
   CHECK(!ParseInputStepsJson(R"([{}])", &steps));

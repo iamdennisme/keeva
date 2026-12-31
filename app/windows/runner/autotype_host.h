@@ -45,16 +45,20 @@ inline constexpr uint32_t kVkControl = 0x11u;
 inline constexpr uint32_t kVkMenu = 0x12u;
 inline constexpr uint32_t kVkEscape = 0x1Bu;
 inline constexpr uint32_t kVkSpace = 0x20u;
+inline constexpr uint32_t kVkPrior = 0x21u;
+inline constexpr uint32_t kVkNext = 0x22u;
 inline constexpr uint32_t kVkEnd = 0x23u;
 inline constexpr uint32_t kVkHome = 0x24u;
 inline constexpr uint32_t kVkLeft = 0x25u;
 inline constexpr uint32_t kVkUp = 0x26u;
 inline constexpr uint32_t kVkRight = 0x27u;
 inline constexpr uint32_t kVkDown = 0x28u;
+inline constexpr uint32_t kVkInsert = 0x2Du;
 inline constexpr uint32_t kVkDelete = 0x2Eu;
 inline constexpr uint32_t kVkLWin = 0x5Bu;
 inline constexpr uint32_t kVkRWin = 0x5Cu;
 inline constexpr uint32_t kVkF1 = 0x70u;
+inline constexpr uint32_t kVkF16 = 0x7Fu;
 inline constexpr uint32_t kVkOem3 = 0xC0u;
 
 inline constexpr uint32_t kIntegrityUntrustedRid = 0x00000000u;
@@ -77,16 +81,20 @@ static_assert(kVkControl == VK_CONTROL);
 static_assert(kVkMenu == VK_MENU);
 static_assert(kVkEscape == VK_ESCAPE);
 static_assert(kVkSpace == VK_SPACE);
+static_assert(kVkPrior == VK_PRIOR);
+static_assert(kVkNext == VK_NEXT);
 static_assert(kVkEnd == VK_END);
 static_assert(kVkHome == VK_HOME);
 static_assert(kVkLeft == VK_LEFT);
 static_assert(kVkUp == VK_UP);
 static_assert(kVkRight == VK_RIGHT);
 static_assert(kVkDown == VK_DOWN);
+static_assert(kVkInsert == VK_INSERT);
 static_assert(kVkDelete == VK_DELETE);
 static_assert(kVkLWin == VK_LWIN);
 static_assert(kVkRWin == VK_RWIN);
 static_assert(kVkF1 == VK_F1);
+static_assert(kVkF16 == VK_F16);
 static_assert(kVkOem3 == VK_OEM_3);
 static_assert(kIntegrityUntrustedRid == SECURITY_MANDATORY_UNTRUSTED_RID);
 static_assert(kIntegrityLowRid == SECURITY_MANDATORY_LOW_RID);
@@ -178,6 +186,7 @@ enum class AutoTypeInputKey {
   kSpace,
   kBackspace,
   kDelete,
+  kInsert,
   kEscape,
   kUp,
   kDown,
@@ -185,12 +194,31 @@ enum class AutoTypeInputKey {
   kRight,
   kHome,
   kEnd,
+  kPageUp,
+  kPageDown,
+  kF1,
+  kF2,
+  kF3,
+  kF4,
+  kF5,
+  kF6,
+  kF7,
+  kF8,
+  kF9,
+  kF10,
+  kF11,
+  kF12,
+  kF13,
+  kF14,
+  kF15,
+  kF16,
   kClearField,
 };
 
 enum class AutoTypeStepKind {
   kText,
   kKey,
+  kChar,
   kDelayMs,
 };
 
@@ -198,6 +226,8 @@ struct AutoTypeStep {
   AutoTypeStepKind kind = AutoTypeStepKind::kDelayMs;
   std::string text;
   AutoTypeInputKey key = AutoTypeInputKey::kTab;
+  uint32_t modifiers = 0;
+  uint32_t codepoint = 0;
   uint32_t delay_ms = 0;
 
   AutoTypeStep() = default;
@@ -208,8 +238,12 @@ struct AutoTypeStep {
       : kind(other.kind),
         text(std::move(other.text)),
         key(other.key),
+        modifiers(other.modifiers),
+        codepoint(other.codepoint),
         delay_ms(other.delay_ms) {
     other.text.clear();
+    other.modifiers = 0;
+    other.codepoint = 0;
     other.delay_ms = 0;
   }
 
@@ -219,8 +253,12 @@ struct AutoTypeStep {
       kind = other.kind;
       text = std::move(other.text);
       key = other.key;
+      modifiers = other.modifiers;
+      codepoint = other.codepoint;
       delay_ms = other.delay_ms;
       other.text.clear();
+      other.modifiers = 0;
+      other.codepoint = 0;
       other.delay_ms = 0;
     }
     return *this;
@@ -230,6 +268,8 @@ struct AutoTypeStep {
 
   void Wipe() noexcept {
     AutoTypeWipeString(text);
+    modifiers = 0;
+    codepoint = 0;
     delay_ms = 0;
   }
 };
@@ -337,6 +377,7 @@ inline std::optional<AutoTypeInputKey> ParseInputKeyWireName(std::string_view wi
   if (wire_name == "space") return AutoTypeInputKey::kSpace;
   if (wire_name == "backspace") return AutoTypeInputKey::kBackspace;
   if (wire_name == "delete") return AutoTypeInputKey::kDelete;
+  if (wire_name == "insert") return AutoTypeInputKey::kInsert;
   if (wire_name == "escape") return AutoTypeInputKey::kEscape;
   if (wire_name == "up") return AutoTypeInputKey::kUp;
   if (wire_name == "down") return AutoTypeInputKey::kDown;
@@ -344,6 +385,24 @@ inline std::optional<AutoTypeInputKey> ParseInputKeyWireName(std::string_view wi
   if (wire_name == "right") return AutoTypeInputKey::kRight;
   if (wire_name == "home") return AutoTypeInputKey::kHome;
   if (wire_name == "end") return AutoTypeInputKey::kEnd;
+  if (wire_name == "pageUp") return AutoTypeInputKey::kPageUp;
+  if (wire_name == "pageDown") return AutoTypeInputKey::kPageDown;
+  if (wire_name == "f1") return AutoTypeInputKey::kF1;
+  if (wire_name == "f2") return AutoTypeInputKey::kF2;
+  if (wire_name == "f3") return AutoTypeInputKey::kF3;
+  if (wire_name == "f4") return AutoTypeInputKey::kF4;
+  if (wire_name == "f5") return AutoTypeInputKey::kF5;
+  if (wire_name == "f6") return AutoTypeInputKey::kF6;
+  if (wire_name == "f7") return AutoTypeInputKey::kF7;
+  if (wire_name == "f8") return AutoTypeInputKey::kF8;
+  if (wire_name == "f9") return AutoTypeInputKey::kF9;
+  if (wire_name == "f10") return AutoTypeInputKey::kF10;
+  if (wire_name == "f11") return AutoTypeInputKey::kF11;
+  if (wire_name == "f12") return AutoTypeInputKey::kF12;
+  if (wire_name == "f13") return AutoTypeInputKey::kF13;
+  if (wire_name == "f14") return AutoTypeInputKey::kF14;
+  if (wire_name == "f15") return AutoTypeInputKey::kF15;
+  if (wire_name == "f16") return AutoTypeInputKey::kF16;
   if (wire_name == "clearField") return AutoTypeInputKey::kClearField;
   return std::nullopt;
 }
@@ -360,6 +419,8 @@ inline std::optional<uint32_t> MapInputKeyToWin32Vk(AutoTypeInputKey key) noexce
       return autotype_win32::kVkBack;
     case AutoTypeInputKey::kDelete:
       return autotype_win32::kVkDelete;
+    case AutoTypeInputKey::kInsert:
+      return autotype_win32::kVkInsert;
     case AutoTypeInputKey::kEscape:
       return autotype_win32::kVkEscape;
     case AutoTypeInputKey::kUp:
@@ -374,6 +435,42 @@ inline std::optional<uint32_t> MapInputKeyToWin32Vk(AutoTypeInputKey key) noexce
       return autotype_win32::kVkHome;
     case AutoTypeInputKey::kEnd:
       return autotype_win32::kVkEnd;
+    case AutoTypeInputKey::kPageUp:
+      return autotype_win32::kVkPrior;
+    case AutoTypeInputKey::kPageDown:
+      return autotype_win32::kVkNext;
+    case AutoTypeInputKey::kF1:
+      return autotype_win32::kVkF1;
+    case AutoTypeInputKey::kF2:
+      return autotype_win32::kVkF1 + 1u;
+    case AutoTypeInputKey::kF3:
+      return autotype_win32::kVkF1 + 2u;
+    case AutoTypeInputKey::kF4:
+      return autotype_win32::kVkF1 + 3u;
+    case AutoTypeInputKey::kF5:
+      return autotype_win32::kVkF1 + 4u;
+    case AutoTypeInputKey::kF6:
+      return autotype_win32::kVkF1 + 5u;
+    case AutoTypeInputKey::kF7:
+      return autotype_win32::kVkF1 + 6u;
+    case AutoTypeInputKey::kF8:
+      return autotype_win32::kVkF1 + 7u;
+    case AutoTypeInputKey::kF9:
+      return autotype_win32::kVkF1 + 8u;
+    case AutoTypeInputKey::kF10:
+      return autotype_win32::kVkF1 + 9u;
+    case AutoTypeInputKey::kF11:
+      return autotype_win32::kVkF1 + 10u;
+    case AutoTypeInputKey::kF12:
+      return autotype_win32::kVkF1 + 11u;
+    case AutoTypeInputKey::kF13:
+      return autotype_win32::kVkF1 + 12u;
+    case AutoTypeInputKey::kF14:
+      return autotype_win32::kVkF1 + 13u;
+    case AutoTypeInputKey::kF15:
+      return autotype_win32::kVkF1 + 14u;
+    case AutoTypeInputKey::kF16:
+      return autotype_win32::kVkF1 + 15u;
     case AutoTypeInputKey::kClearField:
       return std::nullopt;
   }
@@ -383,12 +480,15 @@ inline std::optional<uint32_t> MapInputKeyToWin32Vk(AutoTypeInputKey key) noexce
 inline bool IsExtendedInputKey(AutoTypeInputKey key) noexcept {
   switch (key) {
     case AutoTypeInputKey::kDelete:
+    case AutoTypeInputKey::kInsert:
     case AutoTypeInputKey::kUp:
     case AutoTypeInputKey::kDown:
     case AutoTypeInputKey::kLeft:
     case AutoTypeInputKey::kRight:
     case AutoTypeInputKey::kHome:
     case AutoTypeInputKey::kEnd:
+    case AutoTypeInputKey::kPageUp:
+    case AutoTypeInputKey::kPageDown:
       return true;
     default:
       return false;
@@ -939,32 +1039,24 @@ inline bool ParseInputStepsJson(std::string_view json, AutoTypeSequence* out,
     if (!reader.Consume('{') || reader.Consume('}')) {
       return fail(KEEVA_OP_ERR_FAILED);
     }
-    int matched_fields = 0;
+    bool has_primary = false;
+    bool has_modifiers = false;
     AutoTypeStep step;
     for (;;) {
       if (!reader.ParseString(&field_name) || !reader.Consume(':')) {
         return fail(KEEVA_OP_ERR_FAILED);
       }
       if (field_name == "text") {
-        if (!reader.ParseString(&value_str)) {
+        if (!reader.ParseString(&value_str) || has_primary) {
           AutoTypeWipeString(value_str);
           return fail(KEEVA_OP_ERR_FAILED);
         }
-        ++matched_fields;
-        if (matched_fields > 1) {
-          AutoTypeWipeString(value_str);
-          return fail(KEEVA_OP_ERR_FAILED);
-        }
+        has_primary = true;
         step.kind = AutoTypeStepKind::kText;
         step.text = std::move(value_str);
         value_str.clear();
       } else if (field_name == "key") {
-        if (!reader.ParseString(&value_str)) {
-          AutoTypeWipeString(value_str);
-          return fail(KEEVA_OP_ERR_FAILED);
-        }
-        ++matched_fields;
-        if (matched_fields > 1) {
+        if (!reader.ParseString(&value_str) || has_primary) {
           AutoTypeWipeString(value_str);
           return fail(KEEVA_OP_ERR_FAILED);
         }
@@ -973,17 +1065,50 @@ inline bool ParseInputStepsJson(std::string_view json, AutoTypeSequence* out,
         if (!parsed_key.has_value()) {
           return fail(KEEVA_OP_ERR_UNSUPPORTED);
         }
+        has_primary = true;
         step.kind = AutoTypeStepKind::kKey;
         step.key = *parsed_key;
+      } else if (field_name == "char") {
+        if (!reader.ParseString(&value_str) || has_primary) {
+          AutoTypeWipeString(value_str);
+          return fail(KEEVA_OP_ERR_FAILED);
+        }
+        std::vector<uint16_t> units;
+        AutoTypeWipeUtf16Guard guard{units};
+        const bool decoded = Utf8ToUtf16Units(value_str, &units);
+        AutoTypeWipeString(value_str);
+        if (!decoded) {
+          return fail(KEEVA_OP_ERR_FAILED);
+        }
+        uint32_t cp = 0;
+        if (units.size() == 1) {
+          cp = units[0];
+        } else if (units.size() == 2 && units[0] >= 0xD800 && units[0] <= 0xDBFF &&
+                   units[1] >= 0xDC00 && units[1] <= 0xDFFF) {
+          cp = 0x10000u + ((static_cast<uint32_t>(units[0] - 0xD800) << 10) |
+                           static_cast<uint32_t>(units[1] - 0xDC00));
+        } else {
+          return fail(KEEVA_OP_ERR_FAILED);
+        }
+        has_primary = true;
+        step.kind = AutoTypeStepKind::kChar;
+        step.codepoint = cp;
+      } else if (field_name == "modifiers") {
+        auto mods = reader.ParseU32();
+        if (!mods.has_value() || has_modifiers) {
+          return fail(KEEVA_OP_ERR_FAILED);
+        }
+        if (*mods == 0 || (*mods & ~kHotkeyModMask) != 0) {
+          return fail(KEEVA_OP_ERR_FAILED);
+        }
+        has_modifiers = true;
+        step.modifiers = *mods;
       } else if (field_name == "delayMs") {
         auto ms = reader.ParseU32();
-        if (!ms.has_value()) {
+        if (!ms.has_value() || has_primary) {
           return fail(KEEVA_OP_ERR_FAILED);
         }
-        ++matched_fields;
-        if (matched_fields > 1) {
-          return fail(KEEVA_OP_ERR_FAILED);
-        }
+        has_primary = true;
         step.kind = AutoTypeStepKind::kDelayMs;
         step.delay_ms = *ms;
       } else if (!reader.SkipValue()) {
@@ -996,7 +1121,15 @@ inline bool ParseInputStepsJson(std::string_view json, AutoTypeSequence* out,
         return fail(KEEVA_OP_ERR_FAILED);
       }
     }
-    if (matched_fields != 1) {
+    if (!has_primary) {
+      return fail(KEEVA_OP_ERR_FAILED);
+    }
+    if (step.kind == AutoTypeStepKind::kChar && !has_modifiers) {
+      return fail(KEEVA_OP_ERR_FAILED);
+    }
+    if (has_modifiers &&
+        (step.kind == AutoTypeStepKind::kText || step.kind == AutoTypeStepKind::kDelayMs ||
+         (step.kind == AutoTypeStepKind::kKey && step.key == AutoTypeInputKey::kClearField))) {
       return fail(KEEVA_OP_ERR_FAILED);
     }
     out->steps.push_back(std::move(step));

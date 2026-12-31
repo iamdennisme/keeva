@@ -26,6 +26,7 @@ enum class AutoTypeKey {
   kSpace,
   kBackspace,
   kDelete,
+  kInsert,
   kEscape,
   kUp,
   kDown,
@@ -33,12 +34,31 @@ enum class AutoTypeKey {
   kRight,
   kHome,
   kEnd,
+  kPageUp,
+  kPageDown,
+  kF1,
+  kF2,
+  kF3,
+  kF4,
+  kF5,
+  kF6,
+  kF7,
+  kF8,
+  kF9,
+  kF10,
+  kF11,
+  kF12,
+  kF13,
+  kF14,
+  kF15,
+  kF16,
   kClearField,
 };
 
 enum class AutoTypeStepKind {
   kText,
   kKey,
+  kChar,
   kDelayMs,
 };
 
@@ -62,6 +82,8 @@ struct AutoTypeStep {
   AutoTypeStepKind kind = AutoTypeStepKind::kDelayMs;
   std::string text;
   AutoTypeKey key = AutoTypeKey::kTab;
+  uint32_t modifiers = 0;
+  uint32_t codepoint = 0;
   uint32_t delay_ms = 0;
 
   AutoTypeStep() = default;

@@ -29,7 +29,10 @@ constexpr uint32_t kXkLeft = 0xff51u;
 constexpr uint32_t kXkUp = 0xff52u;
 constexpr uint32_t kXkRight = 0xff53u;
 constexpr uint32_t kXkDown = 0xff54u;
+constexpr uint32_t kXkPageUp = 0xff55u;
+constexpr uint32_t kXkPageDown = 0xff56u;
 constexpr uint32_t kXkEnd = 0xff57u;
+constexpr uint32_t kXkInsert = 0xff63u;
 constexpr uint32_t kXkDelete = 0xffffu;
 constexpr uint32_t kXkF1 = 0xffbeu;
 constexpr uint32_t kXkSpace = 0x0020u;
@@ -717,6 +720,52 @@ void EmitKeyTap(
   api.flush(dpy);
 }
 
+bool EmitModifiedKeyTap(
+    const X11Api& api,
+    XDisplay* dpy,
+    XKeyCode kc,
+    uint32_t modifiers,
+    XKeyCode ctrl_kc,
+    XKeyCode alt_kc,
+    XKeyCode shift_kc,
+    XKeyCode meta_kc,
+    XKeyCode altgr_kc,
+    bool need_shift,
+    bool need_altgr) {
+  std::array<XKeyCode, 5> pressed{};
+  size_t count = 0;
+  auto push_mod = [&](XKeyCode mod_kc) -> bool {
+    if (mod_kc == 0) {
+      return false;
+    }
+    for (size_t i = 0; i < count; ++i) {
+      if (pressed[i] == mod_kc) {
+        return true;
+      }
+    }
+    if (count < pressed.size()) {
+      pressed[count++] = mod_kc;
+    }
+    return true;
+  };
+  if ((modifiers & kHotkeyModCtrl) != 0 && !push_mod(ctrl_kc)) return false;
+  if ((modifiers & kHotkeyModAlt) != 0 && !push_mod(alt_kc)) return false;
+  if ((modifiers & kHotkeyModMeta) != 0 && !push_mod(meta_kc)) return false;
+  if (need_altgr && !push_mod(altgr_kc)) return false;
+  if (((modifiers & kHotkeyModShift) != 0 || need_shift) && !push_mod(shift_kc)) return false;
+
+  for (size_t i = 0; i < count; ++i) {
+    api.fake_key_event(dpy, pressed[i], 1, 0);
+  }
+  api.fake_key_event(dpy, kc, 1, 0);
+  api.fake_key_event(dpy, kc, 0, 0);
+  for (size_t i = count; i > 0; --i) {
+    api.fake_key_event(dpy, pressed[i - 1], 0, 0);
+  }
+  api.flush(dpy);
+  return true;
+}
+
 #endif  // __linux__
 
 }  // namespace
@@ -725,8 +774,12 @@ AutoTypeStep::AutoTypeStep(AutoTypeStep&& other) noexcept
     : kind(other.kind),
       text(std::move(other.text)),
       key(other.key),
+      modifiers(other.modifiers),
+      codepoint(other.codepoint),
       delay_ms(other.delay_ms) {
   other.text.clear();
+  other.modifiers = 0;
+  other.codepoint = 0;
   other.delay_ms = 0;
 }
 
@@ -736,8 +789,12 @@ AutoTypeStep& AutoTypeStep::operator=(AutoTypeStep&& other) noexcept {
     kind = other.kind;
     text = std::move(other.text);
     key = other.key;
+    modifiers = other.modifiers;
+    codepoint = other.codepoint;
     delay_ms = other.delay_ms;
     other.text.clear();
+    other.modifiers = 0;
+    other.codepoint = 0;
     other.delay_ms = 0;
   }
   return *this;
@@ -745,6 +802,9 @@ AutoTypeStep& AutoTypeStep::operator=(AutoTypeStep&& other) noexcept {
 
 AutoTypeStep::~AutoTypeStep() {
   AutoTypeWipeString(text);
+  modifiers = 0;
+  codepoint = 0;
+  delay_ms = 0;
 }
 
 void AutoTypeWipeBytes(void* data, size_t size) {
@@ -804,6 +864,7 @@ std::optional<AutoTypeKey> ParseInputKeyWireName(std::string_view wire_name) {
   if (wire_name == "space") return AutoTypeKey::kSpace;
   if (wire_name == "backspace") return AutoTypeKey::kBackspace;
   if (wire_name == "delete") return AutoTypeKey::kDelete;
+  if (wire_name == "insert") return AutoTypeKey::kInsert;
   if (wire_name == "escape") return AutoTypeKey::kEscape;
   if (wire_name == "up") return AutoTypeKey::kUp;
   if (wire_name == "down") return AutoTypeKey::kDown;
@@ -811,6 +872,24 @@ std::optional<AutoTypeKey> ParseInputKeyWireName(std::string_view wire_name) {
   if (wire_name == "right") return AutoTypeKey::kRight;
   if (wire_name == "home") return AutoTypeKey::kHome;
   if (wire_name == "end") return AutoTypeKey::kEnd;
+  if (wire_name == "pageUp") return AutoTypeKey::kPageUp;
+  if (wire_name == "pageDown") return AutoTypeKey::kPageDown;
+  if (wire_name == "f1") return AutoTypeKey::kF1;
+  if (wire_name == "f2") return AutoTypeKey::kF2;
+  if (wire_name == "f3") return AutoTypeKey::kF3;
+  if (wire_name == "f4") return AutoTypeKey::kF4;
+  if (wire_name == "f5") return AutoTypeKey::kF5;
+  if (wire_name == "f6") return AutoTypeKey::kF6;
+  if (wire_name == "f7") return AutoTypeKey::kF7;
+  if (wire_name == "f8") return AutoTypeKey::kF8;
+  if (wire_name == "f9") return AutoTypeKey::kF9;
+  if (wire_name == "f10") return AutoTypeKey::kF10;
+  if (wire_name == "f11") return AutoTypeKey::kF11;
+  if (wire_name == "f12") return AutoTypeKey::kF12;
+  if (wire_name == "f13") return AutoTypeKey::kF13;
+  if (wire_name == "f14") return AutoTypeKey::kF14;
+  if (wire_name == "f15") return AutoTypeKey::kF15;
+  if (wire_name == "f16") return AutoTypeKey::kF16;
   if (wire_name == "clearField") return AutoTypeKey::kClearField;
   return std::nullopt;
 }
@@ -822,6 +901,7 @@ std::optional<uint32_t> InputKeyToX11Keysym(AutoTypeKey key) {
     case AutoTypeKey::kSpace: return kXkSpace;
     case AutoTypeKey::kBackspace: return kXkBackSpace;
     case AutoTypeKey::kDelete: return kXkDelete;
+    case AutoTypeKey::kInsert: return kXkInsert;
     case AutoTypeKey::kEscape: return kXkEscape;
     case AutoTypeKey::kUp: return kXkUp;
     case AutoTypeKey::kDown: return kXkDown;
@@ -829,6 +909,24 @@ std::optional<uint32_t> InputKeyToX11Keysym(AutoTypeKey key) {
     case AutoTypeKey::kRight: return kXkRight;
     case AutoTypeKey::kHome: return kXkHome;
     case AutoTypeKey::kEnd: return kXkEnd;
+    case AutoTypeKey::kPageUp: return kXkPageUp;
+    case AutoTypeKey::kPageDown: return kXkPageDown;
+    case AutoTypeKey::kF1: return kXkF1;
+    case AutoTypeKey::kF2: return kXkF1 + 1u;
+    case AutoTypeKey::kF3: return kXkF1 + 2u;
+    case AutoTypeKey::kF4: return kXkF1 + 3u;
+    case AutoTypeKey::kF5: return kXkF1 + 4u;
+    case AutoTypeKey::kF6: return kXkF1 + 5u;
+    case AutoTypeKey::kF7: return kXkF1 + 6u;
+    case AutoTypeKey::kF8: return kXkF1 + 7u;
+    case AutoTypeKey::kF9: return kXkF1 + 8u;
+    case AutoTypeKey::kF10: return kXkF1 + 9u;
+    case AutoTypeKey::kF11: return kXkF1 + 10u;
+    case AutoTypeKey::kF12: return kXkF1 + 11u;
+    case AutoTypeKey::kF13: return kXkF1 + 12u;
+    case AutoTypeKey::kF14: return kXkF1 + 13u;
+    case AutoTypeKey::kF15: return kXkF1 + 14u;
+    case AutoTypeKey::kF16: return kXkF1 + 15u;
     case AutoTypeKey::kClearField: return std::nullopt;
   }
   return std::nullopt;
@@ -913,7 +1011,8 @@ bool ParseInputStepsJson(std::string_view json, std::vector<AutoTypeStep>* out) 
       return fail();
     }
     AutoTypeStep step;
-    int fields_seen = 0;
+    bool has_primary = false;
+    bool has_modifiers = false;
     if (p.Consume('}')) {
       return fail();
     }
@@ -922,13 +1021,13 @@ bool ParseInputStepsJson(std::string_view json, std::vector<AutoTypeStep>* out) 
         return fail();
       }
       if (field == "text") {
-        if (fields_seen != 0 || !p.ParseString(&step.text)) {
+        if (has_primary || !p.ParseString(&step.text)) {
           return fail();
         }
         step.kind = AutoTypeStepKind::kText;
-        ++fields_seen;
+        has_primary = true;
       } else if (field == "key") {
-        if (fields_seen != 0 || !p.ParseString(&key_name)) {
+        if (has_primary || !p.ParseString(&key_name)) {
           return fail();
         }
         auto parsed_key = ParseInputKeyWireName(key_name);
@@ -938,13 +1037,35 @@ bool ParseInputStepsJson(std::string_view json, std::vector<AutoTypeStep>* out) 
         }
         step.kind = AutoTypeStepKind::kKey;
         step.key = *parsed_key;
-        ++fields_seen;
+        has_primary = true;
+      } else if (field == "char") {
+        if (has_primary || !p.ParseString(&key_name)) {
+          return fail();
+        }
+        std::vector<uint32_t> cps;
+        const bool ok = DecodeUtf8Codepoints(key_name, &cps) && cps.size() == 1;
+        AutoTypeWipeString(key_name);
+        if (!ok) {
+          return fail();
+        }
+        step.kind = AutoTypeStepKind::kChar;
+        step.codepoint = cps[0];
+        AutoTypeWipeBytes(cps.data(), cps.size() * sizeof(uint32_t));
+        has_primary = true;
+      } else if (field == "modifiers") {
+        if (has_modifiers || !p.ParseUint32(&step.modifiers)) {
+          return fail();
+        }
+        if (step.modifiers == 0 || (step.modifiers & ~kHotkeyModMask) != 0) {
+          return fail();
+        }
+        has_modifiers = true;
       } else if (field == "delayMs") {
-        if (fields_seen != 0 || !p.ParseUint32(&step.delay_ms)) {
+        if (has_primary || !p.ParseUint32(&step.delay_ms)) {
           return fail();
         }
         step.kind = AutoTypeStepKind::kDelayMs;
-        ++fields_seen;
+        has_primary = true;
       } else {
         return fail();
       }
@@ -955,7 +1076,15 @@ bool ParseInputStepsJson(std::string_view json, std::vector<AutoTypeStep>* out) 
         return fail();
       }
     }
-    if (fields_seen != 1) {
+    if (!has_primary) {
+      return fail();
+    }
+    if (step.kind == AutoTypeStepKind::kChar && !has_modifiers) {
+      return fail();
+    }
+    if (has_modifiers &&
+        (step.kind == AutoTypeStepKind::kText || step.kind == AutoTypeStepKind::kDelayMs ||
+         (step.kind == AutoTypeStepKind::kKey && step.key == AutoTypeKey::kClearField))) {
       return fail();
     }
     out->push_back(std::move(step));
@@ -1648,6 +1777,11 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
   }
   const XKeyCode shift_kc = api.keysym_to_keycode(dpy, kXkShiftL);
   const XKeyCode ctrl_kc = api.keysym_to_keycode(dpy, kXkControlL);
+  const XKeyCode alt_kc = api.keysym_to_keycode(dpy, kXkAltL);
+  XKeyCode meta_kc = api.keysym_to_keycode(dpy, kXkSuperL);
+  if (meta_kc == 0) {
+    meta_kc = api.keysym_to_keycode(dpy, kXkMetaL);
+  }
   XKeyCode altgr_kc = api.keysym_to_keycode(dpy, kXkIsoLevel3Shift);
   if (altgr_kc == 0) {
     altgr_kc = api.keysym_to_keycode(dpy, kXkModeSwitch);
@@ -1853,7 +1987,42 @@ AutoTypeStatus LinuxAutoTypeHost::PerformInputSequence(
       if (lookup.keycode == 0) {
         return AutoTypeStatus::kFailed;
       }
-      EmitKeyTap(api, dpy, lookup.keycode, shift_kc, altgr_kc, lookup.need_shift, lookup.need_altgr);
+      if (step.modifiers != 0) {
+        if (!EmitModifiedKeyTap(
+                api, dpy, lookup.keycode, step.modifiers, ctrl_kc, alt_kc, shift_kc, meta_kc,
+                altgr_kc, lookup.need_shift, lookup.need_altgr)) {
+          return AutoTypeStatus::kFailed;
+        }
+      } else {
+        EmitKeyTap(
+            api, dpy, lookup.keycode, shift_kc, altgr_kc, lookup.need_shift, lookup.need_altgr);
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      continue;
+    }
+    if (step.kind == AutoTypeStepKind::kChar) {
+      const uint32_t sym = UnicodeCodepointToX11Keysym(step.codepoint);
+      if (sym == 0u) {
+        return AutoTypeStatus::kFailed;
+      }
+      X11KeyLookup lookup;
+      if (has_table) {
+        lookup = FindKeysymInTable(
+            table.data(), min_kc, max_kc, syms_per_kc, sym, altgr_kc != 0, excluded_keycodes);
+      }
+      if (!lookup.found) {
+        lookup.keycode = api.keysym_to_keycode(dpy, sym);
+        lookup.need_shift = false;
+        lookup.need_altgr = false;
+      }
+      if (lookup.keycode == 0) {
+        return AutoTypeStatus::kFailed;
+      }
+      if (!EmitModifiedKeyTap(
+              api, dpy, lookup.keycode, step.modifiers, ctrl_kc, alt_kc, shift_kc, meta_kc,
+              altgr_kc, lookup.need_shift, lookup.need_altgr)) {
+        return AutoTypeStatus::kFailed;
+      }
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
       continue;
     }

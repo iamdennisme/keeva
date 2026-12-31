@@ -1518,10 +1518,23 @@ void TestAutoTypeParsingAndMappings() {
         std::optional<uint32_t>(autotype_win32::kVkHome));
   CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("end")) ==
         std::optional<uint32_t>(autotype_win32::kVkEnd));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("insert")) ==
+        std::optional<uint32_t>(autotype_win32::kVkInsert));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("pageUp")) ==
+        std::optional<uint32_t>(autotype_win32::kVkPrior));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("pageDown")) ==
+        std::optional<uint32_t>(autotype_win32::kVkNext));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("f1")) ==
+        std::optional<uint32_t>(autotype_win32::kVkF1));
+  CHECK(MapInputKeyToWin32Vk(*ParseInputKeyWireName("f16")) ==
+        std::optional<uint32_t>(autotype_win32::kVkF16));
   const auto clear_key = ParseInputKeyWireName("clearField");
   CHECK(clear_key.has_value() && !MapInputKeyToWin32Vk(*clear_key).has_value());
   CHECK(!ParseInputKeyWireName("clearfield").has_value());
   CHECK(IsExtendedInputKey(AutoTypeInputKey::kDelete));
+  CHECK(IsExtendedInputKey(AutoTypeInputKey::kInsert));
+  CHECK(IsExtendedInputKey(AutoTypeInputKey::kPageUp));
+  CHECK(IsExtendedInputKey(AutoTypeInputKey::kPageDown));
   CHECK(IsExtendedInputKey(AutoTypeInputKey::kHome));
   CHECK(!IsExtendedInputKey(AutoTypeInputKey::kTab));
   CHECK(!IsExtendedInputKey(AutoTypeInputKey::kEnter));
@@ -1544,11 +1557,36 @@ void TestAutoTypeParsingAndMappings() {
   CHECK(seq.steps[5].kind == AutoTypeStepKind::kKey &&
         seq.steps[5].key == AutoTypeInputKey::kEnter);
 
+  CHECK(ParseInputStepsJson(
+      R"([{"key":"left","modifiers":5},{"char":"a","modifiers":1},{"key":"f16"}])",
+      &seq, &err_status));
+  CHECK(seq.steps.size() == 3);
+  CHECK(seq.steps[0].kind == AutoTypeStepKind::kKey &&
+        seq.steps[0].key == AutoTypeInputKey::kLeft && seq.steps[0].modifiers == 5u);
+  CHECK(seq.steps[1].kind == AutoTypeStepKind::kChar && seq.steps[1].codepoint == 'a' &&
+        seq.steps[1].modifiers == 1u);
+  CHECK(seq.steps[2].kind == AutoTypeStepKind::kKey &&
+        seq.steps[2].key == AutoTypeInputKey::kF16 && seq.steps[2].modifiers == 0u);
+
   CHECK(!ParseInputStepsJson(R"([{"text":"secret"},{"key":"bogus"}])", &seq, &err_status));
   CHECK(err_status == KEEVA_OP_ERR_UNSUPPORTED && seq.steps.empty());
 
   CHECK(!ParseInputStepsJson(R"([{}])", &seq, &err_status) && err_status == KEEVA_OP_ERR_FAILED);
   CHECK(!ParseInputStepsJson(R"([{"text":"a","key":"tab"}])", &seq, &err_status) &&
+        err_status == KEEVA_OP_ERR_FAILED);
+  CHECK(!ParseInputStepsJson(R"([{"key":"tab","modifiers":0}])", &seq, &err_status) &&
+        err_status == KEEVA_OP_ERR_FAILED);
+  CHECK(!ParseInputStepsJson(R"([{"key":"tab","modifiers":16}])", &seq, &err_status) &&
+        err_status == KEEVA_OP_ERR_FAILED);
+  CHECK(!ParseInputStepsJson(R"([{"key":"clearField","modifiers":1}])", &seq, &err_status) &&
+        err_status == KEEVA_OP_ERR_FAILED);
+  CHECK(!ParseInputStepsJson(R"([{"char":"ab","modifiers":1}])", &seq, &err_status) &&
+        err_status == KEEVA_OP_ERR_FAILED);
+  CHECK(!ParseInputStepsJson(R"([{"char":"a"}])", &seq, &err_status) &&
+        err_status == KEEVA_OP_ERR_FAILED);
+  CHECK(!ParseInputStepsJson(R"([{"text":"a","modifiers":1}])", &seq, &err_status) &&
+        err_status == KEEVA_OP_ERR_FAILED);
+  CHECK(!ParseInputStepsJson(R"([{"delayMs":10,"modifiers":1}])", &seq, &err_status) &&
         err_status == KEEVA_OP_ERR_FAILED);
   CHECK(!ParseInputStepsJson(R"([{"delayMs":-5}])", &seq, &err_status) &&
         err_status == KEEVA_OP_ERR_FAILED);

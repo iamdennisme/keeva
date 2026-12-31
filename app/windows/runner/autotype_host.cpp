@@ -278,8 +278,32 @@ AutoTypeOpResult SendTextStep(HWND target_hwnd, std::string_view utf8_text,
   return AutoTypeOpResult::Ok();
 }
 
-AutoTypeOpResult SendKeyStep(HWND target_hwnd, AutoTypeInputKey key) noexcept {
+AutoTypeOpResult SendModifiedVk(HWND target_hwnd, WORD vk, DWORD ext_flags,
+                                  uint32_t modifiers) noexcept {
+  INPUT inputs[10]{};
+  UINT count = 0;
+  WORD pressed_mods[4]{};
+  UINT mod_count = 0;
+  if ((modifiers & kHotkeyModCtrl) != 0) pressed_mods[mod_count++] = VK_CONTROL;
+  if ((modifiers & kHotkeyModAlt) != 0) pressed_mods[mod_count++] = VK_MENU;
+  if ((modifiers & kHotkeyModShift) != 0) pressed_mods[mod_count++] = VK_SHIFT;
+  if ((modifiers & kHotkeyModMeta) != 0) pressed_mods[mod_count++] = VK_LWIN;
+  for (UINT i = 0; i < mod_count; ++i) {
+    inputs[count++] = MakeVkInput(pressed_mods[i], 0);
+  }
+  inputs[count++] = MakeVkInput(vk, ext_flags);
+  inputs[count++] = MakeVkInput(vk, ext_flags | KEYEVENTF_KEYUP);
+  for (UINT i = mod_count; i > 0; --i) {
+    inputs[count++] = MakeVkInput(pressed_mods[i - 1], KEYEVENTF_KEYUP);
+  }
+  return SendInputsChecked(target_hwnd, inputs, count);
+}
+
+AutoTypeOpResult SendKeyStep(HWND target_hwnd, AutoTypeInputKey key, uint32_t modifiers) noexcept {
   if (key == AutoTypeInputKey::kClearField) {
+    if (modifiers != 0) {
+      return AutoTypeOpResult::Err(KEEVA_OP_ERR_UNSUPPORTED);
+    }
     INPUT inputs[6] = {
         MakeVkInput(VK_CONTROL, 0),
         MakeVkInput('A', 0),
@@ -295,11 +319,36 @@ AutoTypeOpResult SendKeyStep(HWND target_hwnd, AutoTypeInputKey key) noexcept {
     return AutoTypeOpResult::Err(KEEVA_OP_ERR_UNSUPPORTED);
   }
   const DWORD ext = IsExtendedInputKey(key) ? KEYEVENTF_EXTENDEDKEY : 0;
-  INPUT inputs[2] = {
-      MakeVkInput(static_cast<WORD>(*vk), ext),
-      MakeVkInput(static_cast<WORD>(*vk), ext | KEYEVENTF_KEYUP),
-  };
-  return SendInputsChecked(target_hwnd, inputs, 2);
+  return SendModifiedVk(target_hwnd, static_cast<WORD>(*vk), ext, modifiers);
+}
+
+AutoTypeOpResult SendModifiedCharStep(HWND target_hwnd, uint32_t codepoint,
+                                      uint32_t modifiers) noexcept {
+  if (codepoint > 0xFFFFu) {
+    return AutoTypeOpResult::Err(KEEVA_OP_ERR_UNSUPPORTED);
+  }
+  const DWORD thread_id = ::GetWindowThreadProcessId(target_hwnd, nullptr);
+  const HKL layout = ::GetKeyboardLayout(thread_id);
+  const SHORT scan = ::VkKeyScanExW(static_cast<WCHAR>(codepoint), layout);
+  WORD vk = 0;
+  uint32_t effective_mods = modifiers;
+  if (scan != -1) {
+    vk = static_cast<WORD>(LOBYTE(scan));
+    const BYTE shift_state = HIBYTE(scan);
+    if ((shift_state & 1) != 0) effective_mods |= kHotkeyModShift;
+    if ((shift_state & 2) != 0) effective_mods |= kHotkeyModCtrl;
+    if ((shift_state & 4) != 0) effective_mods |= kHotkeyModAlt;
+  } else if (codepoint >= 'a' && codepoint <= 'z') {
+    vk = static_cast<WORD>('A' + (codepoint - 'a'));
+  } else if (codepoint >= 'A' && codepoint <= 'Z') {
+    vk = static_cast<WORD>(codepoint);
+    effective_mods |= kHotkeyModShift;
+  } else if (codepoint >= '0' && codepoint <= '9') {
+    vk = static_cast<WORD>(codepoint);
+  } else {
+    return AutoTypeOpResult::Err(KEEVA_OP_ERR_UNSUPPORTED);
+  }
+  return SendModifiedVk(target_hwnd, vk, 0, effective_mods);
 }
 
 AutoTypeOpResult SleepInterruptible(HWND target_hwnd,
@@ -458,7 +507,10 @@ AutoTypeOpResult AutoTypeHost::PerformInputSequence(std::string_view window_hand
         res = SendTextStep(target_hwnd, step.text, cancel_epoch_, shutting_down_, expected_epoch);
         break;
       case AutoTypeStepKind::kKey:
-        res = SendKeyStep(target_hwnd, step.key);
+        res = SendKeyStep(target_hwnd, step.key, step.modifiers);
+        break;
+      case AutoTypeStepKind::kChar:
+        res = SendModifiedCharStep(target_hwnd, step.codepoint, step.modifiers);
         break;
       case AutoTypeStepKind::kDelayMs:
         res = SleepInterruptible(target_hwnd, step.delay_ms, cancel_epoch_, shutting_down_,

@@ -126,6 +126,7 @@ enum AutoTypeInputKey: String, CaseIterable, Equatable {
   case space
   case backspace
   case delete
+  case insert
   case escape
   case up
   case down
@@ -133,6 +134,24 @@ enum AutoTypeInputKey: String, CaseIterable, Equatable {
   case right
   case home
   case end
+  case pageUp
+  case pageDown
+  case f1
+  case f2
+  case f3
+  case f4
+  case f5
+  case f6
+  case f7
+  case f8
+  case f9
+  case f10
+  case f11
+  case f12
+  case f13
+  case f14
+  case f15
+  case f16
   case clearField
 
   var virtualKeyCode: CGKeyCode? {
@@ -142,6 +161,7 @@ enum AutoTypeInputKey: String, CaseIterable, Equatable {
     case .space: return CGKeyCode(kVK_Space)
     case .backspace: return CGKeyCode(kVK_Delete)
     case .delete: return CGKeyCode(kVK_ForwardDelete)
+    case .insert: return CGKeyCode(kVK_Help)
     case .escape: return CGKeyCode(kVK_Escape)
     case .up: return CGKeyCode(kVK_UpArrow)
     case .down: return CGKeyCode(kVK_DownArrow)
@@ -149,6 +169,24 @@ enum AutoTypeInputKey: String, CaseIterable, Equatable {
     case .right: return CGKeyCode(kVK_RightArrow)
     case .home: return CGKeyCode(kVK_Home)
     case .end: return CGKeyCode(kVK_End)
+    case .pageUp: return CGKeyCode(kVK_PageUp)
+    case .pageDown: return CGKeyCode(kVK_PageDown)
+    case .f1: return CGKeyCode(kVK_F1)
+    case .f2: return CGKeyCode(kVK_F2)
+    case .f3: return CGKeyCode(kVK_F3)
+    case .f4: return CGKeyCode(kVK_F4)
+    case .f5: return CGKeyCode(kVK_F5)
+    case .f6: return CGKeyCode(kVK_F6)
+    case .f7: return CGKeyCode(kVK_F7)
+    case .f8: return CGKeyCode(kVK_F8)
+    case .f9: return CGKeyCode(kVK_F9)
+    case .f10: return CGKeyCode(kVK_F10)
+    case .f11: return CGKeyCode(kVK_F11)
+    case .f12: return CGKeyCode(kVK_F12)
+    case .f13: return CGKeyCode(kVK_F13)
+    case .f14: return CGKeyCode(kVK_F14)
+    case .f15: return CGKeyCode(kVK_F15)
+    case .f16: return CGKeyCode(kVK_F16)
     case .clearField: return nil
     }
   }
@@ -157,6 +195,8 @@ enum AutoTypeInputKey: String, CaseIterable, Equatable {
 enum AutoTypeInputStep: Equatable {
   case text(AutoTypeUTF16Secret)
   case key(AutoTypeInputKey)
+  case modifiedKey(AutoTypeInputKey, modifiers: UInt32)
+  case modifiedChar(UnicodeScalar, modifiers: UInt32)
   case delayMs(UInt32)
 
   func wipe() {
@@ -263,6 +303,15 @@ enum AutoTypeCodec {
     return result
   }
 
+  static func cgEventFlags(from mask: UInt32) -> CGEventFlags {
+    var flags: CGEventFlags = []
+    if (mask & modCtrl) != 0 { flags.insert(.maskControl) }
+    if (mask & modAlt) != 0 { flags.insert(.maskAlternate) }
+    if (mask & modShift) != 0 { flags.insert(.maskShift) }
+    if (mask & modMeta) != 0 { flags.insert(.maskCommand) }
+    return flags
+  }
+
   static func isUnregisterRequest(_ raw: String?) -> Bool {
     guard let raw else { return true }
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -306,31 +355,54 @@ enum AutoTypeCodec {
       var steps: [AutoTypeInputStep] = []
       steps.reserveCapacity(array.count)
       for element in array {
-        guard let dict = element as? [String: Any], dict.count == 1, let (field, value) = dict.first else {
+        guard let dict = element as? [String: Any] else {
           wipeSteps(steps)
           return nil
         }
-        switch field {
-        case "text":
-          guard let text = value as? String else {
+        if dict.count == 1, let (field, value) = dict.first {
+          switch field {
+          case "text":
+            guard let text = value as? String else {
+              wipeSteps(steps)
+              return nil
+            }
+            steps.append(.text(AutoTypeUTF16Secret(text)))
+          case "key":
+            guard let keyWire = value as? String,
+                  let key = AutoTypeInputKey(rawValue: keyWire) else {
+              wipeSteps(steps)
+              return nil
+            }
+            steps.append(.key(key))
+          case "delayMs":
+            guard let delay = exactUInt32(value) else {
+              wipeSteps(steps)
+              return nil
+            }
+            steps.append(.delayMs(delay))
+          default:
             wipeSteps(steps)
             return nil
           }
-          steps.append(.text(AutoTypeUTF16Secret(text)))
-        case "key":
-          guard let keyWire = value as? String,
-                let key = AutoTypeInputKey(rawValue: keyWire) else {
+        } else if dict.count == 2,
+                  let modifiers = exactUInt32(dict["modifiers"]),
+                  modifiers != 0,
+                  (modifiers & ~modMask) == 0 {
+          if let keyWire = dict["key"] as? String {
+            guard let key = AutoTypeInputKey(rawValue: keyWire), key != .clearField else {
+              wipeSteps(steps)
+              return nil
+            }
+            steps.append(.modifiedKey(key, modifiers: modifiers))
+          } else if let chStr = dict["char"] as? String,
+                    chStr.unicodeScalars.count == 1,
+                    let scalar = chStr.unicodeScalars.first {
+            steps.append(.modifiedChar(scalar, modifiers: modifiers))
+          } else {
             wipeSteps(steps)
             return nil
           }
-          steps.append(.key(key))
-        case "delayMs":
-          guard let delay = exactUInt32(value) else {
-            wipeSteps(steps)
-            return nil
-          }
-          steps.append(.delayMs(delay))
-        default:
+        } else {
           wipeSteps(steps)
           return nil
         }
@@ -851,9 +923,33 @@ final class AutoTypeHost {
       case .key(let key):
         let status = injectKey(
           key,
+          modifiers: 0,
           targetPID: targetPID,
           expectedWindow: expectedWindow,
           expectedEpoch: expectedEpoch,
+          source: eventSource
+        )
+        if status != .ok {
+          completion(status, nil, nil)
+          return
+        }
+      case .modifiedKey(let key, let modifiers):
+        let status = injectKey(
+          key,
+          modifiers: modifiers,
+          targetPID: targetPID,
+          expectedWindow: expectedWindow,
+          expectedEpoch: expectedEpoch,
+          source: eventSource
+        )
+        if status != .ok {
+          completion(status, nil, nil)
+          return
+        }
+      case .modifiedChar(let scalar, let modifiers):
+        let status = injectModifiedChar(
+          scalar,
+          modifiers: modifiers,
           source: eventSource
         )
         if status != .ok {
@@ -973,55 +1069,131 @@ final class AutoTypeHost {
     return true
   }
 
-  static func resolveKeyCode(forCharacter target: Character, fallback: CGKeyCode) -> CGKeyCode {
-    guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
-          let rawPtr = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else {
-      return fallback
+  static func ansiFallbackKeyCode(forCharacter ch: Character) -> (CGKeyCode, Bool)? {
+    switch ch {
+    case "a": return (CGKeyCode(kVK_ANSI_A), false)
+    case "b": return (CGKeyCode(kVK_ANSI_B), false)
+    case "c": return (CGKeyCode(kVK_ANSI_C), false)
+    case "d": return (CGKeyCode(kVK_ANSI_D), false)
+    case "e": return (CGKeyCode(kVK_ANSI_E), false)
+    case "f": return (CGKeyCode(kVK_ANSI_F), false)
+    case "g": return (CGKeyCode(kVK_ANSI_G), false)
+    case "h": return (CGKeyCode(kVK_ANSI_H), false)
+    case "i": return (CGKeyCode(kVK_ANSI_I), false)
+    case "j": return (CGKeyCode(kVK_ANSI_J), false)
+    case "k": return (CGKeyCode(kVK_ANSI_K), false)
+    case "l": return (CGKeyCode(kVK_ANSI_L), false)
+    case "m": return (CGKeyCode(kVK_ANSI_M), false)
+    case "n": return (CGKeyCode(kVK_ANSI_N), false)
+    case "o": return (CGKeyCode(kVK_ANSI_O), false)
+    case "p": return (CGKeyCode(kVK_ANSI_P), false)
+    case "q": return (CGKeyCode(kVK_ANSI_Q), false)
+    case "r": return (CGKeyCode(kVK_ANSI_R), false)
+    case "s": return (CGKeyCode(kVK_ANSI_S), false)
+    case "t": return (CGKeyCode(kVK_ANSI_T), false)
+    case "u": return (CGKeyCode(kVK_ANSI_U), false)
+    case "v": return (CGKeyCode(kVK_ANSI_V), false)
+    case "w": return (CGKeyCode(kVK_ANSI_W), false)
+    case "x": return (CGKeyCode(kVK_ANSI_X), false)
+    case "y": return (CGKeyCode(kVK_ANSI_Y), false)
+    case "z": return (CGKeyCode(kVK_ANSI_Z), false)
+    case "0": return (CGKeyCode(kVK_ANSI_0), false)
+    case "1": return (CGKeyCode(kVK_ANSI_1), false)
+    case "2": return (CGKeyCode(kVK_ANSI_2), false)
+    case "3": return (CGKeyCode(kVK_ANSI_3), false)
+    case "4": return (CGKeyCode(kVK_ANSI_4), false)
+    case "5": return (CGKeyCode(kVK_ANSI_5), false)
+    case "6": return (CGKeyCode(kVK_ANSI_6), false)
+    case "7": return (CGKeyCode(kVK_ANSI_7), false)
+    case "8": return (CGKeyCode(kVK_ANSI_8), false)
+    case "9": return (CGKeyCode(kVK_ANSI_9), false)
+    case "-": return (CGKeyCode(kVK_ANSI_Minus), false)
+    case "=": return (CGKeyCode(kVK_ANSI_Equal), false)
+    case "+": return (CGKeyCode(kVK_ANSI_Equal), true)
+    case "[": return (CGKeyCode(kVK_ANSI_LeftBracket), false)
+    case "]": return (CGKeyCode(kVK_ANSI_RightBracket), false)
+    case "{": return (CGKeyCode(kVK_ANSI_LeftBracket), true)
+    case "}": return (CGKeyCode(kVK_ANSI_RightBracket), true)
+    case "\\": return (CGKeyCode(kVK_ANSI_Backslash), false)
+    case ";": return (CGKeyCode(kVK_ANSI_Semicolon), false)
+    case "'": return (CGKeyCode(kVK_ANSI_Quote), false)
+    case ",": return (CGKeyCode(kVK_ANSI_Comma), false)
+    case ".": return (CGKeyCode(kVK_ANSI_Period), false)
+    case "/": return (CGKeyCode(kVK_ANSI_Slash), false)
+    case "`": return (CGKeyCode(kVK_ANSI_Grave), false)
+    case "~": return (CGKeyCode(kVK_ANSI_Grave), true)
+    case "^": return (CGKeyCode(kVK_ANSI_6), true)
+    case "%": return (CGKeyCode(kVK_ANSI_5), true)
+    case "(": return (CGKeyCode(kVK_ANSI_9), true)
+    case ")": return (CGKeyCode(kVK_ANSI_0), true)
+    default: return nil
     }
-    let layoutData = Unmanaged<CFData>.fromOpaque(rawPtr).takeUnretainedValue() as Data
-    guard !layoutData.isEmpty else {
-      return fallback
-    }
+  }
+
+  static func resolveKeyCodeWithShift(forCharacter target: Character) -> (CGKeyCode, Bool)? {
     let lowered = String(target).lowercased()
-    let keyboardType = UInt32(LMGetKbdType())
-    return layoutData.withUnsafeBytes { rawBuffer -> CGKeyCode in
-      guard let layoutPtr = rawBuffer.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else {
-        return fallback
-      }
-      var chars = [UniChar](repeating: 0, count: 4)
-      for keyCode in UInt16(0)..<UInt16(128) {
-        var deadKeyState: UInt32 = 0
-        var length = 0
-        let status = UCKeyTranslate(
-          layoutPtr,
-          keyCode,
-          UInt16(kUCKeyActionDisplay),
-          0,
-          keyboardType,
-          OptionBits(kUCKeyTranslateNoDeadKeysBit),
-          &deadKeyState,
-          chars.count,
-          &length,
-          &chars
-        )
-        guard status == noErr, length > 0 else { continue }
-        let produced = String(utf16CodeUnits: chars, count: length).lowercased()
-        if produced == lowered {
-          return CGKeyCode(keyCode)
+    let exact = String(target)
+    if let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+       let rawPtr = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) {
+      let layoutData = Unmanaged<CFData>.fromOpaque(rawPtr).takeUnretainedValue() as Data
+      if !layoutData.isEmpty {
+        let keyboardType = UInt32(LMGetKbdType())
+        let match = layoutData.withUnsafeBytes { rawBuffer -> (CGKeyCode, Bool)? in
+          guard let layoutPtr = rawBuffer.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else {
+            return nil
+          }
+          var chars = [UniChar](repeating: 0, count: 4)
+          for keyCode in UInt16(0)..<UInt16(128) {
+            var deadKeyState: UInt32 = 0
+            var length = 0
+            let status = UCKeyTranslate(
+              layoutPtr, keyCode, UInt16(kUCKeyActionDisplay), 0, keyboardType,
+              OptionBits(kUCKeyTranslateNoDeadKeysBit), &deadKeyState, chars.count, &length, &chars
+            )
+            if status == noErr, length > 0 {
+              let produced = String(utf16CodeUnits: chars, count: length)
+              if produced.lowercased() == lowered {
+                return (CGKeyCode(keyCode), false)
+              }
+            }
+          }
+          let shiftState = UInt32(shiftKey >> 8)
+          for keyCode in UInt16(0)..<UInt16(128) {
+            var deadKeyState: UInt32 = 0
+            var length = 0
+            let status = UCKeyTranslate(
+              layoutPtr, keyCode, UInt16(kUCKeyActionDisplay), shiftState, keyboardType,
+              OptionBits(kUCKeyTranslateNoDeadKeysBit), &deadKeyState, chars.count, &length, &chars
+            )
+            if status == noErr, length > 0 {
+              let produced = String(utf16CodeUnits: chars, count: length)
+              if produced == exact {
+                return (CGKeyCode(keyCode), true)
+              }
+            }
+          }
+          return nil
         }
+        if let match { return match }
       }
-      return fallback
     }
+    return ansiFallbackKeyCode(forCharacter: Character(lowered))
+  }
+
+  static func resolveKeyCode(forCharacter target: Character, fallback: CGKeyCode) -> CGKeyCode {
+    resolveKeyCodeWithShift(forCharacter: target)?.0 ?? fallback
   }
 
   private func injectKey(
     _ key: AutoTypeInputKey,
+    modifiers: UInt32,
     targetPID: pid_t,
     expectedWindow: AXUIElement?,
     expectedEpoch: UInt64,
     source: CGEventSource?
   ) -> KeevaHostOpStatus {
     if key == .clearField {
+      guard modifiers == 0 else { return .unsupported }
       let selectAllKey = DispatchQueue.main.sync {
         Self.resolveKeyCode(forCharacter: "a", fallback: CGKeyCode(kVK_ANSI_A))
       }
@@ -1038,7 +1210,29 @@ final class AutoTypeHost {
       return .ok
     }
     guard let code = key.virtualKeyCode,
-          postVirtualKey(code, flags: [], source: source) else {
+          postVirtualKey(code, flags: AutoTypeCodec.cgEventFlags(from: modifiers), source: source) else {
+      return .failed
+    }
+    Thread.sleep(forTimeInterval: Self.keyInterDelay)
+    return .ok
+  }
+
+  private func injectModifiedChar(
+    _ scalar: UnicodeScalar,
+    modifiers: UInt32,
+    source: CGEventSource?
+  ) -> KeevaHostOpStatus {
+    let resolved = DispatchQueue.main.sync {
+      Self.resolveKeyCodeWithShift(forCharacter: Character(scalar))
+    }
+    guard let (code, needsShift) = resolved else {
+      return .unsupported
+    }
+    var flags = AutoTypeCodec.cgEventFlags(from: modifiers)
+    if needsShift {
+      flags.insert(.maskShift)
+    }
+    guard postVirtualKey(code, flags: flags, source: source) else {
       return .failed
     }
     Thread.sleep(forTimeInterval: Self.keyInterDelay)
