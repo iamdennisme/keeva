@@ -2,6 +2,7 @@ import 'dart:async' show FutureOr, unawaited;
 
 import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
+import '../src/rust/api/migration.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -13,6 +14,7 @@ import 'access_recovery_card.dart';
 import 'shared/access_visuals.dart';
 import 'unlock_form_card.dart';
 import 'unlock_intro_overlay.dart';
+import 'vault_migration_dialog.dart';
 import 'vault_picker_menu.dart';
 
 class UnlockPage extends StatefulWidget {
@@ -26,6 +28,10 @@ class UnlockPage extends StatefulWidget {
     this.onTryAutoQuickUnlock,
     this.onAutoQuickUnlockInput,
     this.isAutoQuickUnlockUnobstructed,
+    this.onPickMigrationKeyFile,
+    this.onClearMigrationKeyFile,
+    this.onCancelMigration,
+    this.onExportMigratedVault,
     this.topActions,
     this.skipSplashHold = false,
   });
@@ -39,6 +45,10 @@ class UnlockPage extends StatefulWidget {
   onTryAutoQuickUnlock;
   final VoidCallback? onAutoQuickUnlockInput;
   final bool Function()? isAutoQuickUnlockUnobstructed;
+  final PickMigrationKeyFileFn? onPickMigrationKeyFile;
+  final ClearMigrationKeyFileFn? onClearMigrationKeyFile;
+  final CancelMigrationFn? onCancelMigration;
+  final ExportMigratedVaultFn? onExportMigratedVault;
   final Widget? topActions;
   final bool skipSplashHold;
 
@@ -52,6 +62,11 @@ class _UnlockPageState extends State<UnlockPage> with TickerProviderStateMixin {
   final _keyFileFocus = FocusNode();
   final _pickerKey = GlobalKey<VaultPickerMenuState>();
   final _formLogo = GlobalKey();
+  late final ValueNotifier<MigrationOfferView?> _migrationOffer = ValueNotifier(
+    widget.view.pendingMigration,
+  );
+  KModalRoute<MigrationOutcomeView_Exported?>? _migrationDialogRoute;
+  BigInt? _presentedMigrationOfferId;
 
   bool _precachedMark = false;
   BigInt? _editedSinceIssue;
@@ -114,6 +129,56 @@ class _UnlockPageState extends State<UnlockPage> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _scheduleAutoQuickUnlockCheck();
+    _syncPendingMigration();
+  }
+
+  void _syncPendingMigration() {
+    final offer = widget.view.pendingMigration;
+    _migrationOffer.value = offer;
+    if (offer == null) {
+      _presentedMigrationOfferId = null;
+      return;
+    }
+    if (_migrationDialogRoute != null ||
+        _presentedMigrationOfferId == offer.id) {
+      return;
+    }
+    _presentedMigrationOfferId = offer.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _migrationDialogRoute != null ||
+          widget.view.pendingMigration?.id != offer.id) {
+        return;
+      }
+      final route = buildLegacyMigrationModalRoute(
+        context: context,
+        offerListenable: _migrationOffer,
+        onPickKeyFile: widget.onPickMigrationKeyFile,
+        onClearKeyFile: widget.onClearMigrationKeyFile,
+        onCancel: widget.onCancelMigration,
+        onExport: widget.onExportMigratedVault,
+      );
+      _migrationDialogRoute = route;
+      unawaited(
+        Navigator.of(context, rootNavigator: true).push(route).then((result) {
+          if (_migrationDialogRoute == route) {
+            _migrationDialogRoute = null;
+          }
+          if (!mounted) return;
+          if (result case final MigrationOutcomeView_Exported exported) {
+            final l10n = context.l10n;
+            KStatusToast.show(
+              context,
+              l10n.vaultUpgradeSuccessToast(
+                formatKdbxVersion(exported.report.to),
+                exported.report.entries.toInt(),
+              ),
+              tone: KToastTone.success,
+            );
+          }
+        }),
+      );
+    });
   }
 
   void _scheduleAutoQuickUnlockCheck() {
@@ -145,6 +210,8 @@ class _UnlockPageState extends State<UnlockPage> with TickerProviderStateMixin {
     if (!introDone) return;
     final unobstructed =
         !_pickerOverlayOpen &&
+        _migrationDialogRoute == null &&
+        widget.view.pendingMigration == null &&
         (widget.isAutoQuickUnlockUnobstructed?.call() ?? true);
     _autoQuickRequestInFlight = true;
     unawaited(
@@ -222,6 +289,7 @@ class _UnlockPageState extends State<UnlockPage> with TickerProviderStateMixin {
   void didUpdateWidget(UnlockPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     _scheduleAutoQuickUnlockCheck();
+    _syncPendingMigration();
     final changedTarget = oldWidget.view.target?.id != _selected;
     final finished =
         oldWidget.view.phase == AccessPhase.unlocking &&
@@ -641,6 +709,8 @@ class _UnlockPageState extends State<UnlockPage> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _migrationOffer.value = null;
+    _migrationOffer.dispose();
     _hold?.dispose();
     _intro?.dispose();
     _password.clear();

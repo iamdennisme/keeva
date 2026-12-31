@@ -3,8 +3,11 @@ use keepass::{
     config::{DatabaseVersion, KdfConfig},
     db::fields,
 };
-use keeva_core::{KdfKind, ReadError, draft, inspect_header, inspect_kdf};
-use keeva_keepassxc_interop::{KeePassXc, TempVaultHost, Vault};
+use keeva_core::{
+    InnerCipherKind, KdbxVersion, KdfKind, KdfUpgradePolicy, MigrationOptions, ReadError, draft,
+    inspect_header, inspect_kdf, migrate_with_password,
+};
+use keeva_keepassxc_interop::{KeePassXc, TempVaultHost, Vault, kdbx3};
 use zeroize::Zeroizing;
 
 const VAULT: Vault<'static> = Vault {
@@ -217,4 +220,155 @@ fn keepassxc_imported_kdbx_41_preserves_group_tags() {
     edit_and_lock(&mut host, &session);
     check_tags();
     check_xc_fields(&client, VAULT, path, EDITED);
+}
+
+#[test]
+fn kdbx_31_migrates_to_41_and_interoperates_with_keepassxc() {
+    let client = KeePassXc::require();
+    let attachment_bytes = b"synthetic legacy attachment payload for kdbx 3.1 interop";
+    let custom_secret = "synthetic custom protected value";
+    let source_vault = Vault {
+        file: "legacy-31.kdbx",
+        ..VAULT
+    };
+    let migrated_vault = Vault {
+        file: "migrated-41.kdbx",
+        ..VAULT
+    };
+
+    let source_bytes = kdbx3::build_kdbx31(source_vault.password, |header_hash, salsa| {
+        // Document order for Salsa20: Meta/Binaries Protected="True" first, then Entry protected strings.
+        let att_enc = salsa.encrypt_b64(attachment_bytes);
+        let pw_enc = salsa.encrypt_b64(INITIAL.1.as_bytes());
+        let custom_enc = salsa.encrypt_b64(custom_secret.as_bytes());
+        format!(
+            concat!(
+                "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>",
+                "<KeePassFile><Meta>",
+                "<Generator>SyntheticKdbx31</Generator>",
+                "<HeaderHash>{header_hash}</HeaderHash>",
+                "<DatabaseName>Legacy Interop</DatabaseName>",
+                "<RecycleBinEnabled>True</RecycleBinEnabled>",
+                "<HistoryMaxItems>10</HistoryMaxItems>",
+                "<HistoryMaxSize>6291456</HistoryMaxSize>",
+                "<Binaries><Binary ID=\"0\" Protected=\"True\">{att_enc}</Binary></Binaries>",
+                "</Meta><Root><Group>",
+                "<UUID>AgICAgICAgICAgICAgICAg==</UUID>",
+                "<Name>Root</Name>",
+                "<Entry>",
+                "<UUID>AQEBAQEBAQEBAQEBAQEBAQ==</UUID>",
+                "<String><Key>Title</Key><Value>{entry}</Value></String>",
+                "<String><Key>UserName</Key><Value>{user}</Value></String>",
+                "<String><Key>Password</Key><Value Protected=\"True\">{pw_enc}</Value></String>",
+                "<String><Key>SecretNote</Key><Value Protected=\"True\">{custom_enc}</Value></String>",
+                "<Tags>legacy;interop</Tags>",
+                "<Binary><Key>note.txt</Key><Value Ref=\"0\"/></Binary>",
+                "</Entry>",
+                "</Group></Root></KeePassFile>",
+            ),
+            header_hash = header_hash,
+            att_enc = att_enc,
+            entry = ENTRY,
+            user = INITIAL.0,
+            pw_enc = pw_enc,
+            custom_enc = custom_enc,
+        )
+    });
+    client.write(source_vault.file, &source_bytes);
+
+    // Real KeePassXC must read the KDBX 3.1 source before migration.
+    check_xc_fields(&client, source_vault, ENTRY, INITIAL);
+    client.check_fields(source_vault, ENTRY, &[("SecretNote", custom_secret)]);
+    client.check_attachment(source_vault, ENTRY, "note.txt", attachment_bytes);
+
+    // Migrate 3.1 -> 4.1 via Keeva's migration engine (exports new bytes; source untouched).
+    let migrated = migrate_with_password(
+        &source_bytes,
+        source_vault.password,
+        &MigrationOptions::default(),
+    )
+    .expect("migrate KDBX 3.1 -> 4.1");
+    assert_eq!(migrated.report.from, KdbxVersion::V3_1);
+    assert_eq!(migrated.report.to, KdbxVersion::V4_1);
+    assert_eq!(migrated.report.kdf_before, KdfKind::AesKdf);
+    assert_eq!(migrated.report.kdf_after, KdfKind::Argon2id);
+    assert_eq!(
+        migrated.report.inner_cipher_before,
+        InnerCipherKind::Salsa20
+    );
+    assert_eq!(
+        migrated.report.inner_cipher_after,
+        InnerCipherKind::ChaCha20
+    );
+    assert_eq!(migrated.report.header_hash_verified, Some(true));
+    assert_eq!(migrated.report.entries, 1);
+    assert_eq!(migrated.report.attachments, 1);
+
+    client.write(migrated_vault.file, &migrated.bytes);
+    assert_eq!(inspect_header(&migrated.bytes), Ok(1));
+    assert_eq!(inspect_kdf(&migrated.bytes), Ok(KdfKind::Argon2id));
+
+    // Real KeePassXC verifies every migrated field and attachment on the new KDBX 4.1 file.
+    check_xc_fields(&client, migrated_vault, ENTRY, INITIAL);
+    client.check_fields(migrated_vault, ENTRY, &[("SecretNote", custom_secret)]);
+    client.check_attachment(migrated_vault, ENTRY, "note.txt", attachment_bytes);
+
+    // Keeva opens, edits, and saves the migrated KDBX 4.1 vault; then KeePassXC edits and Keeva reads back.
+    let mut host = TempVaultHost::new(&client);
+    let session = host.open(migrated_vault);
+    edit_and_lock(&mut host, &session);
+    xc_edit_and_reopen(&client, migrated_vault);
+    client.check_attachment(migrated_vault, ENTRY, "note.txt", attachment_bytes);
+}
+
+#[test]
+fn kdbx_40_migrates_to_41_with_argon2id_and_interoperates_with_keepassxc() {
+    let client = KeePassXc::require();
+    let source_vault = Vault {
+        file: "legacy-40.kdbx",
+        ..VAULT
+    };
+    let migrated_vault = Vault {
+        file: "upgraded-41.kdbx",
+        ..VAULT
+    };
+
+    let mut db = Database::new();
+    db.config.version = DatabaseVersion::KDB4(0);
+    db.config.kdf_config = KdfConfig::Aes { rounds: 1000 };
+    {
+        let mut root = db.root_mut();
+        let mut entry = root.add_entry();
+        entry.set_unprotected(fields::TITLE, ENTRY);
+        entry.set_unprotected(fields::USERNAME, INITIAL.0);
+        entry.set_protected(fields::PASSWORD, INITIAL.1);
+    }
+    let mut source_bytes = Zeroizing::new(Vec::new());
+    db.save(&mut *source_bytes, database_key(&client, source_vault))
+        .expect("encode KDBX 4.0");
+    client.write(source_vault.file, &source_bytes);
+    assert_eq!(inspect_header(&source_bytes), Ok(0));
+    assert_eq!(inspect_kdf(&source_bytes), Ok(KdfKind::AesKdf));
+    check_xc_fields(&client, source_vault, ENTRY, INITIAL);
+
+    let options = MigrationOptions {
+        target: KdbxVersion::V4_1,
+        kdf_policy: KdfUpgradePolicy::AlwaysRecommendedArgon2id,
+    };
+    let migrated = migrate_with_password(&source_bytes, source_vault.password, &options)
+        .expect("migrate KDBX 4.0 -> 4.1");
+    assert_eq!(migrated.report.from, KdbxVersion::V4_0);
+    assert_eq!(migrated.report.to, KdbxVersion::V4_1);
+    assert_eq!(migrated.report.kdf_before, KdfKind::AesKdf);
+    assert_eq!(migrated.report.kdf_after, KdfKind::Argon2id);
+
+    client.write(migrated_vault.file, &migrated.bytes);
+    assert_eq!(inspect_header(&migrated.bytes), Ok(1));
+    assert_eq!(inspect_kdf(&migrated.bytes), Ok(KdfKind::Argon2id));
+    check_xc_fields(&client, migrated_vault, ENTRY, INITIAL);
+
+    let mut host = TempVaultHost::new(&client);
+    let session = host.open(migrated_vault);
+    edit_and_lock(&mut host, &session);
+    xc_edit_and_reopen(&client, migrated_vault);
 }

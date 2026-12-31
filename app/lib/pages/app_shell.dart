@@ -9,6 +9,7 @@ import '../platform/platform_channel.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/autofill.dart';
 import '../src/rust/api/menu.dart' show MenuItemActionView;
+import '../src/rust/api/migration.dart';
 import '../src/rust/api/passkey.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/session.dart';
@@ -32,6 +33,7 @@ import 'shared/entry_visuals.dart';
 import 'shared/workspace_menu_port.dart';
 import 'unlock_page.dart';
 import 'update_banner.dart';
+import 'vault_migration_dialog.dart';
 import 'credential_save.dart';
 import 'web_passkey_create.dart';
 import 'web_totp_bind.dart';
@@ -77,6 +79,10 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   TargetPlatform? _browserAutofillPlatform;
   MaterialPageRoute<void>? _settingsRoute;
   GlobalKey<AppSettingsPageState>? _settingsPageKey;
+  KModalRoute<MigrationOutcomeView_Exported?>? _migrationDialogRoute;
+  final ValueNotifier<MigrationOfferView?> _pendingMigrationOffer =
+      ValueNotifier(null);
+  BigInt? _presentedMigrationOfferId;
   bool? _isCurrentRoute;
   bool _introPlayed = false;
   bool _reportedLifecycleVisibility = false;
@@ -450,7 +456,56 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _dismissLockedUi();
       _paintWhileHidden();
     }
+    _syncUnlockedPendingMigration();
     return lockedFromUnlocked;
+  }
+
+  void _syncUnlockedPendingMigration() {
+    final offer = _coordinator.access.pendingMigration;
+    _pendingMigrationOffer.value = offer;
+    if (offer == null) {
+      _presentedMigrationOfferId = null;
+      return;
+    }
+    if (!_coordinator.isUnlocked || _settingsRoute != null) return;
+    if (_migrationDialogRoute != null ||
+        _presentedMigrationOfferId == offer.id) {
+      return;
+    }
+    _presentedMigrationOfferId = offer.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !_coordinator.isUnlocked ||
+          _settingsRoute != null ||
+          _migrationDialogRoute != null ||
+          _coordinator.access.pendingMigration?.id != offer.id) {
+        return;
+      }
+      final route = buildLegacyMigrationModalRoute(
+        context: context,
+        offerListenable: _pendingMigrationOffer,
+      );
+      _migrationDialogRoute = route;
+      unawaited(
+        Navigator.of(context, rootNavigator: true).push(route).then((result) {
+          if (identical(_migrationDialogRoute, route)) {
+            _migrationDialogRoute = null;
+          }
+          if (!mounted) return;
+          if (result case final MigrationOutcomeView_Exported exported) {
+            final l10n = context.l10n;
+            KStatusToast.show(
+              context,
+              l10n.vaultUpgradeSuccessToast(
+                formatKdbxVersion(exported.report.to),
+                exported.report.entries.toInt(),
+              ),
+              tone: KToastTone.success,
+            );
+          }
+        }),
+      );
+    });
   }
 
   // A hidden macOS window keeps its last frame. Repaint the locked state now.
@@ -646,6 +701,8 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       });
     }
     _disposeBrowserAutofill();
+    _pendingMigrationOffer.value = null;
+    _pendingMigrationOffer.dispose();
     _unregisterUpdateInstallPreparer?.call();
     _unregisterUpdateInstallPreparer = null;
     _touchGeneratorFocus.dispose();

@@ -15,6 +15,7 @@ import 'package:keeva/pages/workspace_structure.dart'
 import 'package:keeva/src/rust/api/vault.dart'
     show GroupNodeView, RemoveMenuKindView;
 import 'package:keeva/src/rust/api/menu.dart';
+import 'package:keeva/src/rust/api/migration.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/api/workspace_structure.dart';
@@ -128,7 +129,12 @@ class _StructureFixture extends WorkspaceStructureFixture {
     required String session,
   }) => recycleEnabled
       ? super.crateApiWorkspaceSaveWorkspaceLibrarySettings(session: session)
-      : const LibrarySettingsView(historyEnabled: true, recycleEnabled: false);
+      : const LibrarySettingsView(
+          historyEnabled: true,
+          recycleEnabled: false,
+          kdbxVersion: KdbxVersionView(major: 4, minor: 1),
+          kdfKind: KdfKindView.argon2Id,
+        );
 
   @override
   StructurePreviewView crateApiWorkspaceStructureWorkspacePreviewStructure({

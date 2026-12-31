@@ -21,6 +21,7 @@ import 'package:keeva/src/rust/api/autofill.dart';
 import 'package:keeva/src/rust/api/close.dart';
 import 'package:keeva/src/rust/api/diagnostics.dart';
 import 'package:keeva/src/rust/api/menu.dart';
+import 'package:keeva/src/rust/api/migration.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/update.dart';
@@ -391,6 +392,8 @@ class _FakeApi implements RustLibApi {
       name: '合成库',
       historyEnabled: true,
       recycleEnabled: true,
+      kdbxVersion: KdbxVersionView(major: 4, minor: 1),
+      kdfKind: KdfKindView.argon2Id,
     );
   }
 

@@ -9,6 +9,7 @@ import 'package:keeva/src/rust/api/autofill.dart';
 import 'package:keeva/src/rust/api/close.dart';
 import 'package:keeva/src/rust/api/diagnostics.dart';
 import 'package:keeva/src/rust/api/menu.dart';
+import 'package:keeva/src/rust/api/migration.dart';
 import 'package:keeva/src/rust/api/passkey.dart';
 import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/session.dart';
@@ -917,6 +918,8 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
     historyMaxItems: 10,
     historyMaxSize: 6 * 1024 * 1024,
     recycleEnabled: true,
+    kdbxVersion: const KdbxVersionView(major: 4, minor: 1),
+    kdfKind: KdfKindView.argon2Id,
   );
 
   @override

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keeva/src/rust/api/migration.dart';
 import 'package:keeva/src/rust/api/workspace_media.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/src/rust/api/workspace_structure.dart';
@@ -61,6 +62,8 @@ class WorkspaceStructureFixture extends WorkspaceDraftFixture {
     recycleEnabled: true,
     pendingSettingsReadback: pendingSettingsReadback,
     pendingCredentialsReadback: pendingCredentialsReadback,
+    kdbxVersion: const KdbxVersionView(major: 4, minor: 1),
+    kdfKind: KdfKindView.argon2Id,
   );
 
   @override

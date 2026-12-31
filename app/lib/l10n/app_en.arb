@@ -2439,5 +2439,75 @@
   "fillPolicyErrorDuplicateName": "A policy with this name already exists.",
   "fillPolicyErrorInvalidSequence": "Auto-Type sequence is too long or contains invalid characters.",
   "fillPolicyErrorNotFound": "Policy or target was not found.",
-  "fillPolicyErrorBuiltinImmutable": "Built-in presets cannot be edited or deleted."
+  "fillPolicyErrorBuiltinImmutable": "Built-in presets cannot be edited or deleted.",
+  "vaultUpgradeSectionTitle": "Format version",
+  "vaultUpgradeCurrentLabel": "Current version",
+  "vaultUpgradeCurrentVersion": "KDBX {version}",
+  "@vaultUpgradeCurrentVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "vaultUpgradeCurrentAction": "Upgrade to {target}",
+  "@vaultUpgradeCurrentAction": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "vaultUpgradePickFileAction": "Upgrade local file",
+  "vaultUpgradeSectionFooter": "Supports KDBX 3.0–4.0 without modifying the original.",
+  "vaultUpgradeDialogTitle": "Upgrade to KDBX {target}",
+  "@vaultUpgradeDialogTitle": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "vaultUpgradeCloseLabel": "Close version upgrade",
+  "vaultUpgradeSummary": "Exports a new KDBX {to} vault upgraded from KDBX {from}. The original file stays untouched.",
+  "@vaultUpgradeSummary": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "vaultUpgradeLegacyCryptoNote": "Upgrades key derivation to Argon2id and protected fields to ChaCha20, keeping your master password and key file.",
+  "vaultUpgradeKdfToggleTitle": "Upgrade key derivation to Argon2id (recommended)",
+  "vaultUpgradeOpenAfterToggle": "Open the new vault after export",
+  "vaultUpgradeSubmitAction": "Export new vault",
+  "vaultUpgradeSuccessToast": "Upgraded and exported to KDBX {version} ({entries} entries)",
+  "@vaultUpgradeSuccessToast": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "entries": {
+        "type": "int"
+      }
+    }
+  },
+  "vaultUpgradeKeyFileLabel": "Key file (optional)",
+  "vaultUpgradePickKeyFile": "Choose key file",
+  "vaultUpgradeClearKeyFile": "Remove key file",
+  "vaultUpgradeErrorWrongPassword": "Master password or key file is incorrect.",
+  "vaultUpgradeErrorInvalidKeyFile": "Invalid key file.",
+  "vaultUpgradeErrorUnmodeled": "Source vault contains unmodeled extensions; conversion cancelled to prevent data loss.",
+  "vaultUpgradeErrorReferences": "Source vault has broken references or inline binaries that cannot be converted losslessly.",
+  "vaultUpgradeErrorAmbiguousKeys": "Source vault contains duplicate field keys that cannot be converted losslessly.",
+  "vaultUpgradeErrorSameAsSource": "Cannot overwrite the original vault file. Choose a new file path.",
+  "vaultUpgradeErrorCorrupted": "Source vault is corrupted or failed integrity checks.",
+  "vaultUpgradeErrorResourceLimit": "Source vault exceeds safety size or KDF limits.",
+  "vaultUpgradeErrorUnsupported": "This vault version cannot be converted.",
+  "vaultUpgradeErrorAlreadyLatest": "This vault is already at the latest version.",
+  "vaultUpgradeErrorVerifyFailed": "Readback verification of the exported file failed. Try again.",
+  "vaultUpgradeErrorWriteFailed": "Failed to write the upgraded vault file."
 }

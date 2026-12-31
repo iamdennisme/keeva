@@ -1,5 +1,6 @@
 //! Temporary synthetic files shared by KeePassXC and Keeva's public Core API.
 mod host;
+pub mod kdbx3;
 pub mod xml;
 
 pub use host::TempVaultHost;

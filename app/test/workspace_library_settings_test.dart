@@ -6,6 +6,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64, PlatformInt64Util;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keeva/src/rust/api/access.dart';
+import 'package:keeva/src/rust/api/migration.dart';
 import 'package:keeva/src/rust/api/workspace_save.dart';
 import 'package:keeva/theme/theme.dart';
 import 'package:keeva/ui/ui.dart';
@@ -98,6 +99,8 @@ class _SettingsFixture extends WorkspaceStructureFixture {
     recycleEnabled: recycle,
     pendingSettingsReadback: pendingSettingsReadback,
     pendingCredentialsReadback: pendingCredentialsReadback,
+    kdbxVersion: const KdbxVersionView(major: 4, minor: 1),
+    kdfKind: KdfKindView.argon2Id,
   );
 
   @override

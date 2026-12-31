@@ -10,6 +10,7 @@ import 'package:keeva/pages/workspace_library_settings.dart';
 import 'package:keeva/platform/platform_channel.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/backup.dart';
+import 'package:keeva/src/rust/api/migration.dart';
 import 'package:keeva/src/rust/api/remote.dart';
 import 'package:keeva/src/rust/api/vault.dart' show UnavailableReasonView;
 import 'package:keeva/src/rust/api/workspace_save.dart';
@@ -174,6 +175,8 @@ void main() {
         recycleEnabled: true,
         historyMaxItems: PlatformInt64Util.from(10),
         historyMaxSize: PlatformInt64Util.from(6 * 1024 * 1024),
+        kdbxVersion: const KdbxVersionView(major: 4, minor: 1),
+        kdfKind: KdfKindView.argon2Id,
       );
       var runCalls = 0;
       api.onRunBackupNow = (id) async {

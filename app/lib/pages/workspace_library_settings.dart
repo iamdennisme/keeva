@@ -13,6 +13,7 @@ import '../ui/glyphs.dart' show Glyph;
 import '../ui/ui.dart';
 import 'access_feedback.dart';
 import 'vault_backup_dialog.dart';
+import 'vault_migration_dialog.dart';
 import 'workspace_library_credential_bridge.dart';
 import 'workspace_library_credentials.dart';
 import 'workspace_library_credentials_views.dart';
@@ -40,6 +41,12 @@ class LibrarySettingsDetail extends StatefulWidget {
     this.backup,
     this.onBusyChanged,
     this.onOpenCredentials,
+    this.onUpgradeVault,
+    this.onPickMigrationFile,
+    this.onPickMigrationKeyFile,
+    this.onClearMigrationKeyFile,
+    this.onCancelMigration,
+    this.onExportMigratedVault,
     this.saveBlock,
     this.active = true,
   });
@@ -57,6 +64,12 @@ class LibrarySettingsDetail extends StatefulWidget {
   final SaveBlockKindView? saveBlock;
   final VoidCallback onRefresh;
   final VoidCallback? onOpenCredentials;
+  final WorkspaceUpgradeVaultFn? onUpgradeVault;
+  final PickMigrationFileFn? onPickMigrationFile;
+  final PickMigrationKeyFileFn? onPickMigrationKeyFile;
+  final ClearMigrationKeyFileFn? onClearMigrationKeyFile;
+  final CancelMigrationFn? onCancelMigration;
+  final ExportMigratedVaultFn? onExportMigratedVault;
   final ValueChanged<bool>? onBusyChanged;
 
   @override
@@ -571,8 +584,15 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
     writable: widget.writable,
     saveBlock: widget.saveBlock,
     host: widget.host,
+    settings: widget.settings,
     onRefresh: widget.onRefresh,
     onBusyChanged: _transferChanged,
+    onUpgradeVault: widget.onUpgradeVault,
+    onPickMigrationFile: widget.onPickMigrationFile,
+    onPickMigrationKeyFile: widget.onPickMigrationKeyFile,
+    onClearMigrationKeyFile: widget.onClearMigrationKeyFile,
+    onCancelMigration: widget.onCancelMigration,
+    onExportMigratedVault: widget.onExportMigratedVault,
   );
 
   bool _runningBackup = false;
