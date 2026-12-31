@@ -113,6 +113,7 @@ data class SystemFillCandidateItem(
     val hasTotp: Boolean,
     val matchLevel: SystemFillMatchLevel,
     val requiresConfirmation: Boolean,
+    val rememberAppId: String? = null,
 )
 
 sealed interface SystemFillQueryResponse {
@@ -149,6 +150,7 @@ sealed interface SystemFillReleaseResponse {
     data class NeedsConfirmation(
         val targetLabel: String,
         val entryTitle: String,
+        val rememberAppId: String? = null,
     ) : SystemFillReleaseResponse
 
     data object Locked : SystemFillReleaseResponse
@@ -196,7 +198,7 @@ internal interface SystemAutofillBackend {
     fun privilegedBrowserAllowlist(): String
     fun classifyAssist(packageName: String, nodes: List<RawAssistNode>): SystemClassifyAssistResponse
     fun query(request: SystemFillQueryRequest, nowMs: Long): SystemFillQueryResponse
-    fun confirm(entryToken: String, nowMs: Long): SystemFillConfirmResponse
+    fun confirm(entryToken: String, rememberApp: Boolean = false, nowMs: Long): SystemFillConfirmResponse
     fun release(entryToken: String, confirmationToken: String?, nowMs: Long): SystemFillReleaseResponse
     fun clear()
     fun captureAutofillSave(
@@ -336,6 +338,7 @@ internal object SystemAutofillProtocol {
                                         row.optString("matchLevel", "manual"),
                                     ),
                                     requiresConfirmation = row.optBoolean("requiresConfirmation", false),
+                                    rememberAppId = row.optNullableString("rememberAppId"),
                                 ),
                             )
                         }
@@ -391,6 +394,7 @@ internal object SystemAutofillProtocol {
                 "needsConfirmation" -> SystemFillReleaseResponse.NeedsConfirmation(
                     targetLabel = json.optString("targetLabel", ""),
                     entryTitle = json.optString("entryTitle", ""),
+                    rememberAppId = json.optNullableString("rememberAppId"),
                 )
                 "locked" -> SystemFillReleaseResponse.Locked
                 "invalidToken" -> SystemFillReleaseResponse.InvalidToken

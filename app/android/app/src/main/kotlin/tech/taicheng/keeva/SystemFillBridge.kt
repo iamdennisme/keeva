@@ -74,11 +74,14 @@ internal object SystemFillOutcome {
 
     fun fromRelease(response: SystemFillReleaseResponse): Map<String, Any?> = when (response) {
         is SystemFillReleaseResponse.Released -> done()
-        is SystemFillReleaseResponse.NeedsConfirmation -> mapOf(
-            "status" to "needsConfirmation",
-            "targetLabel" to response.targetLabel,
-            "entryTitle" to response.entryTitle,
-        )
+        is SystemFillReleaseResponse.NeedsConfirmation -> buildMap {
+            put("status", "needsConfirmation")
+            put("targetLabel", response.targetLabel)
+            put("entryTitle", response.entryTitle)
+            if (response.rememberAppId != null) {
+                put("rememberAppId", response.rememberAppId)
+            }
+        }
         SystemFillReleaseResponse.Locked -> mapOf("status" to "locked")
         SystemFillReleaseResponse.InvalidToken -> mapOf("status" to "invalidToken")
         SystemFillReleaseResponse.Expired -> mapOf("status" to "expired")
@@ -94,10 +97,11 @@ internal object SystemFillOutcome {
         entryToken: String,
         confirmed: Boolean,
         nowMs: Long,
+        rememberApp: Boolean = false,
         onReleased: (SystemFillReleaseResponse.Released) -> Boolean,
     ): Map<String, Any?> {
         val confirmationToken = if (confirmed) {
-            when (val confirm = backend.confirm(entryToken, nowMs)) {
+            when (val confirm = backend.confirm(entryToken, rememberApp, nowMs)) {
                 is SystemFillConfirmResponse.Confirmed -> confirm.confirmationToken
                 else -> return fromConfirm(confirm)
             }
@@ -122,10 +126,11 @@ internal object SystemFillOutcome {
         entryToken: String,
         confirmed: Boolean,
         nowMs: Long,
+        rememberApp: Boolean = false,
         onConfirmed: (String?) -> Boolean,
     ): Map<String, Any?> {
         val confirmationToken = if (confirmed) {
-            when (val confirm = backend.confirm(entryToken, nowMs)) {
+            when (val confirm = backend.confirm(entryToken, rememberApp, nowMs)) {
                 is SystemFillConfirmResponse.Confirmed -> confirm.confirmationToken
                 else -> return fromConfirm(confirm)
             }

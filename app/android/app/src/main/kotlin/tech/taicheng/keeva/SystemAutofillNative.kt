@@ -180,9 +180,13 @@ object SystemAutofillNative : SystemAutofillBackend, PasskeyBackend {
         return SystemAutofillProtocol.decodeQueryResponse(raw)
     }
 
-    override fun confirm(entryToken: String, nowMs: Long): SystemFillConfirmResponse {
+    override fun confirm(
+        entryToken: String,
+        rememberApp: Boolean,
+        nowMs: Long,
+    ): SystemFillConfirmResponse {
         ensureLoaded()
-        val raw = nativeConfirm(entryToken, nowMs)
+        val raw = nativeConfirm(entryToken, rememberApp, nowMs)
         return SystemAutofillProtocol.decodeConfirmResponse(raw)
     }
 
@@ -313,7 +317,7 @@ object SystemAutofillNative : SystemAutofillBackend, PasskeyBackend {
     external fun nativeQuery(queryJson: String, nowMs: Long): String
 
     @JvmStatic
-    external fun nativeConfirm(entryToken: String, nowMs: Long): String
+    external fun nativeConfirm(entryToken: String, rememberApp: Boolean, nowMs: Long): String
 
     @JvmStatic
     external fun nativeRelease(entryToken: String, confirmationToken: String?, nowMs: Long): String

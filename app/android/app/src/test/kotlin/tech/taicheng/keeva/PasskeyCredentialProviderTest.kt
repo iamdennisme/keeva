@@ -24,7 +24,7 @@ class PasskeyCredentialProviderTest {
             SystemClassifyAssistResponse.None
         override fun query(request: SystemFillQueryRequest, nowMs: Long) =
             SystemFillQueryResponse.InvalidRequest
-        override fun confirm(entryToken: String, nowMs: Long) =
+        override fun confirm(entryToken: String, rememberApp: Boolean, nowMs: Long) =
             SystemFillConfirmResponse.InvalidToken
         override fun release(entryToken: String, confirmationToken: String?, nowMs: Long) =
             SystemFillReleaseResponse.Unavailable

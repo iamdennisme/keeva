@@ -132,7 +132,11 @@ class SystemFillBridgeTest {
         override fun query(request: SystemFillQueryRequest, nowMs: Long): SystemFillQueryResponse =
             SystemFillQueryResponse.InvalidRequest
 
-        override fun confirm(entryToken: String, nowMs: Long): SystemFillConfirmResponse {
+        override fun confirm(
+            entryToken: String,
+            rememberApp: Boolean,
+            nowMs: Long,
+        ): SystemFillConfirmResponse {
             confirmCalls += entryToken
             return confirmResponse
         }
@@ -472,7 +476,11 @@ class SystemFillBridgeTest {
                     SystemClassifyAssistResponse.None
                 override fun query(request: SystemFillQueryRequest, nowMs: Long) =
                     SystemFillQueryResponse.InvalidRequest
-                override fun confirm(entryToken: String, nowMs: Long): SystemFillConfirmResponse {
+                override fun confirm(
+                    entryToken: String,
+                    rememberApp: Boolean,
+                    nowMs: Long,
+                ): SystemFillConfirmResponse {
                     jniThreads += Thread.currentThread().name
                     return SystemFillConfirmResponse.Confirmed("confirm-1")
                 }
@@ -609,7 +617,7 @@ class SystemFillBridgeTest {
                     SystemClassifyAssistResponse.None
                 override fun query(request: SystemFillQueryRequest, nowMs: Long) =
                     SystemFillQueryResponse.InvalidRequest
-                override fun confirm(entryToken: String, nowMs: Long) =
+                override fun confirm(entryToken: String, rememberApp: Boolean, nowMs: Long) =
                     SystemFillConfirmResponse.InvalidToken
                 override fun release(
                     entryToken: String,

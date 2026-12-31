@@ -521,7 +521,12 @@ class SystemAutofillProtocolTest {
         )
         assertEquals(
             String::class.java,
-            cls.getDeclaredMethod("nativeConfirm", String::class.java, Long::class.javaPrimitiveType).returnType,
+            cls.getDeclaredMethod(
+                "nativeConfirm",
+                String::class.java,
+                Boolean::class.javaPrimitiveType,
+                Long::class.javaPrimitiveType,
+            ).returnType,
         )
         assertEquals(
             String::class.java,

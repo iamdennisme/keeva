@@ -31,7 +31,11 @@ class SystemAutofillAdapterTest {
             return response
         }
 
-        override fun confirm(entryToken: String, nowMs: Long): SystemFillConfirmResponse =
+        override fun confirm(
+            entryToken: String,
+            rememberApp: Boolean,
+            nowMs: Long,
+        ): SystemFillConfirmResponse =
             SystemFillConfirmResponse.InvalidToken
 
         override fun release(

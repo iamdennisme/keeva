@@ -52,6 +52,7 @@ internal class SystemFillCompletionCoordinator(
             return
         }
         val confirmed = args["confirmed"] as? Boolean ?: false
+        val rememberApp = args["rememberApp"] as? Boolean ?: false
         val title = args["title"] as? String ?: ""
         val username = args["username"] as? String ?: ""
         val isCredentialAuth = mode == AutofillIntentContract.MODE_CREDENTIAL_AUTH
@@ -64,6 +65,7 @@ internal class SystemFillCompletionCoordinator(
                         isCredentialAuth = isCredentialAuth,
                         entryToken = entryToken,
                         confirmed = confirmed,
+                        rememberApp = rememberApp,
                         nowMs = nowMsProvider(),
                     )
                 } catch (_: Throwable) {
@@ -102,10 +104,11 @@ internal class SystemFillCompletionCoordinator(
         isCredentialAuth: Boolean,
         entryToken: String,
         confirmed: Boolean,
+        rememberApp: Boolean,
         nowMs: Long,
     ): WorkerStep {
         val confirmationToken = if (confirmed) {
-            when (val confirm = backend.confirm(entryToken, nowMs)) {
+            when (val confirm = backend.confirm(entryToken, rememberApp, nowMs)) {
                 is SystemFillConfirmResponse.Confirmed -> confirm.confirmationToken
                 else -> return WorkerStep.Outcome(SystemFillOutcome.fromConfirm(confirm))
             }
