@@ -73,7 +73,7 @@ extern "C" {
  * - install_package: JSON {"status":"launched","needs_termination":bool} | {"status":"fallback_opened","hint"?:string} | {"status":"permission_required"}
  * - set_global_hotkey: hotkey_json is {"modifiers":u32,"key":"..."} or NULL/empty to unregister; replies empty
  * - input_injection_capability: replies UTF-8 ("ready"|"permissionRequired"|"unsupported")
- * - perform_input_sequence: steps_json is [{"text":"..."},{"key":"tab"},{"delayMs":50}]; replies empty
+ * - perform_input_sequence: steps_json is [{"text":"..."},{"key":"tab"},{"key":"tab","modifiers":1},{"char":"a","modifiers":1},{"delayMs":50}]; replies empty
  * - open_input_injection_settings: replies 1 byte (0 or 1)
  *
  * sys_domain: nullable UTF-8 whitelisted domain string (e.g. "cocoa", "posix", "win32", "h_result").

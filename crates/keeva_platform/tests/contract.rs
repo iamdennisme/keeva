@@ -1574,12 +1574,51 @@ fn close_scope_distinguishes_window_and_process() {
 }
 
 #[test]
-fn input_step_debug_redacts_text_payload() {
-    use keeva_platform::{InputKey, InputStep};
+fn input_step_debug_redacts_text_and_modified_char_payloads() {
+    use keeva_platform::{HOTKEY_MOD_CTRL, InputKey, InputStep};
     let secret = "synthetic-autotype-secret-sentinel";
     let step = InputStep::Text(Zeroizing::new(secret.to_owned()));
     let rendered = format!("{step:?} {step:#?}");
     assert!(!rendered.contains(secret));
     let key_step = InputStep::Key(InputKey::Tab);
     assert!(format!("{key_step:?}").contains("Tab"));
+    let mod_key = InputStep::ModifiedKey {
+        modifiers: HOTKEY_MOD_CTRL,
+        key: InputKey::Tab,
+    };
+    assert!(format!("{mod_key:?}").contains("Tab"));
+    assert!(format!("{mod_key:?}").contains("modifiers"));
+    let mod_char = InputStep::ModifiedChar {
+        modifiers: HOTKEY_MOD_CTRL,
+        ch: 'q',
+    };
+    let mod_char_rendered = format!("{mod_char:?} {mod_char:#?}");
+    assert!(mod_char_rendered.contains("modifiers"));
+    assert!(!mod_char_rendered.contains("'q'"));
+    assert!(!mod_char_rendered.contains("\"q\""));
+
+    let expected_wire = [
+        (InputKey::Insert, "insert"),
+        (InputKey::PageUp, "pageUp"),
+        (InputKey::PageDown, "pageDown"),
+        (InputKey::F1, "f1"),
+        (InputKey::F2, "f2"),
+        (InputKey::F3, "f3"),
+        (InputKey::F4, "f4"),
+        (InputKey::F5, "f5"),
+        (InputKey::F6, "f6"),
+        (InputKey::F7, "f7"),
+        (InputKey::F8, "f8"),
+        (InputKey::F9, "f9"),
+        (InputKey::F10, "f10"),
+        (InputKey::F11, "f11"),
+        (InputKey::F12, "f12"),
+        (InputKey::F13, "f13"),
+        (InputKey::F14, "f14"),
+        (InputKey::F15, "f15"),
+        (InputKey::F16, "f16"),
+    ];
+    for (key, name) in expected_wire {
+        assert_eq!(key.wire_name(), name);
+    }
 }

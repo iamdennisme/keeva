@@ -494,3 +494,199 @@ fn confirm_remember_window_emits_pending_pattern_only_on_success() {
     assert!(changed);
     assert!(remember.is_none());
 }
+
+#[test]
+fn sequence_expander_supports_modifiers_groups_repeats_and_extended_keys() {
+    use keeva_platform::{HOTKEY_MOD_ALT, HOTKEY_MOD_SHIFT};
+
+    let mut db = Database::new();
+    let entry_id = {
+        let mut root = db.root_mut();
+        root.name = "Root".into();
+        let mut work = root.add_group();
+        work.name = "Work".into();
+        let mut corp = work.add_group();
+        corp.name = "Corp".into();
+        let mut entry = corp.add_entry();
+        entry.set_unprotected(fields::TITLE, "Portal");
+        entry.set_unprotected(fields::USERNAME, "alice+1");
+        entry.set_protected(fields::PASSWORD, "p+w^d%1~2(3){4}");
+        entry.set_protected(
+            OTP_FIELD,
+            "otpauth://totp/Portal:alice?secret=JBSWY3DPEHPK3PXP",
+        );
+        entry.id()
+    };
+    let entry = db.entry(entry_id).unwrap();
+
+    let steps =
+        expand_sequence(&entry, "^a^+a^A%f+a~^~^{TAB}^+{LEFT 3}", 1_700_000_000_000).unwrap();
+    assert_eq!(
+        steps,
+        vec![
+            InputStep::ModifiedChar {
+                modifiers: HOTKEY_MOD_CTRL,
+                ch: 'a'
+            },
+            InputStep::ModifiedChar {
+                modifiers: HOTKEY_MOD_CTRL | HOTKEY_MOD_SHIFT,
+                ch: 'a'
+            },
+            InputStep::ModifiedChar {
+                modifiers: HOTKEY_MOD_CTRL | HOTKEY_MOD_SHIFT,
+                ch: 'a'
+            },
+            InputStep::ModifiedChar {
+                modifiers: HOTKEY_MOD_ALT,
+                ch: 'f'
+            },
+            InputStep::ModifiedChar {
+                modifiers: HOTKEY_MOD_SHIFT,
+                ch: 'a'
+            },
+            InputStep::Key(InputKey::Enter),
+            InputStep::ModifiedKey {
+                modifiers: HOTKEY_MOD_CTRL,
+                key: InputKey::Enter
+            },
+            InputStep::ModifiedKey {
+                modifiers: HOTKEY_MOD_CTRL,
+                key: InputKey::Tab
+            },
+            InputStep::ModifiedKey {
+                modifiers: HOTKEY_MOD_CTRL | HOTKEY_MOD_SHIFT,
+                key: InputKey::Left
+            },
+            InputStep::ModifiedKey {
+                modifiers: HOTKEY_MOD_CTRL | HOTKEY_MOD_SHIFT,
+                key: InputKey::Left
+            },
+            InputStep::ModifiedKey {
+                modifiers: HOTKEY_MOD_CTRL | HOTKEY_MOD_SHIFT,
+                key: InputKey::Left
+            },
+        ]
+    );
+
+    // Grouping applies combined modifiers across characters and special keys.
+    let grouped = expand_sequence(&entry, "^(ab)^+({HOME}{DELETE})", 1_000).unwrap();
+    assert_eq!(
+        grouped,
+        vec![
+            InputStep::ModifiedChar {
+                modifiers: HOTKEY_MOD_CTRL,
+                ch: 'a'
+            },
+            InputStep::ModifiedChar {
+                modifiers: HOTKEY_MOD_CTRL,
+                ch: 'b'
+            },
+            InputStep::ModifiedKey {
+                modifiers: HOTKEY_MOD_CTRL | HOTKEY_MOD_SHIFT,
+                key: InputKey::Home
+            },
+            InputStep::ModifiedKey {
+                modifiers: HOTKEY_MOD_CTRL | HOTKEY_MOD_SHIFT,
+                key: InputKey::Delete
+            },
+        ]
+    );
+
+    // Escapes and modified escape.
+    let escaped = expand_sequence(&entry, "{+}{^}{%}{~}{(}{)}{{} {}^{+}", 1_000);
+    assert_eq!(escaped, Err(SequenceError::MalformedPlaceholder));
+    let escaped = expand_sequence(&entry, "{+}{^}{%}{~}{(}{)}{{}}{}}{+ 2}^{+}", 1_000).unwrap();
+    assert!(matches!(&escaped[0], InputStep::Text(t) if t.as_str() == "+^%~(){}}++"));
+    assert_eq!(
+        escaped[1],
+        InputStep::ModifiedChar {
+            modifiers: HOTKEY_MOD_CTRL,
+            ch: '+'
+        }
+    );
+
+    // Field values containing SendKeys metacharacters are emitted verbatim.
+    let verbatim = expand_sequence(&entry, "{USERNAME}{TAB}{PASSWORD}", 1_000).unwrap();
+    assert!(matches!(&verbatim[0], InputStep::Text(t) if t.as_str() == "alice+1"));
+    assert_eq!(verbatim[1], InputStep::Key(InputKey::Tab));
+    assert!(matches!(&verbatim[2], InputStep::Text(t) if t.as_str() == "p+w^d%1~2(3){4}"));
+
+    // Extended keys and repeats.
+    let ext = expand_sequence(
+        &entry,
+        "{INSERT}{INS}{PGUP}{PGDN}{F1}{F12}{F16}{TAB 3}{BACKSPACE 2}{a 4}",
+        1_000,
+    )
+    .unwrap();
+    assert_eq!(ext[0], InputStep::Key(InputKey::Insert));
+    assert_eq!(ext[1], InputStep::Key(InputKey::Insert));
+    assert_eq!(ext[2], InputStep::Key(InputKey::PageUp));
+    assert_eq!(ext[3], InputStep::Key(InputKey::PageDown));
+    assert_eq!(ext[4], InputStep::Key(InputKey::F1));
+    assert_eq!(ext[5], InputStep::Key(InputKey::F12));
+    assert_eq!(ext[6], InputStep::Key(InputKey::F16));
+    assert_eq!(ext[7..10], vec![InputStep::Key(InputKey::Tab); 3]);
+    assert_eq!(ext[10..12], vec![InputStep::Key(InputKey::Backspace); 2]);
+    assert!(matches!(&ext[12], InputStep::Text(t) if t.as_str() == "aaaa"));
+
+    // Compatible placeholders.
+    let compat = expand_sequence(
+        &entry,
+        "{C:ignored}{TIMEOTP}{TAB}{GROUP}{TAB}{GROUP_PATH}{TAB}{UUID}",
+        1_700_000_000_000,
+    )
+    .unwrap();
+    assert!(matches!(&compat[0], InputStep::Text(t) if t.len() == 6));
+    assert!(matches!(&compat[2], InputStep::Text(t) if t.as_str() == "Corp"));
+    assert!(matches!(&compat[4], InputStep::Text(t) if t.as_str() == "Root/Work/Corp"));
+    let expected_uuid = entry_id.uuid().simple().to_string().to_ascii_uppercase();
+    assert!(matches!(&compat[6], InputStep::Text(t) if t.as_str() == expected_uuid));
+
+    // Per-char delay applies after modifier chords.
+    let delayed = expand_sequence(&entry, "{DELAY=10}^a", 1_000).unwrap();
+    assert_eq!(
+        delayed,
+        vec![
+            InputStep::ModifiedChar {
+                modifiers: HOTKEY_MOD_CTRL,
+                ch: 'a'
+            },
+            InputStep::DelayMs(10),
+        ]
+    );
+
+    // Invalid / malformed forms.
+    for bad in [
+        "^",
+        "+",
+        "%",
+        "^(a",
+        "^{USERNAME}",
+        "^{CLEARFIELD}",
+        "^{DELAY 100}",
+        "^{DELAY=10}",
+        "^{C:note}",
+        "^{S:foo}",
+        "^(^)",
+        "{TAB 0}",
+        "{TAB abc}",
+    ] {
+        assert_eq!(
+            expand_sequence(&entry, bad, 1_000),
+            Err(SequenceError::MalformedPlaceholder),
+            "expected MalformedPlaceholder for {bad}"
+        );
+    }
+    assert_eq!(
+        expand_sequence(&entry, "{TAB 9999}", 1_000),
+        Err(SequenceError::StepLimitExceeded)
+    );
+    assert_eq!(
+        expand_sequence(&entry, "{UNKNOWN}", 1_000),
+        Err(SequenceError::UnknownPlaceholder)
+    );
+    assert_eq!(
+        expand_sequence(&entry, "{C:only comment}", 1_000),
+        Err(SequenceError::EmptySequence)
+    );
+}

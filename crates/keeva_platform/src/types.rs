@@ -594,6 +594,7 @@ pub enum InputKey {
     Space,
     Backspace,
     Delete,
+    Insert,
     Escape,
     Up,
     Down,
@@ -601,6 +602,24 @@ pub enum InputKey {
     Right,
     Home,
     End,
+    PageUp,
+    PageDown,
+    F1,
+    F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
+    F13,
+    F14,
+    F15,
+    F16,
     ClearField,
 }
 
@@ -612,6 +631,7 @@ impl InputKey {
             Self::Space => "space",
             Self::Backspace => "backspace",
             Self::Delete => "delete",
+            Self::Insert => "insert",
             Self::Escape => "escape",
             Self::Up => "up",
             Self::Down => "down",
@@ -619,6 +639,24 @@ impl InputKey {
             Self::Right => "right",
             Self::Home => "home",
             Self::End => "end",
+            Self::PageUp => "pageUp",
+            Self::PageDown => "pageDown",
+            Self::F1 => "f1",
+            Self::F2 => "f2",
+            Self::F3 => "f3",
+            Self::F4 => "f4",
+            Self::F5 => "f5",
+            Self::F6 => "f6",
+            Self::F7 => "f7",
+            Self::F8 => "f8",
+            Self::F9 => "f9",
+            Self::F10 => "f10",
+            Self::F11 => "f11",
+            Self::F12 => "f12",
+            Self::F13 => "f13",
+            Self::F14 => "f14",
+            Self::F15 => "f15",
+            Self::F16 => "f16",
             Self::ClearField => "clearField",
         }
     }
@@ -628,6 +666,8 @@ impl InputKey {
 pub enum InputStep {
     Text(Zeroizing<String>),
     Key(InputKey),
+    ModifiedKey { modifiers: u32, key: InputKey },
+    ModifiedChar { modifiers: u32, ch: char },
     DelayMs(u32),
 }
 
@@ -636,6 +676,15 @@ impl fmt::Debug for InputStep {
         match self {
             Self::Text(text) => f.debug_tuple("Text").field(&text.len()).finish(),
             Self::Key(key) => f.debug_tuple("Key").field(key).finish(),
+            Self::ModifiedKey { modifiers, key } => f
+                .debug_struct("ModifiedKey")
+                .field("modifiers", modifiers)
+                .field("key", key)
+                .finish(),
+            Self::ModifiedChar { modifiers, .. } => f
+                .debug_struct("ModifiedChar")
+                .field("modifiers", modifiers)
+                .finish_non_exhaustive(),
             Self::DelayMs(ms) => f.debug_tuple("DelayMs").field(ms).finish(),
         }
     }

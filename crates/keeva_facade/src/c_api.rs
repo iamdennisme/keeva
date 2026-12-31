@@ -963,6 +963,14 @@ impl Platform for CPlatformAdapter {
             .map(|step| match step {
                 InputStep::Text(t) => serde_json::json!({ "text": t.as_str() }),
                 InputStep::Key(k) => serde_json::json!({ "key": k.wire_name() }),
+                InputStep::ModifiedKey { modifiers, key } => {
+                    serde_json::json!({ "key": key.wire_name(), "modifiers": *modifiers })
+                }
+                InputStep::ModifiedChar { modifiers, ch } => {
+                    let mut buf = [0u8; 4];
+                    let s = ch.encode_utf8(&mut buf);
+                    serde_json::json!({ "char": s, "modifiers": *modifiers })
+                }
                 InputStep::DelayMs(ms) => serde_json::json!({ "delayMs": *ms }),
             })
             .collect();
