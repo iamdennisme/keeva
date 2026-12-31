@@ -122,6 +122,119 @@ impl InstallerLocale {
             Self::ZhHans => "卸载未完成",
         }
     }
+
+    pub fn invalid_install_dir_error(self) -> &'static str {
+        match self {
+            Self::En => {
+                "Choose a valid folder path such as D:\\Program Files\\Keeva. Drive roots and system folders cannot be used."
+            }
+            Self::ZhHans => {
+                "请选择有效的安装目录（例如 D:\\Program Files\\Keeva），不能直接安装到磁盘根目录或系统目录。"
+            }
+        }
+    }
+
+    pub fn unsafe_uninstall_dir_error(self) -> &'static str {
+        match self {
+            Self::En => {
+                "Cannot remove the selected installation folder because it points to a system or root directory."
+            }
+            Self::ZhHans => "无法删除该安装目录：路径指向磁盘根目录或系统目录。",
+        }
+    }
+}
+
+/// Normalizes a folder selected via the directory picker by appending `\Keeva`
+/// when the final path segment is not already `Keeva` (ASCII case-insensitive).
+pub fn normalize_browsed_install_dir(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let normalized = trimmed.replace('/', "\\");
+    let bytes = normalized.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        let drive = (bytes[0] as char).to_ascii_uppercase();
+        if bytes.len() == 2 {
+            return format!("{drive}:\\Keeva");
+        }
+        if bytes[2] == b'\\' {
+            let mut segments: Vec<&str> = normalized[3..]
+                .split('\\')
+                .filter(|seg| !seg.is_empty())
+                .collect();
+            let already_named = segments
+                .last()
+                .is_some_and(|last| last.eq_ignore_ascii_case("keeva"));
+            if !already_named {
+                segments.push("Keeva");
+            }
+            return format!("{drive}:\\{}", segments.join("\\"));
+        }
+    }
+    normalized.trim_end_matches('\\').to_owned()
+}
+
+/// Validates and canonicalizes a Windows absolute installation path, rejecting
+/// drive roots, relative/UNC paths, traversal segments, illegal characters,
+/// and shared system/user folders.
+pub fn validate_install_dir(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let normalized = trimmed.replace('/', "\\");
+    let bytes = normalized.as_bytes();
+    if bytes.len() < 4 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':' || bytes[2] != b'\\' {
+        return None;
+    }
+    let rest = &normalized[3..];
+    for ch in rest.chars() {
+        if (ch as u32) < 0x20 || matches!(ch, '"' | '<' | '>' | '|' | '?' | '*' | ':') {
+            return None;
+        }
+    }
+    let without_trailing = rest.trim_end_matches('\\');
+    if without_trailing.is_empty() {
+        return None;
+    }
+    let segments: Vec<&str> = without_trailing.split('\\').collect();
+    for seg in &segments {
+        if seg.is_empty() || *seg == "." || *seg == ".." || seg.ends_with('.') || seg.ends_with(' ')
+        {
+            return None;
+        }
+    }
+    let lower: Vec<String> = segments.iter().map(|s| s.to_ascii_lowercase()).collect();
+    let refs: Vec<&str> = lower.iter().map(String::as_str).collect();
+    let is_forbidden = matches!(
+        refs.as_slice(),
+        ["windows"]
+            | ["windows", "system32"]
+            | ["windows", "syswow64"]
+            | ["program files"]
+            | ["program files (x86)"]
+            | ["programdata"]
+            | ["users"]
+            | ["users", _]
+            | ["users", _, "desktop"]
+            | ["users", _, "documents"]
+            | ["users", _, "downloads"]
+            | ["users", _, "appdata"]
+            | ["users", _, "appdata", "local"]
+            | ["users", _, "appdata", "roaming"]
+            | ["users", _, "appdata", "local", "programs"]
+    );
+    if is_forbidden {
+        return None;
+    }
+    let drive = (bytes[0] as char).to_ascii_uppercase();
+    Some(format!("{drive}:\\{}", segments.join("\\")))
+}
+
+/// Returns whether a directory is safe to recursively delete during uninstall.
+pub fn is_safe_uninstall_dir(raw: &str) -> bool {
+    validate_install_dir(raw).is_some()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -330,14 +443,28 @@ impl<S: SystemOps> InstallerEngine<S> {
                 if self.state.screen == Screen::Install {
                     self.state.scope = scope;
                     self.state.install_dir = self.ops.default_install_dir(scope);
+                    self.state.dir_error.clear();
                 }
                 UiResponse::State {
                     state: self.state.clone(),
                 }
             }
-            UiCommand::SetDir { path } => {
-                if self.state.screen == Screen::Install && !path.trim().is_empty() {
-                    self.state.install_dir = path.trim().to_owned();
+            UiCommand::SetDir {
+                path,
+                append_app_dir,
+            } => {
+                if self.state.screen == Screen::Install {
+                    let next = if append_app_dir {
+                        normalize_browsed_install_dir(&path)
+                    } else {
+                        path.trim().to_owned()
+                    };
+                    self.state.install_dir = next;
+                    if validate_install_dir(&self.state.install_dir).is_some() {
+                        self.state.dir_error.clear();
+                    } else {
+                        self.state.dir_error = self.locale.invalid_install_dir_error().to_owned();
+                    }
                 }
                 UiResponse::State {
                     state: self.state.clone(),
@@ -375,11 +502,20 @@ impl<S: SystemOps> InstallerEngine<S> {
     pub fn run_silent(&mut self) -> Result<(), SystemError> {
         let mut noop = |_: &UiState| {};
         if self.args.uninstall {
+            if !is_safe_uninstall_dir(&self.state.install_dir) {
+                return Err(SystemError::Message(
+                    self.locale.unsafe_uninstall_dir_error().to_owned(),
+                ));
+            }
             if let Some(res) = self.maybe_relaunch_silent_elevated(true) {
                 return res;
             }
             self.execute_uninstall_with_progress(true, &mut noop)?;
         } else {
+            let clean = validate_install_dir(&self.state.install_dir).ok_or_else(|| {
+                SystemError::Message(self.locale.invalid_install_dir_error().to_owned())
+            })?;
+            self.state.install_dir = clean;
             if self
                 .ops
                 .installed_info(opposite_scope(self.state.scope))
@@ -423,6 +559,23 @@ impl<S: SystemOps> InstallerEngine<S> {
         force_close: bool,
         on_progress: &mut dyn FnMut(&UiState),
     ) -> UiResponse {
+        match validate_install_dir(&self.state.install_dir) {
+            Some(clean) => {
+                self.state.install_dir = clean;
+                self.state.dir_error.clear();
+            }
+            None => {
+                let msg = self.locale.invalid_install_dir_error().to_owned();
+                if self.state.screen == Screen::Install {
+                    self.state.dir_error = msg;
+                } else {
+                    self.state.set_error(self.locale.err_cannot_install(), msg);
+                }
+                return UiResponse::State {
+                    state: self.state.clone(),
+                };
+            }
+        }
         if self
             .ops
             .installed_info(opposite_scope(self.state.scope))
@@ -584,6 +737,11 @@ impl<S: SystemOps> InstallerEngine<S> {
             self.ops.close_running_processes()?;
         }
         let dir = self.state.install_dir.clone();
+        if !is_safe_uninstall_dir(&dir) {
+            return Err(SystemError::Message(
+                self.locale.unsafe_uninstall_dir_error().to_owned(),
+            ));
+        }
         self.state.stage = self.locale.stage_cleaning().to_owned();
         self.state.progress = 45;
         on_progress(&self.state);
@@ -1245,9 +1403,30 @@ pub mod win32 {
         }
 
         fn schedule_remove_install_dir(&self, install_dir: &str) -> Result<(), SystemError> {
-            let dir = install_dir.replace('"', "");
+            let Some(clean) = super::validate_install_dir(install_dir) else {
+                return Err(SystemError::Message(
+                    super::InstallerLocale::detect()
+                        .unsafe_uninstall_dir_error()
+                        .to_owned(),
+                ));
+            };
+            let path = Path::new(&clean);
+            if !path.exists() {
+                return Ok(());
+            }
+            let has_keeva_marker =
+                path.join("Keeva.exe").exists() || path.join("KeevaUninstall.exe").exists();
+            if !has_keeva_marker {
+                return Err(SystemError::Message(
+                    super::InstallerLocale::detect()
+                        .unsafe_uninstall_dir_error()
+                        .to_owned(),
+                ));
+            }
+            let dir = clean.replace('"', "");
             let _ = silent_command("cmd.exe")
                 .args([
+                    "/D",
                     "/C",
                     &format!("ping 127.0.0.1 -n 2 > nul & rmdir /S /Q \"{dir}\""),
                 ])
@@ -2115,5 +2294,208 @@ mod tests {
             build_windows_command_line_args(&args),
             r#"--elevated-relaunch --all-users --dir "C:\Program Files\Keeva\\" --silent"#
         );
+    }
+
+    #[test]
+    fn normalize_browsed_install_dir_appends_keeva_only_when_missing() {
+        assert_eq!(normalize_browsed_install_dir(""), "");
+        assert_eq!(normalize_browsed_install_dir(r"D:\"), r"D:\Keeva");
+        assert_eq!(
+            normalize_browsed_install_dir(r"D:\Program Files"),
+            r"D:\Program Files\Keeva"
+        );
+        assert_eq!(
+            normalize_browsed_install_dir(r"D:\Program Files\"),
+            r"D:\Program Files\Keeva"
+        );
+        assert_eq!(normalize_browsed_install_dir("d:/Apps/"), r"D:\Apps\Keeva");
+        assert_eq!(
+            normalize_browsed_install_dir(r"D:\Program Files\Keeva"),
+            r"D:\Program Files\Keeva"
+        );
+        assert_eq!(
+            normalize_browsed_install_dir(r"D:\Apps\keeva\"),
+            r"D:\Apps\keeva"
+        );
+        assert_eq!(
+            normalize_browsed_install_dir(r"\\server\share\dir"),
+            r"\\server\share\dir"
+        );
+    }
+
+    #[test]
+    fn validate_install_dir_rejects_roots_system_dirs_and_malformed_paths() {
+        assert_eq!(
+            validate_install_dir(r"d:/Program Files/Keeva/"),
+            Some(r"D:\Program Files\Keeva".to_owned())
+        );
+        assert_eq!(
+            validate_install_dir(r"C:\Users\demo\AppData\Local\Programs\Keeva"),
+            Some(r"C:\Users\demo\AppData\Local\Programs\Keeva".to_owned())
+        );
+        assert_eq!(
+            validate_install_dir(r"  D:\Apps\Keeva  "),
+            Some(r"D:\Apps\Keeva".to_owned())
+        );
+        assert_eq!(
+            validate_install_dir(r"D:\Keeva"),
+            Some(r"D:\Keeva".to_owned())
+        );
+        for bad in [
+            "",
+            "   ",
+            r"C:\",
+            r"D:\",
+            r"D:/",
+            r"C:\Windows",
+            r"C:\Windows\System32",
+            r"C:\Windows\SysWOW64",
+            r"D:\Program Files",
+            r"C:\Program Files (x86)\",
+            r"C:\ProgramData",
+            r"C:\Users",
+            r"C:\Users\demo",
+            r"C:\Users\demo\Desktop",
+            r"C:\Users\demo\Documents",
+            r"C:\Users\demo\Downloads",
+            r"C:\Users\demo\AppData",
+            r"C:\Users\demo\AppData\Local",
+            r"C:\Users\demo\AppData\Roaming",
+            r"C:\Users\demo\AppData\Local\Programs",
+            r"relative\Keeva",
+            r"C:Keeva",
+            r"\\server\share\Keeva",
+            r"D:\Apps\..\Keeva",
+            r"D:\Apps\.\Keeva",
+            r"D:\Apps\\Keeva",
+            r"D:\Apps\Keeva.",
+            r"D:\Apps\Bad \Keeva",
+            r#"D:\Apps\"Keeva"#,
+            r"D:\Apps\Keeva*",
+            r"D:\Apps\Keeva:bad",
+        ] {
+            assert_eq!(validate_install_dir(bad), None, "expected reject for {bad}");
+            assert!(
+                !is_safe_uninstall_dir(bad),
+                "expected unsafe uninstall for {bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn set_dir_appends_on_browse_and_blocks_invalid_install_inline() {
+        let mock = MockOps(Rc::new(RefCell::new(MockState::default())));
+        let mut engine = InstallerEngine::new_with_locale(
+            mock.clone(),
+            InstallerArgs::default(),
+            "1.2.3".to_owned(),
+            InstallerLocale::En,
+        );
+
+        let resp = engine.handle_command(UiCommand::SetDir {
+            path: r"D:\Program Files".to_owned(),
+            append_app_dir: true,
+        });
+        assert!(matches!(
+            resp,
+            UiResponse::State { state }
+                if state.install_dir == r"D:\Program Files\Keeva" && state.dir_error.is_empty()
+        ));
+
+        // Manual edit preserves exact text (no forced append mid-typing).
+        let resp = engine.handle_command(UiCommand::SetDir {
+            path: r"D:\Apps\MyKeeva".to_owned(),
+            append_app_dir: false,
+        });
+        assert!(matches!(
+            resp,
+            UiResponse::State { state }
+                if state.install_dir == r"D:\Apps\MyKeeva" && state.dir_error.is_empty()
+        ));
+
+        // Invalid manual edit records dir_error and blocks install without leaving Install screen.
+        let resp = engine.handle_command(UiCommand::SetDir {
+            path: r"D:\Program Files".to_owned(),
+            append_app_dir: false,
+        });
+        assert!(matches!(
+            resp,
+            UiResponse::State { state }
+                if state.install_dir == r"D:\Program Files" && !state.dir_error.is_empty()
+        ));
+        let resp = engine.handle_command(UiCommand::StartInstall);
+        assert!(matches!(
+            resp,
+            UiResponse::State { state }
+                if state.screen == Screen::Install && !state.dir_error.is_empty()
+        ));
+        assert!(mock.0.borrow().events.is_empty());
+
+        // Switching scope clears dir_error and restores default path.
+        let resp = engine.handle_command(UiCommand::SetScope {
+            scope: InstallScope::AllUsers,
+        });
+        assert!(matches!(
+            resp,
+            UiResponse::State { state }
+                if state.install_dir == r"C:\Program Files\Keeva" && state.dir_error.is_empty()
+        ));
+    }
+
+    #[test]
+    fn unsafe_uninstall_dir_refuses_to_remove_directory() {
+        for unsafe_dir in [r"D:\", r"D:\Program Files", r"C:\Windows"] {
+            let mock = MockOps(Rc::new(RefCell::new(MockState::default())));
+            let args = InstallerArgs {
+                uninstall: true,
+                uninstall_dir: Some(unsafe_dir.into()),
+                ..InstallerArgs::default()
+            };
+            let mut engine = InstallerEngine::new_with_locale(
+                mock.clone(),
+                args,
+                "1.2.3".to_owned(),
+                InstallerLocale::En,
+            );
+            let resp = engine.handle_command(UiCommand::StartUninstall);
+            assert!(matches!(
+                resp,
+                UiResponse::State { state }
+                    if state.screen == Screen::Error
+                        && state.error_message
+                            == InstallerLocale::En.unsafe_uninstall_dir_error()
+            ));
+            assert!(
+                !mock
+                    .0
+                    .borrow()
+                    .events
+                    .iter()
+                    .any(|e| e.starts_with("rmdir:")),
+                "unexpected rmdir for {unsafe_dir}"
+            );
+
+            let mut silent = InstallerEngine::new_with_locale(
+                mock.clone(),
+                InstallerArgs {
+                    uninstall: true,
+                    silent: true,
+                    uninstall_dir: Some(unsafe_dir.into()),
+                    ..InstallerArgs::default()
+                },
+                "1.2.3".to_owned(),
+                InstallerLocale::En,
+            );
+            assert!(silent.run_silent().is_err());
+            assert!(
+                !mock
+                    .0
+                    .borrow()
+                    .events
+                    .iter()
+                    .any(|e| e.starts_with("rmdir:")),
+                "unexpected silent rmdir for {unsafe_dir}"
+            );
+        }
     }
 }

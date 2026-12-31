@@ -43,6 +43,8 @@ namespace {
 constexpr float kWindowWidthDip = 380.0f;
 constexpr float kBaseHeightDip = 276.0f;
 constexpr float kOptionsExtraHeightDip = 214.0f;
+constexpr float kDirErrorExtraHeightDip = 42.0f;
+constexpr int kPathEditControlId = 2001;
 constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
 constexpr DWORD kDwmwaWindowCornerPreference = 33;
 constexpr DWORD kDwmwcpRound = 2;
@@ -496,6 +498,7 @@ enum class ControlId {
   ToggleOptions,
   ScopeUser,
   ScopeAll,
+  PathBox,
   Browse,
   ShortcutSwitch,
   UpgradeBtn,
@@ -519,6 +522,7 @@ struct UiState {
   std::string previous_version;
   bool all_users = false;
   std::string install_dir;
+  std::string dir_error;
   bool desktop_shortcut = false;
   int progress = 0;
   std::string stage;
@@ -550,6 +554,7 @@ void ApplyStateJson(UiState& st, const std::string& json) {
   }
   if (const auto* v = s->Get("scope")) st.all_users = (v->AsString() == "allUsers");
   if (const auto* v = s->Get("installDir")) st.install_dir = v->AsString();
+  if (const auto* v = s->Get("dirError")) st.dir_error = v->AsString();
   if (const auto* v = s->Get("desktopShortcut")) st.desktop_shortcut = v->AsBool();
   if (const auto* v = s->Get("progress")) {
     st.progress = std::clamp(static_cast<int>(std::lround(v->AsNumber())), 0, 100);
@@ -567,6 +572,11 @@ void ApplyStateJson(UiState& st, const std::string& json) {
 
 struct AppContext {
   HWND hwnd = nullptr;
+  HWND path_edit = nullptr;
+  HFONT path_edit_font = nullptr;
+  HBRUSH path_edit_bg_brush = nullptr;
+  bool path_edit_focused = false;
+  bool updating_path_edit = false;
   InstallerHandle* engine = nullptr;
   UINT dpi = 96;
   bool dark = false;
@@ -592,6 +602,7 @@ struct AppContext {
   ComPtr<IDWriteTextFormat> fmt_small_med;
   ComPtr<IDWriteTextFormat> fmt_small_left;
   ComPtr<IDWriteTextFormat> fmt_small_right;
+  ComPtr<IDWriteTextFormat> fmt_small_error;
   ComPtr<IDWriteTextFormat> fmt_mono;
   ComPtr<IDWriteTextFormat> fmt_error_msg;
 
@@ -605,9 +616,90 @@ AppContext* g_ctx = nullptr;
 
 float DesiredHeightDip(const AppContext& ctx) {
   if (ctx.state.screen == Screen::Install && ctx.options_open) {
-    return kBaseHeightDip + kOptionsExtraHeightDip;
+    const float err_extra = ctx.state.dir_error.empty() ? 0.0f : kDirErrorExtraHeightDip;
+    return kBaseHeightDip + kOptionsExtraHeightDip + err_extra;
   }
   return kBaseHeightDip;
+}
+
+D2D1_RECT_F PathBoxDipRect(const AppContext& ctx) {
+  const float mark_top = ctx.options_open ? 28.0f : 38.0f;
+  const float card_left = 28.0f;
+  const float card_right = kWindowWidthDip - 28.0f;
+  const float card_top = mark_top + 230.0f;
+  const float lx = card_left + 14.0f;
+  const float rx = card_right - 14.0f;
+  const float browse_left = rx - 74.0f;
+  const float y = card_top + 104.0f;
+  return D2D1::RectF(lx, y, browse_left - 8.0f, y + 30.0f);
+}
+
+COLORREF ColorRefFromD2D(D2D1_COLOR_F c) {
+  auto ch = [](float v) -> BYTE {
+    return static_cast<BYTE>(std::clamp(static_cast<int>(std::lround(v * 255.0f)), 0, 255));
+  };
+  return RGB(ch(c.r), ch(c.g), ch(c.b));
+}
+
+void UpdatePathEditBrush(AppContext& ctx) {
+  if (ctx.path_edit_bg_brush) {
+    DeleteObject(ctx.path_edit_bg_brush);
+    ctx.path_edit_bg_brush = nullptr;
+  }
+  const Palette pal = GetPalette(ctx.dark);
+  ctx.path_edit_bg_brush = CreateSolidBrush(ColorRefFromD2D(pal.surface));
+}
+
+void UpdatePathEditFont(AppContext& ctx) {
+  if (!ctx.path_edit) return;
+  const int height = -MulDiv(12, static_cast<int>(ctx.dpi), 96);
+  HFONT next = CreateFontW(height, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                           OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                           FIXED_PITCH | FF_MODERN, L"Consolas");
+  if (!next) return;
+  SendMessageW(ctx.path_edit, WM_SETFONT, reinterpret_cast<WPARAM>(next), TRUE);
+  if (ctx.path_edit_font) {
+    DeleteObject(ctx.path_edit_font);
+  }
+  ctx.path_edit_font = next;
+}
+
+std::wstring ReadPathEditText(HWND edit) {
+  if (!edit) return {};
+  const int len = GetWindowTextLengthW(edit);
+  if (len <= 0) return {};
+  std::wstring buf(static_cast<size_t>(len) + 1, L'\0');
+  const int copied = GetWindowTextW(edit, buf.data(), len + 1);
+  if (copied <= 0) return {};
+  buf.resize(static_cast<size_t>(copied));
+  return buf;
+}
+
+void SyncPathEdit(AppContext& ctx, bool sync_text = true) {
+  if (!ctx.path_edit) return;
+  if (ctx.state.screen == Screen::Install && ctx.options_open) {
+    const D2D1_RECT_F box = PathBoxDipRect(ctx);
+    const float inner_h_dip = 18.0f;
+    const float inner_top = (box.top + box.bottom - inner_h_dip) * 0.5f;
+    const int x = MulDiv(static_cast<int>(std::lround(box.left + 8.0f)), static_cast<int>(ctx.dpi), 96);
+    const int y = MulDiv(static_cast<int>(std::lround(inner_top)), static_cast<int>(ctx.dpi), 96);
+    const int w = std::max(1, MulDiv(static_cast<int>(std::lround((box.right - box.left) - 16.0f)),
+                                     static_cast<int>(ctx.dpi), 96));
+    const int h = std::max(1, MulDiv(static_cast<int>(std::lround(inner_h_dip)),
+                                     static_cast<int>(ctx.dpi), 96));
+    SetWindowPos(ctx.path_edit, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    EnableWindow(ctx.path_edit, ctx.busy.load() ? FALSE : TRUE);
+    if (sync_text) {
+      const std::wstring desired = Utf8ToWide(ctx.state.install_dir);
+      if (ReadPathEditText(ctx.path_edit) != desired) {
+        ctx.updating_path_edit = true;
+        SetWindowTextW(ctx.path_edit, desired.c_str());
+        ctx.updating_path_edit = false;
+      }
+    }
+  } else {
+    ShowWindow(ctx.path_edit, SW_HIDE);
+  }
 }
 
 void ApplyWindowTheme(AppContext& ctx) {
@@ -616,6 +708,7 @@ void ApplyWindowTheme(AppContext& ctx) {
   DwmSetWindowAttribute(ctx.hwnd, kDwmwaUseImmersiveDarkMode, &dark_attr, sizeof(dark_attr));
   const DWORD corner = kDwmwcpRound;
   DwmSetWindowAttribute(ctx.hwnd, kDwmwaWindowCornerPreference, &corner, sizeof(corner));
+  UpdatePathEditBrush(ctx);
 }
 
 void SyncWindowSize(AppContext& ctx) {
@@ -737,6 +830,8 @@ bool InitGraphics(AppContext& ctx) {
       !make_fmt(ctx.fmt_small_med, ff, DWRITE_FONT_WEIGHT_MEDIUM, 12.0f, DWRITE_TEXT_ALIGNMENT_CENTER) ||
       !make_fmt(ctx.fmt_small_left, ff, DWRITE_FONT_WEIGHT_MEDIUM, 12.0f, DWRITE_TEXT_ALIGNMENT_LEADING) ||
       !make_fmt(ctx.fmt_small_right, ff, DWRITE_FONT_WEIGHT_NORMAL, 12.0f, DWRITE_TEXT_ALIGNMENT_TRAILING) ||
+      !make_fmt(ctx.fmt_small_error, ff, DWRITE_FONT_WEIGHT_NORMAL, 11.0f,
+                DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, true, false) ||
       !make_fmt(ctx.fmt_mono, L"Consolas", DWRITE_FONT_WEIGHT_NORMAL, 12.0f,
                 DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, true) ||
       !make_fmt(ctx.fmt_error_msg, ff, DWRITE_FONT_WEIGHT_NORMAL, 12.0f,
@@ -1019,7 +1114,9 @@ void Render(AppContext& ctx) {
       ctx.hits.push_back(HitTarget{ControlId::ToggleOptions, tog});
 
       if (ctx.options_open) {
-        const D2D1_RECT_F card = D2D1::RectF(28.0f, mark_top + 230.0f, w - 28.0f, mark_top + 432.0f);
+        const float dir_err_extra = ctx.state.dir_error.empty() ? 0.0f : kDirErrorExtraHeightDip;
+        const D2D1_RECT_F card = D2D1::RectF(
+            28.0f, mark_top + 230.0f, w - 28.0f, mark_top + 432.0f + dir_err_extra);
         ctx.brush->SetColor(pal.container);
         ctx.rt->FillRoundedRectangle(D2D1::RoundedRect(card, 12.0f, 12.0f), ctx.brush.Get());
         ctx.brush->SetColor(pal.outline);
@@ -1051,13 +1148,19 @@ void Render(AppContext& ctx) {
         DrawTextBox(ctx, str.install_location, ctx.fmt_small_left.Get(), D2D1::RectF(lx, y, rx, y + 18.0f), pal.muted);
         y += 22.0f;
         const D2D1_RECT_F browse_btn = D2D1::RectF(rx - 74.0f, y, rx, y + 30.0f);
-        const D2D1_RECT_F path_box = D2D1::RectF(lx, y, browse_btn.left - 8.0f, y + 30.0f);
+        const D2D1_RECT_F path_box = PathBoxDipRect(ctx);
         ctx.brush->SetColor(pal.surface);
         ctx.rt->FillRoundedRectangle(D2D1::RoundedRect(path_box, 8.0f, 8.0f), ctx.brush.Get());
-        ctx.brush->SetColor(pal.outline);
+        const D2D1_COLOR_F path_border = !ctx.state.dir_error.empty()
+                                             ? pal.error
+                                             : (ctx.path_edit_focused ? pal.primary : pal.outline);
+        ctx.brush->SetColor(path_border);
         ctx.rt->DrawRoundedRectangle(D2D1::RoundedRect(path_box, 8.0f, 8.0f), ctx.brush.Get(), 1.0f);
-        DrawTextBox(ctx, Utf8ToWide(ctx.state.install_dir), ctx.fmt_mono.Get(),
-                    D2D1::RectF(path_box.left + 8.0f, path_box.top, path_box.right - 8.0f, path_box.bottom), pal.text);
+        if (!ctx.path_edit) {
+          DrawTextBox(ctx, Utf8ToWide(ctx.state.install_dir), ctx.fmt_mono.Get(),
+                      D2D1::RectF(path_box.left + 8.0f, path_box.top, path_box.right - 8.0f, path_box.bottom), pal.text);
+        }
+        ctx.hits.push_back(HitTarget{ControlId::PathBox, path_box});
 
         ctx.brush->SetColor(ctx.hover_id == ControlId::Browse ? pal.hover : pal.surface);
         ctx.rt->FillRoundedRectangle(D2D1::RoundedRect(browse_btn, 8.0f, 8.0f), ctx.brush.Get());
@@ -1065,7 +1168,11 @@ void Render(AppContext& ctx) {
         ctx.rt->DrawRoundedRectangle(D2D1::RoundedRect(browse_btn, 8.0f, 8.0f), ctx.brush.Get(), 1.0f);
         DrawTextBox(ctx, str.browse, ctx.fmt_small_med.Get(), browse_btn, pal.text);
         ctx.hits.push_back(HitTarget{ControlId::Browse, browse_btn});
-        y += 46.0f;
+        if (!ctx.state.dir_error.empty()) {
+          DrawTextBox(ctx, Utf8ToWide(ctx.state.dir_error), ctx.fmt_small_error.Get(),
+                      D2D1::RectF(lx, y + 34.0f, rx, y + 74.0f), pal.error);
+        }
+        y += 46.0f + dir_err_extra;
 
         // Desktop shortcut switch.
         DrawTextBox(ctx, str.desktop_shortcut, ctx.fmt_small_left.Get(), D2D1::RectF(lx, y, rx - 48.0f, y + 26.0f), pal.text);
@@ -1279,7 +1386,7 @@ void StartAsyncCommand(AppContext& ctx, std::string json_cmd) {
   });
 }
 
-void SendSyncCommand(AppContext& ctx, const std::string& json_cmd) {
+void SendSyncCommand(AppContext& ctx, const std::string& json_cmd, bool sync_edit_text = true) {
   if (ctx.busy.load()) return;
   char* raw = keeva_installer_handle_message(ctx.engine, json_cmd.c_str());
   if (!raw) return;
@@ -1292,7 +1399,11 @@ void SendSyncCommand(AppContext& ctx, const std::string& json_cmd) {
   }
   if (kind == ResponseKind::State) {
     ApplyStateJson(ctx.state, response);
+    if (ctx.state.screen == Screen::Install && !ctx.state.dir_error.empty()) {
+      ctx.options_open = true;
+    }
     SyncWindowSize(ctx);
+    SyncPathEdit(ctx, sync_edit_text);
     InvalidateRect(ctx.hwnd, nullptr, FALSE);
   }
 }
@@ -1313,7 +1424,10 @@ void OpenFolderPicker(AppContext& ctx) {
       if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
         const std::string utf8 = WideToUtf8(path);
         CoTaskMemFree(path);
-        SendSyncCommand(ctx, std::string("{\"type\":\"setDir\",\"path\":\"") + JsonEscape(utf8) + "\"}");
+        SendSyncCommand(
+            ctx,
+            std::string("{\"type\":\"setDir\",\"path\":\"") + JsonEscape(utf8) +
+                "\",\"appendAppDir\":true}");
       }
     }
   }
@@ -1331,6 +1445,7 @@ void HandleClick(AppContext& ctx, ControlId id) {
     case ControlId::ToggleOptions:
       ctx.options_open = !ctx.options_open;
       SyncWindowSize(ctx);
+      SyncPathEdit(ctx);
       InvalidateRect(ctx.hwnd, nullptr, FALSE);
       break;
     case ControlId::ScopeUser:
@@ -1338,6 +1453,11 @@ void HandleClick(AppContext& ctx, ControlId id) {
       break;
     case ControlId::ScopeAll:
       SendSyncCommand(ctx, "{\"type\":\"setScope\",\"scope\":\"allUsers\"}");
+      break;
+    case ControlId::PathBox:
+      if (ctx.path_edit) {
+        SetFocus(ctx.path_edit);
+      }
       break;
     case ControlId::Browse:
       OpenFolderPicker(ctx);
@@ -1348,14 +1468,32 @@ void HandleClick(AppContext& ctx, ControlId id) {
                                : "{\"type\":\"setShortcut\",\"enabled\":true}");
       break;
     case ControlId::InstallBtn:
+      if (ctx.state.screen == Screen::Install && ctx.path_edit && ctx.options_open) {
+        const std::string utf8 = WideToUtf8(ReadPathEditText(ctx.path_edit));
+        SendSyncCommand(ctx, std::string("{\"type\":\"setDir\",\"path\":\"") + JsonEscape(utf8) + "\"}");
+        if (!ctx.state.dir_error.empty()) {
+          ctx.options_open = true;
+          SyncWindowSize(ctx);
+          SyncPathEdit(ctx);
+          SetFocus(ctx.path_edit);
+          InvalidateRect(ctx.hwnd, nullptr, FALSE);
+          break;
+        }
+      }
+      StartAsyncCommand(ctx, "{\"type\":\"startInstall\"}");
+      SyncPathEdit(ctx);
+      break;
     case ControlId::UpgradeBtn:
       StartAsyncCommand(ctx, "{\"type\":\"startInstall\"}");
+      SyncPathEdit(ctx);
       break;
     case ControlId::ConflictContinue:
       StartAsyncCommand(ctx, "{\"type\":\"closeAndContinue\"}");
+      SyncPathEdit(ctx);
       break;
     case ControlId::UninstallBtn:
       StartAsyncCommand(ctx, "{\"type\":\"startUninstall\"}");
+      SyncPathEdit(ctx);
       break;
     case ControlId::DoneLaunch:
       SendSyncCommand(ctx, "{\"type\":\"launchAndClose\"}");
@@ -1371,10 +1509,44 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
       std::unique_ptr<std::string> payload(reinterpret_cast<std::string*>(lparam));
       if (g_ctx && payload) {
         ApplyStateJson(g_ctx->state, *payload);
+        if (g_ctx->state.screen == Screen::Install && !g_ctx->state.dir_error.empty()) {
+          g_ctx->options_open = true;
+        }
         SyncWindowSize(*g_ctx);
+        SyncPathEdit(*g_ctx);
         InvalidateRect(hwnd, nullptr, FALSE);
       }
       return 0;
+    }
+    case WM_CTLCOLOREDIT:
+    case WM_CTLCOLORSTATIC: {
+      if (g_ctx && reinterpret_cast<HWND>(lparam) == g_ctx->path_edit) {
+        HDC hdc = reinterpret_cast<HDC>(wparam);
+        const Palette pal = GetPalette(g_ctx->dark);
+        SetTextColor(hdc, ColorRefFromD2D(msg == WM_CTLCOLORSTATIC ? pal.muted : pal.text));
+        SetBkColor(hdc, ColorRefFromD2D(pal.surface));
+        return reinterpret_cast<LRESULT>(g_ctx->path_edit_bg_brush);
+      }
+      break;
+    }
+    case WM_COMMAND: {
+      if (g_ctx && LOWORD(wparam) == kPathEditControlId) {
+        const WORD code = HIWORD(wparam);
+        if (code == EN_SETFOCUS) {
+          g_ctx->path_edit_focused = true;
+          InvalidateRect(hwnd, nullptr, FALSE);
+        } else if (code == EN_KILLFOCUS) {
+          g_ctx->path_edit_focused = false;
+          InvalidateRect(hwnd, nullptr, FALSE);
+        } else if (code == EN_CHANGE && !g_ctx->updating_path_edit && !g_ctx->busy.load()) {
+          const std::string utf8 = WideToUtf8(ReadPathEditText(g_ctx->path_edit));
+          SendSyncCommand(*g_ctx,
+                          std::string("{\"type\":\"setDir\",\"path\":\"") + JsonEscape(utf8) + "\"}",
+                          false);
+        }
+        return 0;
+      }
+      break;
     }
     case kMsgInstallerClose:
       DestroyWindow(hwnd);
@@ -1434,7 +1606,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
       return 0;
     case WM_SETCURSOR:
       if (g_ctx && LOWORD(lparam) == HTCLIENT) {
-        SetCursor(LoadCursorW(nullptr, g_ctx->hover_id != ControlId::None ? IDC_HAND : IDC_ARROW));
+        const wchar_t* cursor = g_ctx->hover_id == ControlId::PathBox
+                                    ? IDC_IBEAM
+                                    : (g_ctx->hover_id != ControlId::None ? IDC_HAND : IDC_ARROW);
+        SetCursor(LoadCursorW(nullptr, cursor));
         return TRUE;
       }
       break;
@@ -1483,16 +1658,31 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
         if (g_ctx->rt) {
           g_ctx->rt->SetDpi(static_cast<float>(g_ctx->dpi), static_cast<float>(g_ctx->dpi));
         }
+        UpdatePathEditFont(*g_ctx);
+        SyncPathEdit(*g_ctx);
         InvalidateRect(hwnd, nullptr, FALSE);
       }
       return 0;
     case WM_SETTINGCHANGE:
       if (g_ctx) {
         ApplyWindowTheme(*g_ctx);
+        if (g_ctx->path_edit) {
+          InvalidateRect(g_ctx->path_edit, nullptr, TRUE);
+        }
         InvalidateRect(hwnd, nullptr, FALSE);
       }
       return 0;
     case WM_DESTROY:
+      if (g_ctx) {
+        if (g_ctx->path_edit_font) {
+          DeleteObject(g_ctx->path_edit_font);
+          g_ctx->path_edit_font = nullptr;
+        }
+        if (g_ctx->path_edit_bg_brush) {
+          DeleteObject(g_ctx->path_edit_bg_brush);
+          g_ctx->path_edit_bg_brush = nullptr;
+        }
+      }
       PostQuitMessage(0);
       return 0;
     default:
@@ -1566,7 +1756,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
   // complete frame so Windows never flashes an empty or transparent box.
   HWND hwnd = CreateWindowExW(
       0, wc.lpszClassName, L"Keeva",
-      WS_POPUP | WS_MINIMIZEBOX,
+      WS_POPUP | WS_MINIMIZEBOX | WS_CLIPCHILDREN,
       (screen_w - win_w) / 2, (screen_h - win_h) / 2,
       win_w, win_h, nullptr, nullptr, instance, nullptr);
   if (!hwnd) {
@@ -1575,10 +1765,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     return 1;
   }
   ctx.hwnd = hwnd;
+  ctx.path_edit = CreateWindowExW(
+      0, L"EDIT", L"", WS_CHILD | ES_LEFT | ES_AUTOHSCROLL, 0, 0, 0, 0, hwnd,
+      reinterpret_cast<HMENU>(static_cast<INT_PTR>(kPathEditControlId)), instance, nullptr);
   g_ctx = &ctx;
   const BOOL cloak_on = TRUE;
   DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak_on, sizeof(cloak_on));
   ApplyWindowTheme(ctx);
+  UpdatePathEditFont(ctx);
+  SyncPathEdit(ctx);
   if (EnsureRenderTarget(ctx)) {
     Render(ctx);
   }

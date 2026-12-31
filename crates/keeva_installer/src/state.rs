@@ -37,6 +37,8 @@ pub struct UiState {
     pub previous_version: Option<String>,
     pub scope: InstallScope,
     pub install_dir: String,
+    #[serde(default)]
+    pub dir_error: String,
     pub desktop_shortcut: bool,
     pub progress: u8,
     pub stage: String,
@@ -49,9 +51,17 @@ pub struct UiState {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum UiCommand {
     Ready,
-    SetScope { scope: InstallScope },
-    SetDir { path: String },
-    SetShortcut { enabled: bool },
+    SetScope {
+        scope: InstallScope,
+    },
+    SetDir {
+        path: String,
+        #[serde(default)]
+        append_app_dir: bool,
+    },
+    SetShortcut {
+        enabled: bool,
+    },
     StartInstall,
     CloseAndContinue,
     StartUninstall,
@@ -59,7 +69,9 @@ pub enum UiCommand {
     Close,
     Drag,
     Browse,
-    Resize { height: u32 },
+    Resize {
+        height: u32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -78,6 +90,7 @@ impl UiState {
             previous_version: None,
             scope,
             install_dir,
+            dir_error: String::new(),
             desktop_shortcut: false,
             progress: 0,
             stage: String::new(),
@@ -99,6 +112,7 @@ impl UiState {
             previous_version: Some(previous_version),
             scope,
             install_dir,
+            dir_error: String::new(),
             desktop_shortcut: false,
             progress: 0,
             stage: String::new(),
@@ -115,6 +129,7 @@ impl UiState {
             previous_version: None,
             scope,
             install_dir,
+            dir_error: String::new(),
             desktop_shortcut: false,
             progress: 0,
             stage: String::new(),
