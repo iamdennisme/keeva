@@ -566,10 +566,12 @@ final class KeevaHostBridge {
   fileprivate func handleKeychainGet(
     opId: UInt64,
     account: String,
-    interactive: Bool,
+    interactionMode: UInt32,
     prompt: String
   ) {
     let authGeneration = store.currentAuthGeneration()
+    let interactive = interactionMode != UInt32(KEEVA_KEYCHAIN_INTERACTION_SILENT)
+    let allowBackground = interactionMode == UInt32(KEEVA_KEYCHAIN_INTERACTION_EXTERNAL)
     let effectivePrompt = interactive ? prompt : ""
     Task.detached(priority: .userInitiated) { [weak self] in
       guard let self else { return }
@@ -577,6 +579,7 @@ final class KeevaHostBridge {
         let secret = try await self.store.get(
           account,
           prompt: effectivePrompt,
+          allowBackground: allowBackground,
           authGeneration: authGeneration
         )
         self.completeOp(opId, status: .ok, payload: secret, zeroizePayload: true)
@@ -1001,14 +1004,14 @@ private func keevaKeychainGet(
   _ userData: UnsafeMutableRawPointer?,
   _ opId: UInt64,
   _ account: UnsafePointer<CChar>?,
-  _ interactive: Bool,
+  _ interactionMode: UInt32,
   _ prompt: UnsafePointer<CChar>?
 ) {
   guard let bridge = bridgeFromUserData(userData) else { return }
   bridge.handleKeychainGet(
     opId: opId,
     account: cString(account),
-    interactive: interactive,
+    interactionMode: interactionMode,
     prompt: cString(prompt)
   )
 }

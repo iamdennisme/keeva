@@ -751,6 +751,7 @@ struct HelloStartState {
   std::atomic<HelloVerifyStatus> early_status{HelloVerifyStatus::kFailed};
   std::atomic<bool> attached_waiter{false};
   std::atomic<HWND> effective_owner{nullptr};
+  std::atomic<HWND> transient_anchor{nullptr};
   std::mutex com_mutex;
   std::shared_ptr<HelloComReleaseGuard> com_guard;
 
@@ -852,6 +853,54 @@ HWND PrepareHelloOwnerForForeground(HWND owner) {
   return root;
 }
 
+HWND CreateTransientHelloAnchor() {
+  HMONITOR monitor = nullptr;
+  if (HWND fg = ::GetForegroundWindow(); fg != nullptr && ::IsWindow(fg)) {
+    monitor = ::MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+  }
+  if (monitor == nullptr) {
+    POINT cursor{};
+    if (::GetCursorPos(&cursor)) {
+      monitor = ::MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+    }
+  }
+  int center_x = ::GetSystemMetrics(SM_CXSCREEN) / 2;
+  int center_y = ::GetSystemMetrics(SM_CYSCREEN) / 2;
+  if (monitor != nullptr) {
+    MONITORINFO info{};
+    info.cbSize = sizeof(info);
+    if (::GetMonitorInfoW(monitor, &info)) {
+      center_x = info.rcWork.left + (info.rcWork.right - info.rcWork.left) / 2;
+      center_y = info.rcWork.top + (info.rcWork.bottom - info.rcWork.top) / 2;
+    }
+  }
+  HWND anchor = ::CreateWindowExW(
+      WS_EX_TOOLWINDOW | WS_EX_LAYERED,
+      L"STATIC",
+      L"Keeva",
+      WS_POPUP,
+      center_x,
+      center_y,
+      1,
+      1,
+      nullptr,
+      nullptr,
+      ::GetModuleHandleW(nullptr),
+      nullptr);
+  if (anchor == nullptr) {
+    return nullptr;
+  }
+  ::SetLayeredWindowAttributes(anchor, 0, 0, LWA_ALPHA);
+  ::ShowWindow(anchor, SW_SHOW);
+  const BOOL fg_ok = ::SetForegroundWindow(anchor);
+  const BOOL allow_ok = ::AllowSetForegroundWindow(ASFW_ANY);
+  if (fg_ok == FALSE && ::GetForegroundWindow() != anchor && allow_ok == FALSE) {
+    ::DestroyWindow(anchor);
+    return nullptr;
+  }
+  return anchor;
+}
+
 void LogHelloInteropFailure(HRESULT hr) {
   wchar_t buf[160]{};
   swprintf_s(
@@ -918,14 +967,15 @@ class WinRtHelloVerifier final : public HelloVerifier {
   }
 
   HelloVerifyStatus Verify(HWND owner, std::wstring_view prompt) override {
-    return Verify(owner, prompt, nullptr, 0);
+    return Verify(owner, prompt, nullptr, 0, false);
   }
 
   HelloVerifyStatus Verify(
       HWND owner,
       std::wstring_view prompt,
       const std::atomic<uint64_t>* generation,
-      uint64_t expected_generation) override {
+      uint64_t expected_generation,
+      bool allow_background = false) override {
     if (generation != nullptr &&
         generation->load(std::memory_order_acquire) != expected_generation) {
       return HelloVerifyStatus::kCancelled;
@@ -965,18 +1015,26 @@ class WinRtHelloVerifier final : public HelloVerifier {
           }
         }
       }
-      if (registered_info != nullptr || guard_to_release) {
-        auto release_fn = [registered_info, guard_to_release]() mutable {
+      const HWND anchor_to_destroy =
+          state->transient_anchor.exchange(nullptr, std::memory_order_acq_rel);
+      if (registered_info != nullptr || guard_to_release || anchor_to_destroy != nullptr) {
+        auto release_fn = [registered_info, guard_to_release, anchor_to_destroy]() mutable {
           if (registered_info != nullptr) {
             registered_info->Release();
           }
           guard_to_release.reset();
+          if (anchor_to_destroy != nullptr && ::IsWindow(anchor_to_destroy)) {
+            ::DestroyWindow(anchor_to_destroy);
+          }
         };
         if (!post_to_ui_ || !post_to_ui_(std::move(release_fn))) {
           if (registered_info != nullptr) {
             registered_info->Release();
           }
           guard_to_release.reset();
+          if (anchor_to_destroy != nullptr && ::IsWindow(anchor_to_destroy)) {
+            ::DestroyWindow(anchor_to_destroy);
+          }
         }
       }
     };
@@ -991,7 +1049,7 @@ class WinRtHelloVerifier final : public HelloVerifier {
   });
   auto start_signal = std::make_shared<HelloStartSignalGuard>(state);
   auto start_task = [this, state, waiter_owner, owner, prompt_copy, generation,
-                     expected_generation, start_signal]() {
+                     expected_generation, allow_background, start_signal]() {
     HelloResultWaiter* waiter = waiter_owner.get();
     auto set_early = [&state](HelloVerifyStatus status) {
         state->early_status.store(status, std::memory_order_relaxed);
@@ -1025,11 +1083,20 @@ class WinRtHelloVerifier final : public HelloVerifier {
         }
       }
       effective_owner = PrepareHelloOwnerForForeground(effective_owner);
-      if (effective_owner == nullptr) {
+      if (effective_owner != nullptr) {
+        state->effective_owner.store(effective_owner, std::memory_order_release);
+      } else if (allow_background) {
+        HWND anchor = CreateTransientHelloAnchor();
+        if (anchor == nullptr) {
+          set_early(HelloVerifyStatus::kNotForeground);
+          return;
+        }
+        state->transient_anchor.store(anchor, std::memory_order_release);
+        effective_owner = anchor;
+      } else {
         set_early(HelloVerifyStatus::kNotForeground);
         return;
       }
-      state->effective_owner.store(effective_owner, std::memory_order_release);
 
       ComPtr<HelloAsyncOp> op;
       ComPtr<IUserConsentVerifierInterop> interop;
@@ -1408,7 +1475,8 @@ FileResult<std::vector<uint8_t>> WindowsSecureStore::Get(
     HWND owner,
     std::string_view account,
     std::string_view prompt,
-    std::optional<uint64_t> expected_auth_generation) {
+    std::optional<uint64_t> expected_auth_generation,
+    bool allow_background) {
   if (!IsValidAccount(account)) {
     return FileResult<std::vector<uint8_t>>::Err("invalidArgument");
   }
@@ -1456,7 +1524,7 @@ FileResult<std::vector<uint8_t>> WindowsSecureStore::Get(
       return FileResult<std::vector<uint8_t>>::Err("cancelled");
     }
     auto verified = MapHelloStatusToResult(
-        hello_->Verify(owner, *wide_prompt, gen_ptr, expected_gen));
+        hello_->Verify(owner, *wide_prompt, gen_ptr, expected_gen, allow_background));
     if (!verified.ok()) {
       return FileResult<std::vector<uint8_t>>::Err(verified.error->code, verified.error->system);
     }

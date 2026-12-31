@@ -1184,6 +1184,38 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(createdContexts.first?.evaluateCount ?? 0, 0)
   }
 
+  func testAllowBackgroundBiometricReadBypassesForegroundGateWhileDefaultStillRejects() async throws {
+    let dir = try makeIsolatedStoreDirectory()
+    let service = "tech.taicheng.keeva.contracts." + UUID().uuidString
+    var foreground = true
+    let store = SecureStore(
+      service: service,
+      makeContext: { RecordingBiometricContext(domainState: Data([9, 8, 7])) },
+      backend: MissingEntitlementKeychainBackend(),
+      storageDirectory: dir,
+      biometricStorage: InMemoryBiometricStorage(),
+      canPresentBiometrics: { foreground }
+    )
+    let account = "synthetic-external-headless"
+    let dek = Data(repeating: 0x3C, count: 32)
+    try await store.put(account, dek, policy: "biometricProtected", prompt: "Enroll")
+
+    foreground = false
+    do {
+      _ = try await store.get(account, prompt: "Foreground unlock")
+      XCTFail("Foreground interactive read must fail with notForeground when inactive")
+    } catch {
+      XCTAssertEqual((error as? SecureStore.Failure)?.kind, .notForeground)
+    }
+
+    let recovered = try await store.get(
+      account,
+      prompt: "External unlock",
+      allowBackground: true
+    )
+    XCTAssertEqual(recovered, dek)
+  }
+
   func testDataProtectionKeychainQueriesAndDuplicateHandling() async throws {
     var addedQueries: [[String: Any]] = []
     var copiedQueries: [[String: Any]] = []

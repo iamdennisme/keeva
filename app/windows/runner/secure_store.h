@@ -42,7 +42,9 @@ class HelloVerifier {
       HWND owner,
       std::wstring_view prompt,
       const std::atomic<uint64_t>* generation,
-      uint64_t expected_generation) {
+      uint64_t expected_generation,
+      bool allow_background = false) {
+    (void)allow_background;
     if (generation != nullptr &&
         generation->load(std::memory_order_acquire) != expected_generation) {
       return HelloVerifyStatus::kCancelled;
@@ -92,7 +94,8 @@ class WindowsSecureStore {
       HWND owner,
       std::string_view account,
       std::string_view prompt,
-      std::optional<uint64_t> expected_auth_generation = std::nullopt);
+      std::optional<uint64_t> expected_auth_generation = std::nullopt,
+      bool allow_background = false);
   FileResult<bool> Delete(std::string_view account);
   FileResult<std::vector<std::string>> List();
   void CancelPendingAuth();

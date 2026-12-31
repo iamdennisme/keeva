@@ -999,6 +999,7 @@ struct FakeHelloState {
   keeva::win::HelloVerifyStatus next_status = keeva::win::HelloVerifyStatus::kVerified;
   int verify_calls = 0;
   int cancel_calls = 0;
+  bool last_allow_background = false;
 };
 
 class FakeHelloVerifier final : public keeva::win::HelloVerifier {
@@ -1012,6 +1013,22 @@ class FakeHelloVerifier final : public keeva::win::HelloVerifier {
 
   keeva::win::HelloVerifyStatus Verify(HWND, std::wstring_view) override {
     ++state_->verify_calls;
+    state_->last_allow_background = false;
+    return state_->next_status;
+  }
+
+  keeva::win::HelloVerifyStatus Verify(
+      HWND,
+      std::wstring_view,
+      const std::atomic<uint64_t>* generation,
+      uint64_t expected_generation,
+      bool allow_background = false) override {
+    if (generation != nullptr &&
+        generation->load(std::memory_order_acquire) != expected_generation) {
+      return keeva::win::HelloVerifyStatus::kCancelled;
+    }
+    ++state_->verify_calls;
+    state_->last_allow_background = allow_background;
     return state_->next_status;
   }
 
@@ -1156,6 +1173,10 @@ void TestSecureStoreDekRecordsAndPolicies(const TempDir& dir) {
   CHECK(!unavailable_hello_get.ok() && unavailable_hello_get.error->code == "unavailable");
   CHECK(wrap_state.unwrap_calls == unwrap_before_unavailable_hello);
   hello_state.next_status = HelloVerifyStatus::kVerified;
+  auto bg_get = store.Get(nullptr, "quick-1", "External Unlock", std::nullopt, true);
+  CHECK(bg_get.ok() && *bg_get.value == dek1 && hello_state.last_allow_background);
+  auto fg_get = store.Get(nullptr, "quick-1", "Foreground Unlock");
+  CHECK(fg_get.ok() && *fg_get.value == dek1 && !hello_state.last_allow_background);
 
   wrap_state.available = false;
   auto unavailable_tpm_get = store.Get(nullptr, "quick-1", "Unlock");

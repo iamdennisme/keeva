@@ -1188,7 +1188,7 @@ void RustHost::CbKeychainPut(
 }
 
 void RustHost::CbKeychainGet(
-    void* user_data, uint64_t op_id, const char* account, bool, const char*) {
+    void* user_data, uint64_t op_id, const char* account, uint32_t, const char*) {
   auto* self = static_cast<RustHost*>(user_data);
   if (self == nullptr) return;
   auto acc = CopyCStr(account);

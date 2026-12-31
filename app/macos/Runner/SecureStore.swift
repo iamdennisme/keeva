@@ -98,14 +98,17 @@ final class SecureStore {
 
   private func authenticateBiometrics(
     using context: BiometricAuthContext,
-    prompt: String
+    prompt: String,
+    allowBackground: Bool = false
   ) async throws -> Data {
     guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       throw Failure(errSecInteractionNotAllowed)
     }
     try preflightBiometrics(using: context)
-    guard await canPresentBiometrics() else {
-      throw Failure.notForeground
+    if !allowBackground {
+      guard await canPresentBiometrics() else {
+        throw Failure.notForeground
+      }
     }
     try ensureContextActive(context)
     context.interactionNotAllowed = false
@@ -212,13 +215,16 @@ final class SecureStore {
   func get(
     _ account: String,
     prompt: String,
+    allowBackground: Bool = false,
     authGeneration expectedGeneration: UInt64? = nil
   ) async throws -> Data {
     let interactive = !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     return try await withContext(expectedGeneration: expectedGeneration) { context in
       if interactive, !isDPKUnavailable() {
-        guard await canPresentBiometrics() else {
-          throw Failure.notForeground
+        if !allowBackground {
+          guard await canPresentBiometrics() else {
+            throw Failure.notForeground
+          }
         }
         try ensureContextActive(context)
       }
@@ -251,7 +257,11 @@ final class SecureStore {
       }
 
       if biometricStorage.contains(service: service, account: account) {
-        let authenticatedDomainState = try await authenticateBiometrics(using: context, prompt: prompt)
+        let authenticatedDomainState = try await authenticateBiometrics(
+          using: context,
+          prompt: prompt,
+          allowBackground: allowBackground
+        )
         guard var entry = biometricStorage.get(service: service, account: account) else {
           throw Failure.notFound
         }

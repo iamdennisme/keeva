@@ -1583,16 +1583,18 @@ void AppHost::CbKeychainPut(void* user_data, uint64_t op_id, const char* account
 }
 
 void AppHost::CbKeychainGet(void* user_data, uint64_t op_id, const char* account,
-                            bool interactive, const char* prompt) {
+                            uint32_t interaction_mode, const char* prompt) {
   auto* self = static_cast<AppHost*>(user_data);
   const std::string acc_copy = SafeCString(account);
+  const bool interactive = interaction_mode != KEEVA_KEYCHAIN_INTERACTION_SILENT;
+  const bool allow_background = interaction_mode == KEEVA_KEYCHAIN_INTERACTION_EXTERNAL;
   const std::string prompt_copy = interactive ? SafeCString(prompt) : std::string();
   auto store = self->secure_store_;
   const HWND owner = self->AuthOwnerHwnd();
   const std::optional<uint64_t> auth_gen =
       store ? std::optional<uint64_t>(store->CurrentAuthGeneration()) : std::nullopt;
-  self->RunWorker([self, op_id, store, owner, auth_gen, acc_copy, prompt_copy]() {
-    auto res = store ? store->Get(owner, acc_copy, prompt_copy, auth_gen)
+  self->RunWorker([self, op_id, store, owner, auth_gen, allow_background, acc_copy, prompt_copy]() {
+    auto res = store ? store->Get(owner, acc_copy, prompt_copy, auth_gen, allow_background)
                      : FileResult<std::vector<uint8_t>>::Err("unavailable");
     if (!res.ok()) {
       self->CompleteOpError(op_id, *res.error);

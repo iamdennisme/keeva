@@ -261,7 +261,7 @@ class AppHost {
                             const uint8_t* bytes, size_t len, uint32_t policy,
                             const char* prompt);
   static void CbKeychainGet(void* user_data, uint64_t op_id, const char* account,
-                            bool interactive, const char* prompt);
+                            uint32_t interaction_mode, const char* prompt);
   static void CbKeychainDelete(void* user_data, uint64_t op_id, const char* account);
   static void CbKeychainList(void* user_data, uint64_t op_id);
   static void CbBiometricCapability(void* user_data, uint64_t op_id);
