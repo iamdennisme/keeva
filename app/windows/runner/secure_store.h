@@ -83,9 +83,9 @@ class WindowsSecureStore {
  public:
   WindowsSecureStore(
       std::wstring directory,
-      std::unique_ptr<KeyWrappingBackend> wrapper,
+      std::unique_ptr<KeyWrappingBackend> biometric_wrapper,
       std::unique_ptr<HelloVerifier> hello,
-      std::unique_ptr<KeyWrappingBackend> fallback_wrapper = nullptr);
+      std::unique_ptr<KeyWrappingBackend> device_unlocked_wrapper);
 
   static std::shared_ptr<WindowsSecureStore> CreateDefault(
       UiThreadPostFn post_to_ui = nullptr,
@@ -114,8 +114,8 @@ class WindowsSecureStore {
   std::wstring RecordPathForAccount(std::string_view account) const;
 
   std::wstring directory_;
-  std::unique_ptr<KeyWrappingBackend> wrapper_;
-  std::unique_ptr<KeyWrappingBackend> fallback_wrapper_;
+  std::unique_ptr<KeyWrappingBackend> biometric_wrapper_;
+  std::unique_ptr<KeyWrappingBackend> device_unlocked_wrapper_;
   std::unique_ptr<HelloVerifier> hello_;
   std::mutex io_mutex_;
   std::atomic<uint64_t> auth_generation_{0};

@@ -27,25 +27,14 @@ namespace keeva::win {
 namespace {
 
 // Thin wrapped-DEK record layout (little-endian; Rust owns payload encryption):
-//   Legacy v1 (byte[0] in {0, 1}, implicitly kBackendTpmCng):
-//     [0]            uint8_t  policy_tag   (0 = biometricProtected, 1 = deviceUnlocked)
-//     [1..5]         uint32_t wrapped_len  (1..kMaxWrappedDekBytes)
-//     [5..5+W]       uint8_t  wrapped_dek[W]
-//     [5+W..9+W]     uint32_t account_len  (1..kMaxAccountBytes)
-//     [9+W..9+W+A]   uint8_t  account_utf8[A]
-//   v2 (byte[0] == 2):
-//     [0]            uint8_t  format_tag   (2)
-//     [1]            uint8_t  policy_tag   (0 = biometricProtected, 1 = deviceUnlocked)
-//     [2]            uint8_t  backend_tag  (0 = tpmCng, 1 = dpapi; dpapi forbids biometricProtected)
-//     [3..7]         uint32_t wrapped_len  (1..kMaxWrappedDekBytes)
-//     [7..7+W]       uint8_t  wrapped_dek[W]
-//     [7+W..11+W]    uint32_t account_len  (1..kMaxAccountBytes)
-//     [11+W..11+W+A] uint8_t  account_utf8[A]
+//   [0]            uint8_t  policy_tag   (0 = biometricProtected -> TPM CNG,
+//                                         1 = deviceUnlocked     -> DPAPI)
+//   [1..5]         uint32_t wrapped_len  (1..kMaxWrappedDekBytes)
+//   [5..5+W]       uint8_t  wrapped_dek[W]
+//   [5+W..9+W]     uint32_t account_len  (1..kMaxAccountBytes)
+//   [9+W..9+W+A]   uint8_t  account_utf8[A]
 constexpr uint8_t kPolicyBiometricProtected = 0;
 constexpr uint8_t kPolicyDeviceUnlocked = 1;
-constexpr uint8_t kRecordFormatV2 = 2;
-constexpr uint8_t kBackendTpmCng = 0;
-constexpr uint8_t kBackendDpapi = 1;
 constexpr size_t kDekBytes = 32;
 constexpr size_t kMaxAccountBytes = 512;
 constexpr size_t kMaxWrappedDekBytes = 16ULL * 1024ULL;
@@ -289,9 +278,32 @@ bool CreateDirectoryHierarchy(const std::wstring& dir) {
 }
 
 FileResult<bool> EnsureUserOnlyDirectory(const std::wstring& dir) {
-  if (!CreateDirectoryHierarchy(dir)) {
-    return FileResult<bool>::Err("failed", Win32Error(::GetLastError()));
+  if (dir.empty()) {
+    return FileResult<bool>::Err("failed");
   }
+  const DWORD existing_attrs = ::GetFileAttributesW(dir.c_str());
+  if (existing_attrs != INVALID_FILE_ATTRIBUTES) {
+    if ((existing_attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+      return FileResult<bool>::Ok(true);
+    }
+    return FileResult<bool>::Err("failed");
+  }
+  const DWORD attr_err = ::GetLastError();
+  if (attr_err != ERROR_FILE_NOT_FOUND && attr_err != ERROR_PATH_NOT_FOUND) {
+    return FileResult<bool>::Err("failed", Win32Error(attr_err));
+  }
+
+  const size_t sep = dir.find_last_of(L"\\/");
+  if (sep != std::wstring::npos && sep > 0) {
+    std::wstring parent = dir.substr(0, sep);
+    if (parent.size() == 2 && parent[1] == L':') {
+      parent.push_back(L'\\');
+    }
+    if (!CreateDirectoryHierarchy(parent)) {
+      return FileResult<bool>::Err("failed", Win32Error(::GetLastError()));
+    }
+  }
+
   auto sid = CurrentUserSidString();
   if (!sid.ok()) {
     return FileResult<bool>::Err("failed", sid.error->system);
@@ -305,20 +317,29 @@ FileResult<bool> EnsureUserOnlyDirectory(const std::wstring& dir) {
   }
   LocalFreeGuard sd_guard{raw_sd};
 
-  BOOL dacl_present = FALSE;
-  BOOL dacl_defaulted = FALSE;
-  PACL dacl = nullptr;
-  if (!::GetSecurityDescriptorDacl(raw_sd, &dacl_present, &dacl, &dacl_defaulted) ||
-      !dacl_present || dacl == nullptr) {
-    return FileResult<bool>::Err("failed", Win32Error(::GetLastError()));
-  }
-  const BOOL applied = ::SetFileSecurityW(dir.c_str(), DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, raw_sd);
-  if (!applied) {
-    // Non-fatal if filesystem (e.g. FAT) lacks ACLs, but still allow NTFS/ReFS success.
+  SECURITY_ATTRIBUTES sa{};
+  sa.nLength = sizeof(sa);
+  sa.lpSecurityDescriptor = raw_sd;
+  sa.bInheritHandle = FALSE;
+
+  if (!::CreateDirectoryW(dir.c_str(), &sa)) {
     const DWORD err = ::GetLastError();
-    if (err != ERROR_NOT_SUPPORTED && err != ERROR_INVALID_FUNCTION) {
+    if (err == ERROR_ALREADY_EXISTS) {
+      const DWORD retry_attrs = ::GetFileAttributesW(dir.c_str());
+      if (retry_attrs != INVALID_FILE_ATTRIBUTES &&
+          (retry_attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+        return FileResult<bool>::Ok(true);
+      }
       return FileResult<bool>::Err("failed", Win32Error(err));
     }
+    if (err == ERROR_NOT_SUPPORTED || err == ERROR_INVALID_FUNCTION) {
+      if (!::CreateDirectoryW(dir.c_str(), nullptr) &&
+          ::GetLastError() != ERROR_ALREADY_EXISTS) {
+        return FileResult<bool>::Err("failed", Win32Error(::GetLastError()));
+      }
+      return FileResult<bool>::Ok(true);
+    }
+    return FileResult<bool>::Err("failed", Win32Error(err));
   }
   return FileResult<bool>::Ok(true);
 }
@@ -420,38 +441,14 @@ FileResult<std::vector<uint8_t>> ReadRecordFile(const std::wstring& path) {
 bool ParseDekRecord(
     const std::vector<uint8_t>& file_bytes,
     uint8_t* out_policy_byte,
-    uint8_t* out_backend_tag,
     std::vector<uint8_t>* out_wrapped_dek,
     std::string* out_account) {
-  if (file_bytes.empty()) {
+  if (file_bytes.size() < 1 + 4 + 4) {
     return false;
   }
   size_t offset = 0;
-  uint8_t policy_byte = 0;
-  uint8_t backend_tag = kBackendTpmCng;
-  const uint8_t first = file_bytes[offset++];
-  if (first == kPolicyBiometricProtected || first == kPolicyDeviceUnlocked) {
-    if (file_bytes.size() < 1 + 4 + 4) {
-      return false;
-    }
-    policy_byte = first;
-    backend_tag = kBackendTpmCng;
-  } else if (first == kRecordFormatV2) {
-    if (file_bytes.size() < 3 + 4 + 4) {
-      return false;
-    }
-    policy_byte = file_bytes[offset++];
-    backend_tag = file_bytes[offset++];
-    if (policy_byte != kPolicyBiometricProtected && policy_byte != kPolicyDeviceUnlocked) {
-      return false;
-    }
-    if (backend_tag != kBackendTpmCng && backend_tag != kBackendDpapi) {
-      return false;
-    }
-    if (policy_byte == kPolicyBiometricProtected && backend_tag == kBackendDpapi) {
-      return false;
-    }
-  } else {
+  const uint8_t policy_byte = file_bytes[offset++];
+  if (policy_byte != kPolicyBiometricProtected && policy_byte != kPolicyDeviceUnlocked) {
     return false;
   }
   uint32_t wrapped_len = 0;
@@ -474,9 +471,6 @@ bool ParseDekRecord(
   }
   if (out_policy_byte != nullptr) {
     *out_policy_byte = policy_byte;
-  }
-  if (out_backend_tag != nullptr) {
-    *out_backend_tag = backend_tag;
   }
   if (out_wrapped_dek != nullptr) {
     out_wrapped_dek->assign(
@@ -1523,12 +1517,12 @@ std::unique_ptr<HelloVerifier> CreateWinRtHelloVerifier(
 
 WindowsSecureStore::WindowsSecureStore(
     std::wstring directory,
-    std::unique_ptr<KeyWrappingBackend> wrapper,
+    std::unique_ptr<KeyWrappingBackend> biometric_wrapper,
     std::unique_ptr<HelloVerifier> hello,
-    std::unique_ptr<KeyWrappingBackend> fallback_wrapper)
+    std::unique_ptr<KeyWrappingBackend> device_unlocked_wrapper)
     : directory_(std::move(directory)),
-      wrapper_(std::move(wrapper)),
-      fallback_wrapper_(std::move(fallback_wrapper)),
+      biometric_wrapper_(std::move(biometric_wrapper)),
+      device_unlocked_wrapper_(std::move(device_unlocked_wrapper)),
       hello_(std::move(hello)) {}
 
 std::shared_ptr<WindowsSecureStore> WindowsSecureStore::CreateDefault(
@@ -1550,10 +1544,10 @@ std::wstring WindowsSecureStore::RecordPathForAccount(std::string_view account) 
 }
 
 std::string WindowsSecureStore::BiometricCapability() {
-  if (!wrapper_ || !hello_) {
+  if (!biometric_wrapper_ || !hello_) {
     return "";
   }
-  if (wrapper_->IsAvailable() && hello_->IsAvailable()) {
+  if (biometric_wrapper_->IsAvailable() && hello_->IsAvailable()) {
     return "windowsHello";
   }
   return "";
@@ -1587,12 +1581,11 @@ FileResult<bool> WindowsSecureStore::Put(
   }
   const std::string wrap_context = BuildWrapContext(policy_byte, account);
   auto wrapped = FileResult<std::vector<uint8_t>>::Err("unavailable");
-  uint8_t backend_tag = kBackendTpmCng;
   if (policy_byte == kPolicyBiometricProtected) {
-    if (!wrapper_) {
+    if (!biometric_wrapper_) {
       return FileResult<bool>::Err("unavailable");
     }
-    auto avail = wrapper_->CheckAvailability();
+    auto avail = biometric_wrapper_->CheckAvailability();
     if (!avail.ok()) {
       return avail;
     }
@@ -1616,28 +1609,12 @@ FileResult<bool> WindowsSecureStore::Put(
     if (!verified.ok()) {
       return verified;
     }
-    wrapped = wrapper_->WrapKey(bytes, wrap_context);
-    backend_tag = kBackendTpmCng;
+    wrapped = biometric_wrapper_->WrapKey(bytes, wrap_context);
   } else {
-    auto primary = wrapper_ ? wrapper_->WrapKey(bytes, wrap_context)
-                            : FileResult<std::vector<uint8_t>>::Err("unavailable");
-    if (primary.ok()) {
-      wrapped = std::move(primary);
-      backend_tag = kBackendTpmCng;
-    } else if (primary.error->code == "unavailable" && fallback_wrapper_) {
-      auto fallback = fallback_wrapper_->WrapKey(bytes, wrap_context);
-      if (fallback.ok()) {
-        wrapped = std::move(fallback);
-        backend_tag = kBackendDpapi;
-      } else {
-        if (!fallback.error->system.has_value() && primary.error->system.has_value()) {
-          fallback.error->system = primary.error->system;
-        }
-        return FileResult<bool>::Err(fallback.error->code, fallback.error->system);
-      }
-    } else {
-      return FileResult<bool>::Err(primary.error->code, primary.error->system);
+    if (!device_unlocked_wrapper_) {
+      return FileResult<bool>::Err("unavailable");
     }
+    wrapped = device_unlocked_wrapper_->WrapKey(bytes, wrap_context);
   }
   if (!wrapped.ok()) {
     return FileResult<bool>::Err(wrapped.error->code, wrapped.error->system);
@@ -1648,15 +1625,8 @@ FileResult<bool> WindowsSecureStore::Put(
 
   std::vector<uint8_t> record;
   ByteBufferWiper record_wiper{&record};
-  if (backend_tag == kBackendTpmCng) {
-    record.reserve(1 + 4 + wrapped.value->size() + 4 + account.size());
-    record.push_back(policy_byte);
-  } else {
-    record.reserve(3 + 4 + wrapped.value->size() + 4 + account.size());
-    record.push_back(kRecordFormatV2);
-    record.push_back(policy_byte);
-    record.push_back(backend_tag);
-  }
+  record.reserve(1 + 4 + wrapped.value->size() + 4 + account.size());
+  record.push_back(policy_byte);
   AppendU32Le(record, static_cast<uint32_t>(wrapped.value->size()));
   record.insert(record.end(), wrapped.value->begin(), wrapped.value->end());
   AppendU32Le(record, static_cast<uint32_t>(account.size()));
@@ -1695,10 +1665,9 @@ FileResult<std::vector<uint8_t>> WindowsSecureStore::Get(
   const auto& raw = *raw_res.value;
 
   uint8_t policy_byte = 0;
-  uint8_t backend_tag = kBackendTpmCng;
   std::vector<uint8_t> wrapped_dek;
   std::string record_account;
-  if (!ParseDekRecord(raw, &policy_byte, &backend_tag, &wrapped_dek, &record_account) ||
+  if (!ParseDekRecord(raw, &policy_byte, &wrapped_dek, &record_account) ||
       record_account != account) {
     return FileResult<std::vector<uint8_t>>::Err("failed");
   }
@@ -1731,23 +1700,13 @@ FileResult<std::vector<uint8_t>> WindowsSecureStore::Get(
   }
 
   const std::string wrap_context = BuildWrapContext(policy_byte, account);
-  FileResult<std::vector<uint8_t>> dek = FileResult<std::vector<uint8_t>>::Err("failed");
-  if (backend_tag == kBackendTpmCng) {
-    if (!wrapper_) {
-      return FileResult<std::vector<uint8_t>>::Err("unavailable");
-    }
-    dek = wrapper_->UnwrapKey(wrapped_dek, wrap_context);
-  } else if (backend_tag == kBackendDpapi) {
-    if (policy_byte != kPolicyDeviceUnlocked) {
-      return FileResult<std::vector<uint8_t>>::Err("failed");
-    }
-    if (!fallback_wrapper_) {
-      return FileResult<std::vector<uint8_t>>::Err("unavailable");
-    }
-    dek = fallback_wrapper_->UnwrapKey(wrapped_dek, wrap_context);
-  } else {
-    return FileResult<std::vector<uint8_t>>::Err("failed");
+  KeyWrappingBackend* backend =
+      policy_byte == kPolicyBiometricProtected ? biometric_wrapper_.get()
+                                               : device_unlocked_wrapper_.get();
+  if (backend == nullptr) {
+    return FileResult<std::vector<uint8_t>>::Err("unavailable");
   }
+  auto dek = backend->UnwrapKey(wrapped_dek, wrap_context);
   if (!dek.ok()) {
     return FileResult<std::vector<uint8_t>>::Err(dek.error->code, dek.error->system);
   }
@@ -1826,7 +1785,7 @@ FileResult<std::vector<std::string>> WindowsSecureStore::List() {
     }
     ByteBufferWiper wiper{&*file_res.value};
     std::string account;
-    if (ParseDekRecord(*file_res.value, nullptr, nullptr, nullptr, &account)) {
+    if (ParseDekRecord(*file_res.value, nullptr, nullptr, &account)) {
       accounts.insert(std::move(account));
     } else {
       LogCorruptRecord(find_data.cFileName, "invalid record");
