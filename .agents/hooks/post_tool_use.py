@@ -12,6 +12,7 @@ from check_arch import ARCH_PATHS  # noqa: E402
 
 CHECK_TIMEOUT = 5
 SELF_TEST_TIMEOUT = 20
+MACOS_INSTALLER_SELF_TEST = 'tools/tests/test_check_macos_installer.py'
 TOKEN_FILES = frozenset({
     'design/tokens.json',
     'design/glyphs.json',
@@ -124,21 +125,42 @@ def applicable_checks(paths, include_tokens=True):
     elif architecture:
         checks.append(('architecture', [sys.executable, '-B', 'tools/check_arch.py', *architecture]))
 
-    if any(
-        p.endswith('.py') and (p.startswith('tools/') or Path(p).parent.as_posix() == '.agents/hooks')
-        for p in relative
-    ):
-        checks.append((
-            'self-tests',
-            [sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_check_*.py'],
-        ))
+    tool_py = [
+        p for p in relative
+        if p.endswith('.py') and (p.startswith('tools/') or Path(p).parent.as_posix() == '.agents/hooks')
+    ]
+    if tool_py:
+        touches_macos_installer = [
+            p for p in tool_py
+            if p.startswith('tools/macos/') or p == MACOS_INSTALLER_SELF_TEST
+        ]
+        touches_other_tools = [p for p in tool_py if p not in touches_macos_installer]
+        tests_dir = ROOT / 'tools/tests'
+        if touches_other_tools:
+            fast_tests = sorted(
+                p.relative_to(ROOT).as_posix()
+                for p in tests_dir.glob('test_check_*.py')
+                if p.relative_to(ROOT).as_posix() != MACOS_INSTALLER_SELF_TEST
+            ) if tests_dir.is_dir() else []
+            if fast_tests:
+                checks.append(('self-tests', [sys.executable, '-B', '-m', 'unittest', *fast_tests]))
+            elif not tests_dir.is_dir():
+                checks.append((
+                    'self-tests',
+                    [sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_check_*.py'],
+                ))
+        if touches_macos_installer and (ROOT / MACOS_INSTALLER_SELF_TEST).is_file():
+            checks.append((
+                'self-tests-macos',
+                [sys.executable, '-B', '-m', 'unittest', MACOS_INSTALLER_SELF_TEST],
+            ))
     return checks
 
 
 def run_fast_checks(paths, include_tokens=True):
     failures = []
     for label, command in applicable_checks(paths, include_tokens=include_tokens):
-        timeout = SELF_TEST_TIMEOUT if label == 'self-tests' else CHECK_TIMEOUT
+        timeout = SELF_TEST_TIMEOUT if label.startswith('self-tests') else CHECK_TIMEOUT
         try:
             result = subprocess.run(
                 command,

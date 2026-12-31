@@ -1474,22 +1474,49 @@ class PostToolUseHookTest(unittest.TestCase):
                 tok_checks = dict(post_tool_use.applicable_checks([token_out], include_tokens=True))
                 self.assertIn('tokens', tok_checks)
 
+                tool_test_py = _write(tmp, 'tools/tests/test_check_ui.py', '')
+                macos_test_py = _write(tmp, 'tools/tests/test_check_macos_installer.py', '')
+                macos_tool_py = _write(tmp, 'tools/macos/package.py', '')
+
                 py_checks = dict(post_tool_use.applicable_checks([hook_py]))
                 self.assertEqual(
                     py_checks['self-tests'],
-                    [sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_check_*.py'],
+                    [sys.executable, '-B', '-m', 'unittest', 'tools/tests/test_check_ui.py'],
                 )
-                tool_test_py = _write(tmp, 'tools/tests/test_check_ui.py', '')
+                self.assertNotIn('self-tests-macos', py_checks)
+
                 tool_test_checks = dict(post_tool_use.applicable_checks([tool_test_py]))
                 self.assertEqual(
                     tool_test_checks['self-tests'],
-                    [sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_check_*.py'],
+                    [sys.executable, '-B', '-m', 'unittest', 'tools/tests/test_check_ui.py'],
                 )
+                self.assertNotIn('self-tests-macos', tool_test_checks)
+
+                macos_checks = dict(post_tool_use.applicable_checks([macos_tool_py]))
+                self.assertNotIn('self-tests', macos_checks)
+                self.assertEqual(
+                    macos_checks['self-tests-macos'],
+                    [sys.executable, '-B', '-m', 'unittest', 'tools/tests/test_check_macos_installer.py'],
+                )
+
+                macos_test_checks = dict(post_tool_use.applicable_checks([macos_test_py]))
+                self.assertNotIn('self-tests', macos_test_checks)
+                self.assertEqual(
+                    macos_test_checks['self-tests-macos'],
+                    [sys.executable, '-B', '-m', 'unittest', 'tools/tests/test_check_macos_installer.py'],
+                )
+
+                both_checks = dict(post_tool_use.applicable_checks([hook_py, macos_tool_py]))
+                self.assertIn('self-tests', both_checks)
+                self.assertIn('self-tests-macos', both_checks)
                 with mock.patch.object(
                     post_tool_use.subprocess, 'run',
                     return_value=subprocess.CompletedProcess([], 0, stdout='', stderr=''),
                 ) as run_mock:
                     self.assertEqual(post_tool_use.run_fast_checks([hook_py]), [])
+                    self.assertEqual(run_mock.call_args.kwargs['timeout'], 20)
+                    run_mock.reset_mock()
+                    self.assertEqual(post_tool_use.run_fast_checks([macos_tool_py]), [])
                     self.assertEqual(run_mock.call_args.kwargs['timeout'], 20)
                     run_mock.reset_mock()
                     self.assertEqual(post_tool_use.run_fast_checks([token_out]), [])
