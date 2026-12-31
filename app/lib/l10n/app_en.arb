@@ -687,6 +687,19 @@
   "autofillRefreshing": "Refreshing…",
   "autofillNoAuthorizedExtensions": "No authorized extensions",
   "autofillIssueSecureStore": "Unable to access system secure storage",
+  "autofillIssueIdentityUnreadable": "Unable to read saved browser connection identity",
+  "autofillResetConnectionAction": "Reset connection",
+  "autofillResetConnectionConfirmTitle": "Reset browser connection?",
+  "autofillResetConnectionConfirmDetail": "This deletes the unreadable local connection identity and generates a new one. Paired browser extensions will need to be paired again.",
+  "autofillRememberAppTitle": "Link this app",
+  "autofillRememberAppSubtitle": "Auto-match {appId} next time",
+  "@autofillRememberAppSubtitle": {
+    "placeholders": {
+      "appId": {
+        "type": "String"
+      }
+    }
+  },
   "autofillIssueStartFailed": "Autofill service failed to start",
   "autofillIssueConnectFailed": "Unable to connect to autofill service",
   "autofillAndroidOpenFailed": "Unable to open. Enable it in system settings.",

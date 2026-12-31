@@ -514,6 +514,16 @@ class _AutofillSettingsState extends State<AutofillSettings>
                 tone: KNoticeTone.error,
                 body: _issueText(l10n, view, issue),
                 actions: [
+                  if (issue == AutofillIssueView.identityUnreadable)
+                    KButton(
+                      l10n.autofillResetConnectionAction,
+                      key: const Key('autofill-reset-identity'),
+                      kind: KButtonKind.danger,
+                      layout: KButtonLayout.compact,
+                      capsule: true,
+                      busy: busy,
+                      onPressed: busy ? null : _confirmResetIdentity,
+                    ),
                   KButton(
                     l10n.commonRetry,
                     key: const Key('autofill-retry'),
@@ -844,12 +854,30 @@ class _AutofillSettingsState extends State<AutofillSettings>
     );
   }
 
+  Future<void> _confirmResetIdentity() async {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    final confirmed = await _confirmation.ask(
+      context,
+      title: l10n.autofillResetConnectionConfirmTitle,
+      detail: l10n.autofillResetConnectionConfirmDetail,
+      action: l10n.autofillResetConnectionAction,
+      danger: true,
+    );
+    if (confirmed && mounted) {
+      await _run(autofillResetIdentity);
+    }
+  }
+
   String _issueText(
     AppLocalizations l10n,
     AutofillView view,
     AutofillIssueView issue,
   ) => switch (issue) {
-    AutofillIssueView.secureStore => l10n.autofillIssueSecureStore,
+    AutofillIssueView.secureStoreUnavailable => l10n.autofillIssueSecureStore,
+    AutofillIssueView.identityUnreadable =>
+      l10n.autofillIssueIdentityUnreadable,
     AutofillIssueView.connection =>
       view.enabled && !view.listening
           ? l10n.autofillIssueStartFailed

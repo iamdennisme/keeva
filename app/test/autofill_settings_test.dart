@@ -79,6 +79,10 @@ class _Settings extends AccessFixture {
   @override
   Future<void> crateApiAutofillAutofillRevokeClient({required String id}) =>
       _reply('revoke $id');
+
+  @override
+  Future<void> crateApiAutofillAutofillResetIdentity() =>
+      _reply('resetIdentity');
 }
 
 class _Platform extends PlatformChannel {}
@@ -1085,6 +1089,37 @@ void main() {
       expect(find.text('服务未启动'), findsOneWidget);
       expect(find.text('自动填充服务未能启动'), findsNothing);
       expect(find.text('已授权'), findsNothing);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    }),
+  );
+
+  testWidgets(
+    '身份记录不可读时提供重置连接确认并触发 autofillResetIdentity',
+    (t) async {
+      api.view = _view(
+        enabled: true,
+        issue: AutofillIssueView.identityUnreadable,
+      );
+      await open(t);
+      expect(find.text('无法读取已保存的浏览器连接身份'), findsOneWidget);
+      expect(settingsKey('autofill-reset-identity'), findsOneWidget);
+      expect(settingsKey('autofill-retry'), findsOneWidget);
+
+      await tapSettings(t, 'autofill-reset-identity');
+      expect(find.byType(KConfirmation), findsOneWidget);
+      await choose(t, '取消');
+      expect(api.calls, isEmpty);
+
+      api.replyView = _view(enabled: true, listening: true);
+      await tapSettings(t, 'autofill-reset-identity');
+      await choose(t, '重置连接');
+      expect(api.calls, ['resetIdentity']);
+      expect(settingsKey('autofill-reset-identity'), findsNothing);
+      expect(settingsKey('autofill-retry'), findsNothing);
     },
     variant: TargetPlatformVariant({
       TargetPlatform.macOS,

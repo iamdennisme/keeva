@@ -114,17 +114,20 @@ class SystemFillCompletion {
     this.status, {
     this.targetLabel,
     this.entryTitle,
+    this.rememberAppId,
     this.error,
   });
 
   const SystemFillCompletion.failed({this.error})
     : status = SystemFillStatus.failed,
       targetLabel = null,
-      entryTitle = null;
+      entryTitle = null,
+      rememberAppId = null;
 
   final SystemFillStatus status;
   final String? targetLabel;
   final String? entryTitle;
+  final String? rememberAppId;
   final String? error;
 
   bool get isDone => status == SystemFillStatus.done;
@@ -152,6 +155,7 @@ class SystemFillCompletion {
       status,
       targetLabel: raw['targetLabel'] as String?,
       entryTitle: raw['entryTitle'] as String?,
+      rememberAppId: raw['rememberAppId'] as String?,
       error: errorCode,
     );
   }
@@ -337,6 +341,7 @@ class AndroidFillBridge {
     String? title,
     String? username,
     bool confirmed = false,
+    bool rememberApp = false,
   }) async {
     try {
       final raw = await _channel.invokeMapMethod<Object?, Object?>(
@@ -346,6 +351,7 @@ class AndroidFillBridge {
           'title': title,
           'username': username,
           'confirmed': confirmed,
+          'rememberApp': rememberApp,
         },
       );
       return SystemFillCompletion._parse(raw);

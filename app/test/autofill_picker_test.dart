@@ -386,6 +386,69 @@ void main() {
     expect(args['confirmed'], isTrue);
   });
 
+  testWidgets('原生应用手动确认弹窗支持勾选关联应用并透传 rememberApp', (tester) async {
+    api.phase = AccessPhase.unlocked;
+    api.onSystemAutofillQuery = (query) =>
+        SystemAutofillQueryResultView.candidates(
+          targetLabel: 'cn.gov.chinatax.gt4.app',
+          showAppSearch: true,
+          items: [
+            if (query.search == 'tax')
+              const SystemAutofillCandidateView(
+                entryToken: 'tok-tax',
+                title: 'Tax Entry',
+                username: 'alice',
+                primaryDisplay: 'Tax Entry',
+                secondaryDisplay: 'alice',
+                hasTotp: false,
+                matchLevel: SystemAutofillMatchLevelView.manual,
+                requiresConfirmation: true,
+                rememberAppId: 'cn.gov.chinatax.gt4.app',
+              ),
+          ],
+        );
+    final mounted = await mount(
+      tester,
+      onBridge: (call) {
+        if (call.method != 'completeFill') return null;
+        final args = call.arguments as Map<Object?, Object?>;
+        if (args['confirmed'] == true) return {'status': 'done'};
+        return {
+          'status': 'needsConfirmation',
+          'targetLabel': 'cn.gov.chinatax.gt4.app',
+          'entryTitle': 'Tax Entry',
+          'rememberAppId': 'cn.gov.chinatax.gt4.app',
+        };
+      },
+    );
+
+    await tester.enterText(find.byKey(const Key('autofill-search')), 'tax');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('autofill-candidate-tok-tax')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('autofill-remember-app')), findsOneWidget);
+    expect(find.text('同时关联此应用'), findsOneWidget);
+    expect(find.text('下次自动匹配 cn.gov.chinatax.gt4.app'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('autofill-remember-app')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(KConfirmation),
+        matching: find.text('确认填充'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final confirmedCall = mounted.bridgeCalls.last;
+    final args = confirmedCall.arguments as Map<Object?, Object?>;
+    expect(args['confirmed'], isTrue);
+    expect(args['rememberApp'], isTrue);
+  });
+
   testWidgets('令牌过期时提示并自动重新匹配', (tester) async {
     api.phase = AccessPhase.unlocked;
     var generation = 0;

@@ -600,21 +600,54 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
     }
   }
 
+  Future<({bool accepted, bool rememberApp})> _askFillConfirmation({
+    required String subject,
+    required String target,
+    required String? rememberAppId,
+  }) async {
+    final trimmedAppId = rememberAppId?.trim() ?? '';
+    var rememberApp = false;
+    final accepted = await _confirmation.ask(
+      context,
+      title: _l10n.autofillConfirmTitle,
+      subject: subject,
+      detail: _l10n.autofillConfirmDetail(target),
+      content: trimmedAppId.isEmpty
+          ? null
+          : StatefulBuilder(
+              builder: (context, setModalState) {
+                final ui = KUi.of(context);
+                return KSwitchRow(
+                  key: const Key('autofill-remember-app'),
+                  fill: ui.colors.container,
+                  compact: true,
+                  title: _l10n.autofillRememberAppTitle,
+                  subtitle: _l10n.autofillRememberAppSubtitle(trimmedAppId),
+                  value: rememberApp,
+                  onChanged: (value) =>
+                      setModalState(() => rememberApp = value),
+                );
+              },
+            ),
+      action: _l10n.autofillConfirmAction,
+    );
+    return (accepted: accepted, rememberApp: accepted && rememberApp);
+  }
+
   Future<void> _selectCandidate(SystemAutofillCandidateView item) async {
     if (_busy) return;
     final generation = _requestGeneration;
     if (widget.request.mode == 'credential_auth') {
       final confirmed = item.requiresConfirmation;
+      var rememberApp = false;
       if (confirmed) {
-        final target = _displayTarget();
-        final accepted = await _confirmation.ask(
-          context,
-          title: _l10n.autofillConfirmTitle,
+        final decision = await _askFillConfirmation(
           subject: autofillCandidatePrimaryLabel(item, l10n: _l10n),
-          detail: _l10n.autofillConfirmDetail(target),
-          action: _l10n.autofillConfirmAction,
+          target: _displayTarget(),
+          rememberAppId: item.rememberAppId,
         );
-        if (!_isActiveGeneration(generation) || !accepted) return;
+        if (!_isActiveGeneration(generation) || !decision.accepted) return;
+        rememberApp = decision.rememberApp;
       }
       await _releaseCandidateToken(
         item.entryToken,
@@ -622,6 +655,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
         title: item.title,
         username: item.username,
         confirmed: confirmed,
+        rememberApp: rememberApp,
       );
       return;
     }
@@ -634,6 +668,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
     String? title,
     String? username,
     bool confirmed = false,
+    bool rememberApp = false,
   }) async {
     if (_busy || !_isActiveGeneration(generation)) return;
     setState(() => _busy = true);
@@ -642,6 +677,7 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
       title: title,
       username: username,
       confirmed: confirmed,
+      rememberApp: rememberApp,
     );
     if (!_isActiveGeneration(generation)) return;
     await _handleCompletion(
@@ -665,23 +701,20 @@ class _AutofillFlowPageState extends State<AutofillFlowPage>
         if (_isActiveGeneration(generation)) setState(() => _busy = false);
       case SystemFillStatus.needsConfirmation:
         setState(() => _busy = false);
-        final accepted = await _confirmation.ask(
-          context,
-          title: _l10n.autofillConfirmTitle,
+        final decision = await _askFillConfirmation(
           subject: completion.entryTitle ?? title ?? '',
-          detail: _l10n.autofillConfirmDetail(
-            completion.targetLabel ?? _displayTarget(),
-          ),
-          action: _l10n.autofillConfirmAction,
+          target: completion.targetLabel ?? _displayTarget(),
+          rememberAppId: completion.rememberAppId,
         );
         if (!_isActiveGeneration(generation)) return;
-        if (accepted) {
+        if (decision.accepted) {
           await _releaseCandidateToken(
             entryToken,
             generation: generation,
             title: title,
             username: username,
             confirmed: true,
+            rememberApp: decision.rememberApp,
           );
         } else {
           _runQuery(generation);
