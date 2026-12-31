@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'autofill.dart';
+import 'migration.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -355,6 +356,9 @@ class LibrarySettingsView {
   final PlatformInt64? historyMaxItems;
   final PlatformInt64? historyMaxSize;
   final bool recycleEnabled;
+  final KdbxVersionView kdbxVersion;
+  final KdbxVersionView? upgradeTarget;
+  final KdfKindView kdfKind;
   final BigInt? pendingSettingsReadback;
   final BigInt? pendingCredentialsReadback;
 
@@ -364,6 +368,9 @@ class LibrarySettingsView {
     this.historyMaxItems,
     this.historyMaxSize,
     required this.recycleEnabled,
+    required this.kdbxVersion,
+    this.upgradeTarget,
+    required this.kdfKind,
     this.pendingSettingsReadback,
     this.pendingCredentialsReadback,
   });
@@ -375,6 +382,9 @@ class LibrarySettingsView {
       historyMaxItems.hashCode ^
       historyMaxSize.hashCode ^
       recycleEnabled.hashCode ^
+      kdbxVersion.hashCode ^
+      upgradeTarget.hashCode ^
+      kdfKind.hashCode ^
       pendingSettingsReadback.hashCode ^
       pendingCredentialsReadback.hashCode;
 
@@ -388,6 +398,9 @@ class LibrarySettingsView {
           historyMaxItems == other.historyMaxItems &&
           historyMaxSize == other.historyMaxSize &&
           recycleEnabled == other.recycleEnabled &&
+          kdbxVersion == other.kdbxVersion &&
+          upgradeTarget == other.upgradeTarget &&
+          kdfKind == other.kdfKind &&
           pendingSettingsReadback == other.pendingSettingsReadback &&
           pendingCredentialsReadback == other.pendingCredentialsReadback;
 }

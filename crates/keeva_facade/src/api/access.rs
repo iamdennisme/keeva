@@ -125,6 +125,7 @@ pub struct AccessView {
     pub actions: Vec<AccessAction>,
     pub recovery: Option<AccessRecoveryView>,
     pub issue: Option<AccessIssue>,
+    pub pending_migration: Option<super::migration::MigrationOfferView>,
     pub auto_quick_unlock_ready: bool,
 }
 
@@ -225,6 +226,7 @@ impl From<domain::AccessView> for AccessView {
                 .collect(),
             recovery: view.recovery.map(Into::into),
             issue: view.issue.map(Into::into),
+            pending_migration: view.pending_migration.map(Into::into),
             auto_quick_unlock_ready: view.auto_quick_unlock_ready,
         }
     }
@@ -519,6 +521,7 @@ mod drop_context_tests {
                 ],
             }),
             issue: None,
+            pending_migration: None,
             auto_quick_unlock_ready: false,
         };
         let mapped = AccessView::from(view);

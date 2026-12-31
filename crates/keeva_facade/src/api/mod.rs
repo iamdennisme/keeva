@@ -40,6 +40,7 @@ pub mod diagnostics;
 pub mod fill_policy;
 pub mod generator;
 pub mod menu;
+pub mod migration;
 pub mod passkey;
 pub mod remote;
 pub mod session;

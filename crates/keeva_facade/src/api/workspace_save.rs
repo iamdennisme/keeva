@@ -266,6 +266,9 @@ pub struct LibrarySettingsView {
     pub history_max_items: Option<i64>,
     pub history_max_size: Option<i64>,
     pub recycle_enabled: bool,
+    pub kdbx_version: super::migration::KdbxVersionView,
+    pub upgrade_target: Option<super::migration::KdbxVersionView>,
+    pub kdf_kind: super::migration::KdfKindView,
     pub pending_settings_readback: Option<u64>,
     pub pending_credentials_readback: Option<u64>,
 }
@@ -295,6 +298,9 @@ pub fn workspace_library_settings(
         history_max_items: settings.history_max_items,
         history_max_size: settings.history_max_size,
         recycle_enabled: settings.recycle_enabled,
+        kdbx_version: settings.kdbx_version.into(),
+        upgrade_target: settings.upgrade_target.map(Into::into),
+        kdf_kind: settings.kdf_kind.into(),
         pending_settings_readback: settings.pending_settings_readback,
         pending_credentials_readback: settings.pending_credentials_readback,
     })

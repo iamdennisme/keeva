@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'migration.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
@@ -195,6 +196,7 @@ class AccessView {
   final List<AccessAction> actions;
   final AccessRecoveryView? recovery;
   final AccessIssue? issue;
+  final MigrationOfferView? pendingMigration;
   final bool autoQuickUnlockReady;
 
   const AccessView({
@@ -205,6 +207,7 @@ class AccessView {
     required this.actions,
     this.recovery,
     this.issue,
+    this.pendingMigration,
     required this.autoQuickUnlockReady,
   });
 
@@ -217,6 +220,7 @@ class AccessView {
       actions.hashCode ^
       recovery.hashCode ^
       issue.hashCode ^
+      pendingMigration.hashCode ^
       autoQuickUnlockReady.hashCode;
 
   @override
@@ -231,6 +235,7 @@ class AccessView {
           actions == other.actions &&
           recovery == other.recovery &&
           issue == other.issue &&
+          pendingMigration == other.pendingMigration &&
           autoQuickUnlockReady == other.autoQuickUnlockReady;
 }
 

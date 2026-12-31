@@ -11,6 +11,7 @@ import 'api/diagnostics.dart';
 import 'api/fill_policy.dart';
 import 'api/generator.dart';
 import 'api/menu.dart';
+import 'api/migration.dart';
 import 'api/passkey.dart';
 import 'api/remote.dart';
 import 'api/session.dart';
@@ -280,6 +281,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ImportPreviewView dco_decode_box_autoadd_import_preview_view(dynamic raw);
 
   @protected
+  KdbxVersionView dco_decode_box_autoadd_kdbx_version_view(dynamic raw);
+
+  @protected
+  KdfKindView dco_decode_box_autoadd_kdf_kind_view(dynamic raw);
+
+  @protected
   LibrarySettingsEditView dco_decode_box_autoadd_library_settings_edit_view(
     dynamic raw,
   );
@@ -289,6 +296,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MenuItemActionView dco_decode_box_autoadd_menu_item_action_view(dynamic raw);
+
+  @protected
+  MigrationOfferView dco_decode_box_autoadd_migration_offer_view(dynamic raw);
+
+  @protected
+  MigrationReportView dco_decode_box_autoadd_migration_report_view(dynamic raw);
 
   @protected
   OAuthClientIdBlockReasonView
@@ -755,6 +768,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InheritedFillPolicyView dco_decode_inherited_fill_policy_view(dynamic raw);
 
   @protected
+  InnerCipherKindView dco_decode_inner_cipher_kind_view(dynamic raw);
+
+  @protected
+  KdbxVersionView dco_decode_kdbx_version_view(dynamic raw);
+
+  @protected
+  KdfKindView dco_decode_kdf_kind_view(dynamic raw);
+
+  @protected
+  KdfUpgradePolicyView dco_decode_kdf_upgrade_policy_view(dynamic raw);
+
+  @protected
   LibrarySettingsEditView dco_decode_library_settings_edit_view(dynamic raw);
 
   @protected
@@ -909,6 +934,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MenuSnapshotView dco_decode_menu_snapshot_view(dynamic raw);
 
   @protected
+  MigrationErrorView dco_decode_migration_error_view(dynamic raw);
+
+  @protected
+  MigrationOfferView dco_decode_migration_offer_view(dynamic raw);
+
+  @protected
+  MigrationOutcomeView dco_decode_migration_outcome_view(dynamic raw);
+
+  @protected
+  MigrationPickOutcomeView dco_decode_migration_pick_outcome_view(dynamic raw);
+
+  @protected
+  MigrationReportView dco_decode_migration_report_view(dynamic raw);
+
+  @protected
   OAuthClientIdBlockReasonView dco_decode_o_auth_client_id_block_reason_view(
     dynamic raw,
   );
@@ -1031,7 +1071,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  KdbxVersionView? dco_decode_opt_box_autoadd_kdbx_version_view(dynamic raw);
+
+  @protected
+  KdfKindView? dco_decode_opt_box_autoadd_kdf_kind_view(dynamic raw);
+
+  @protected
   MenuItemActionView? dco_decode_opt_box_autoadd_menu_item_action_view(
+    dynamic raw,
+  );
+
+  @protected
+  MigrationOfferView? dco_decode_opt_box_autoadd_migration_offer_view(
     dynamic raw,
   );
 
@@ -1816,6 +1867,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  KdbxVersionView sse_decode_box_autoadd_kdbx_version_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  KdfKindView sse_decode_box_autoadd_kdf_kind_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LibrarySettingsEditView sse_decode_box_autoadd_library_settings_edit_view(
     SseDeserializer deserializer,
   );
@@ -1827,6 +1888,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MenuItemActionView sse_decode_box_autoadd_menu_item_action_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MigrationOfferView sse_decode_box_autoadd_migration_offer_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MigrationReportView sse_decode_box_autoadd_migration_report_view(
     SseDeserializer deserializer,
   );
 
@@ -2429,6 +2500,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  InnerCipherKindView sse_decode_inner_cipher_kind_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  KdbxVersionView sse_decode_kdbx_version_view(SseDeserializer deserializer);
+
+  @protected
+  KdfKindView sse_decode_kdf_kind_view(SseDeserializer deserializer);
+
+  @protected
+  KdfUpgradePolicyView sse_decode_kdf_upgrade_policy_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LibrarySettingsEditView sse_decode_library_settings_edit_view(
     SseDeserializer deserializer,
   );
@@ -2625,6 +2712,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MenuSnapshotView sse_decode_menu_snapshot_view(SseDeserializer deserializer);
 
   @protected
+  MigrationErrorView sse_decode_migration_error_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MigrationOfferView sse_decode_migration_offer_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MigrationOutcomeView sse_decode_migration_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MigrationPickOutcomeView sse_decode_migration_pick_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MigrationReportView sse_decode_migration_report_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   OAuthClientIdBlockReasonView sse_decode_o_auth_client_id_block_reason_view(
     SseDeserializer deserializer,
   );
@@ -2777,7 +2889,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  KdbxVersionView? sse_decode_opt_box_autoadd_kdbx_version_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  KdfKindView? sse_decode_opt_box_autoadd_kdf_kind_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   MenuItemActionView? sse_decode_opt_box_autoadd_menu_item_action_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MigrationOfferView? sse_decode_opt_box_autoadd_migration_offer_view(
     SseDeserializer deserializer,
   );
 
@@ -3788,6 +3915,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_kdbx_version_view(
+    KdbxVersionView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_kdf_kind_view(
+    KdfKindView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_library_settings_edit_view(
     LibrarySettingsEditView self,
     SseSerializer serializer,
@@ -3802,6 +3941,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_menu_item_action_view(
     MenuItemActionView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_migration_offer_view(
+    MigrationOfferView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_migration_report_view(
+    MigrationReportView self,
     SseSerializer serializer,
   );
 
@@ -4562,6 +4713,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_inner_cipher_kind_view(
+    InnerCipherKindView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_kdbx_version_view(
+    KdbxVersionView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_kdf_kind_view(KdfKindView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_kdf_upgrade_policy_view(
+    KdfUpgradePolicyView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_library_settings_edit_view(
     LibrarySettingsEditView self,
     SseSerializer serializer,
@@ -4811,6 +4983,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_migration_error_view(
+    MigrationErrorView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_migration_offer_view(
+    MigrationOfferView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_migration_outcome_view(
+    MigrationOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_migration_pick_outcome_view(
+    MigrationPickOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_migration_report_view(
+    MigrationReportView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_o_auth_client_id_block_reason_view(
     OAuthClientIdBlockReasonView self,
     SseSerializer serializer,
@@ -4988,8 +5190,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_kdbx_version_view(
+    KdbxVersionView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_kdf_kind_view(
+    KdfKindView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_menu_item_action_view(
     MenuItemActionView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_migration_offer_view(
+    MigrationOfferView? self,
     SseSerializer serializer,
   );
 
