@@ -55,6 +55,7 @@ impl Host {
         assert!(self.runtime.report_keychain(
             &self.core,
             &Outcome::KeychainRead { token, result },
+            None,
             self.now,
             &mut self.reply
         ));
@@ -166,6 +167,7 @@ impl Host {
         assert!(self.runtime.report_keychain(
             &self.core,
             &Outcome::KeychainStored { token, result },
+            None,
             self.now,
             &mut self.reply
         ));
@@ -262,11 +264,12 @@ impl<'a> Client<'a> {
 }
 
 #[test]
-fn first_handshake_waits_for_read_and_claimed_creation_receipt() {
+fn connection_before_identity_closes_immediately_and_handshake_succeeds_after_creation() {
     let mut host = Host::default();
     let token = host.activate();
-    let hs = Client::start(&mut host, CONNECTION, 5);
-    assert!(!host.has("localIpcClose") && !host.has("localIpcSend"));
+    host.connect(CONNECTION);
+    assert!(host.has("localIpcClose") && !host.has("localIpcSend"));
+    assert!(!host.runtime.has_identity());
     host.read(token, Err(KeychainError::NotFound));
     let (write, record) = host.pending_write();
     assert!(
@@ -275,9 +278,10 @@ fn first_handshake_waits_for_read_and_claimed_creation_receipt() {
             .paired_clients()
             .is_empty()
     );
-    assert!(!host.has("localIpcSend"));
+    assert!(!host.has("localIpcSend") && !host.runtime.has_identity());
     host.stored(write, Ok(()));
-    let mut client = Client::finish(&mut host, CONNECTION, hs);
+    assert!(host.runtime.has_identity());
+    let mut client = Client::connect(&mut host, CONNECTION, 5);
     client.prompt(&mut host);
 }
 
@@ -603,7 +607,7 @@ fn failed_revocation_reloads_the_committed_identity_before_retrying() {
     host.revoke(&clients[0]);
     let (failed, _) = host.pending_write();
     host.stored(failed, Err(KeychainError::Unavailable));
-    assert!(host.runtime.issue() == Some(crate::autofill::AutofillIssue::SecureStore));
+    assert!(host.runtime.issue() == Some(crate::autofill::AutofillIssue::SecureStoreUnavailable));
     assert!(!host.runtime.busy());
     assert!(host.has("localIpcClose"));
 
@@ -628,6 +632,7 @@ fn failed_revocation_reloads_the_committed_identity_before_retrying() {
             token: failed,
             result: Ok(())
         },
+        None,
         host.now,
         &mut host.reply
     ));
@@ -642,21 +647,72 @@ fn failed_revocation_reloads_the_committed_identity_before_retrying() {
 }
 
 #[test]
-fn denied_reads_and_damaged_records_close_waiting_connections_without_replacing_identity() {
-    for result in [
-        Err(KeychainError::Cancelled),
-        Err(KeychainError::Unavailable),
-        Ok(Zeroizing::new(b"synthetic damaged record".to_vec())),
+fn denied_reads_and_damaged_records_classify_issues_without_replacing_identity() {
+    for (result, expected_issue) in [
+        (
+            Err(KeychainError::Cancelled),
+            crate::autofill::AutofillIssue::SecureStoreUnavailable,
+        ),
+        (
+            Err(KeychainError::Unavailable),
+            crate::autofill::AutofillIssue::SecureStoreUnavailable,
+        ),
+        (
+            Err(KeychainError::Failed),
+            crate::autofill::AutofillIssue::IdentityUnreadable,
+        ),
+        (
+            Ok(Zeroizing::new(b"synthetic damaged record".to_vec())),
+            crate::autofill::AutofillIssue::IdentityUnreadable,
+        ),
     ] {
         let mut host = Host::default();
         let token = host.activate();
-        Client::start(&mut host, CONNECTION, 10);
-        host.read(token, result);
-        assert!(host.runtime.issue() == Some(crate::autofill::AutofillIssue::SecureStore));
-        assert!(!host.runtime.busy());
+        host.connect(CONNECTION);
         assert!(host.has("localIpcClose"));
+        host.reply.effects.clear();
+        host.read(token, result);
+        assert!(host.runtime.issue() == Some(expected_issue));
+        assert!(!host.runtime.busy());
         assert!(!host.has("keychainPut") && !host.has("localIpcSend"));
     }
+}
+
+#[test]
+fn reset_identity_deletes_unreadable_record_and_persists_new_identity() {
+    let mut host = Host::default();
+    let read_token = host.activate();
+    host.read(read_token, Err(KeychainError::Failed));
+    assert!(host.runtime.issue() == Some(crate::autofill::AutofillIssue::IdentityUnreadable));
+    assert!(!host.runtime.has_identity());
+
+    host.runtime.reset_identity(&host.core, &mut host.reply);
+    let Effect::KeychainDelete { token, account } = host.take_effect("keychainDelete") else {
+        unreachable!()
+    };
+    assert_eq!(account, super::IDENTITY_ACCOUNT);
+    assert!(host.runtime.busy());
+    assert!(host.runtime.report_keychain(
+        &host.core,
+        &Outcome::KeychainDeleted {
+            token,
+            result: Ok(()),
+        },
+        None,
+        host.now,
+        &mut host.reply,
+    ));
+    let Effect::KeychainPut {
+        token: put_token, ..
+    } = host.take_effect("keychainPut")
+    else {
+        unreachable!()
+    };
+    assert_eq!(host.runtime.claim_write(put_token, host.now), Some(true));
+    host.stored(put_token, Ok(()));
+    assert!(host.runtime.has_identity());
+    assert!(host.runtime.issue().is_none());
+    assert!(!host.runtime.busy());
 }
 
 #[test]
@@ -669,9 +725,9 @@ fn monotonic_clock_expires_unpaired_link_and_pending_grants_without_wall_advance
     pre_identity.now = 1_000;
     let read_token = pre_identity.activate();
     pre_identity.connect(CONNECTION);
+    assert!(pre_identity.has("localIpcClose"));
     clock.advance(super::ENROLLMENT_MS);
     pre_identity.read(read_token, Ok(Identity::generate().unwrap().encode()));
-    assert!(pre_identity.has("localIpcClose"));
     assert!(pre_identity.runtime.clients().is_empty());
 
     let clock = Arc::new(FakeClock::new(1_000));

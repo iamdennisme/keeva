@@ -38,7 +38,8 @@ fn allows_vault_id(op: DiagnosticOp) -> bool {
         | DiagnosticOp::DiagnosticExport
         | DiagnosticOp::DiagnosticClear
         | DiagnosticOp::RemoteRefresh
-        | DiagnosticOp::ConnectionStore => false,
+        | DiagnosticOp::ConnectionStore
+        | DiagnosticOp::AutofillExtension => false,
     }
 }
 
@@ -68,7 +69,8 @@ fn allows_related_op_id(op: DiagnosticOp) -> bool {
         | DiagnosticOp::DiagnosticExport
         | DiagnosticOp::DiagnosticClear
         | DiagnosticOp::RemoteRefresh
-        | DiagnosticOp::ConnectionStore => false,
+        | DiagnosticOp::ConnectionStore
+        | DiagnosticOp::AutofillExtension => false,
     }
 }
 
@@ -98,7 +100,8 @@ fn allows_identity_fingerprint(op: DiagnosticOp) -> bool {
         | DiagnosticOp::DiagnosticExport
         | DiagnosticOp::DiagnosticClear
         | DiagnosticOp::RemoteRefresh
-        | DiagnosticOp::ConnectionStore => false,
+        | DiagnosticOp::ConnectionStore
+        | DiagnosticOp::AutofillExtension => false,
     }
 }
 
@@ -123,7 +126,8 @@ fn allows_system_error(op: DiagnosticOp, outcome: DiagnosticOutcome) -> bool {
         | DiagnosticOp::VaultExport
         | DiagnosticOp::DiagnosticExport
         | DiagnosticOp::RemoteRefresh
-        | DiagnosticOp::ConnectionStore => true,
+        | DiagnosticOp::ConnectionStore
+        | DiagnosticOp::AutofillExtension => true,
         DiagnosticOp::Lock
         | DiagnosticOp::CloseWindow
         | DiagnosticOp::Quit
@@ -181,7 +185,8 @@ fn filter_meta_for_op(op: DiagnosticOp, mut meta: DiagnosticMeta) -> Option<Diag
         | DiagnosticOp::SettingsSave
         | DiagnosticOp::DiagnosticExport
         | DiagnosticOp::DiagnosticClear
-        | DiagnosticOp::ConnectionStore => (false, false, false, false, false, false),
+        | DiagnosticOp::ConnectionStore
+        | DiagnosticOp::AutofillExtension => (false, false, false, false, false, false),
     };
     if !allow_kdbx_kdf {
         meta.kdbx_minor = None;

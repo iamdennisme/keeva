@@ -99,6 +99,7 @@ pub enum DiagnosticOp {
     DiagnosticClear,
     RemoteRefresh,
     ConnectionStore,
+    AutofillExtension,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -223,6 +224,8 @@ pub enum DiagnosticReason {
     SettingAutoCheckUpdates,
     SettingDropbox,
     SettingOneDrive,
+    AutofillIdentityUnreadable,
+    AutofillReset,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

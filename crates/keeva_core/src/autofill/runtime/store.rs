@@ -1,11 +1,16 @@
 use super::{
-    AutofillIssue, Connection, Core, Effect, IDENTITY_ACCOUNT, Identity, Reply, Runtime, Token,
+    AutofillIssue, Core, Effect, IDENTITY_ACCOUNT, Identity, Reply, Runtime, Token,
     strip_browser_prefix,
 };
-use crate::{KeychainError, KeychainPolicy, Outcome};
+use crate::diagnostics::{
+    DiagnosticEvent, DiagnosticLevel, DiagnosticOp, DiagnosticOutcome, DiagnosticReason,
+    DiagnosticStage, reason_from_keychain_error,
+};
+use crate::{KeychainError, KeychainPolicy, Outcome, SystemErrorDetail};
 
 pub(super) enum Operation {
     Read(Token),
+    Reset(Token),
     Write {
         token: Token,
         next: Identity,
@@ -22,8 +27,18 @@ pub(super) enum Purpose {
 }
 
 impl Runtime {
+    pub(crate) fn has_identity(&self) -> bool {
+        self.identity.is_some()
+    }
+
     pub(crate) fn retry(&mut self, core: &Core, _now: u64, r: &mut Reply) {
-        if !self.active || self.store.is_some() || self.issue != Some(AutofillIssue::SecureStore) {
+        if !self.active
+            || self.store.is_some()
+            || !matches!(
+                self.issue,
+                Some(AutofillIssue::SecureStoreUnavailable | AutofillIssue::IdentityUnreadable)
+            )
+        {
             return;
         }
         let ids: Vec<_> = self.links.keys().cloned().collect();
@@ -35,6 +50,27 @@ impl Runtime {
         self.identity = None;
         self.issue = None;
         self.read_identity(core, r);
+    }
+
+    pub(crate) fn reset_identity(&mut self, core: &Core, r: &mut Reply) {
+        if !self.active
+            || self.store.is_some()
+            || self.issue != Some(AutofillIssue::IdentityUnreadable)
+        {
+            return;
+        }
+        let ids: Vec<_> = self.links.keys().cloned().collect();
+        for id in ids {
+            self.close(core, &id, r);
+        }
+        self.identity = None;
+        self.issue = None;
+        let token = core.autofill_token();
+        self.store = Some(Operation::Reset(token));
+        r.effects.push(Effect::KeychainDelete {
+            token,
+            account: IDENTITY_ACCOUNT.into(),
+        });
     }
 
     pub(super) fn read_identity(&mut self, core: &Core, r: &mut Reply) {
@@ -103,6 +139,7 @@ impl Runtime {
         &mut self,
         core: &Core,
         outcome: &Outcome,
+        detail: Option<SystemErrorDetail>,
         now: u64,
         r: &mut Reply,
     ) -> bool {
@@ -110,9 +147,25 @@ impl Runtime {
             (Some(Operation::Read(expected)), Outcome::KeychainRead { token, result })
                 if expected == token =>
             {
+                self.record_keychain_outcome(core, result.as_ref().map(|_| ()), detail);
                 self.store = None;
                 if self.active {
                     self.identity_read(core, result.as_deref().map(Vec::as_slice), now, r);
+                }
+            }
+            (Some(Operation::Reset(expected)), Outcome::KeychainDeleted { token, result })
+                if expected == token =>
+            {
+                self.record_keychain_outcome(core, result.as_ref().map(|_| ()), detail);
+                self.store = None;
+                if self.active {
+                    match result {
+                        Ok(()) | Err(KeychainError::NotFound) => match Identity::generate() {
+                            Ok(next) => self.write_identity(core, next, Purpose::Create, r),
+                            Err(_) => self.store_unavailable(core, r),
+                        },
+                        Err(_) => self.store_unavailable(core, r),
+                    }
                 }
             }
             (
@@ -124,12 +177,51 @@ impl Runtime {
                 Outcome::KeychainStored { token, result },
             ) if expected == token => {
                 if *claimed {
+                    self.record_keychain_outcome(core, result.as_ref().map(|_| ()), detail);
                     self.identity_written(core, result.is_ok(), now, r);
                 }
             }
             _ => return false,
         }
         true
+    }
+
+    fn record_keychain_outcome(
+        &self,
+        core: &Core,
+        result: Result<(), &KeychainError>,
+        detail: Option<SystemErrorDetail>,
+    ) {
+        let op_id = core.diagnostics.next_op_id();
+        match result {
+            Ok(()) => {
+                core.diagnostics.record(DiagnosticEvent::new(
+                    DiagnosticLevel::INFO,
+                    DiagnosticOp::AutofillExtension,
+                    DiagnosticStage::OsOutcome,
+                    DiagnosticOutcome::Succeeded,
+                    op_id,
+                ));
+            }
+            Err(err) => {
+                let level = if *err == KeychainError::NotFound {
+                    DiagnosticLevel::INFO
+                } else {
+                    DiagnosticLevel::ERROR
+                };
+                core.diagnostics.record(
+                    DiagnosticEvent::new(
+                        level,
+                        DiagnosticOp::AutofillExtension,
+                        DiagnosticStage::OsOutcome,
+                        DiagnosticOutcome::Failed,
+                        op_id,
+                    )
+                    .reason(Some(reason_from_keychain_error(*err)))
+                    .system_error(detail),
+                );
+            }
+        }
     }
 
     fn identity_read(
@@ -145,12 +237,13 @@ impl Runtime {
                     self.identity = Some(identity);
                     self.identity_ready(core, now, r);
                 }
-                Err(_) => self.store_unavailable(core, r),
+                Err(_) => self.store_unreadable(core, r),
             },
             Err(KeychainError::NotFound) => match Identity::generate() {
                 Ok(next) => self.write_identity(core, next, Purpose::Create, r),
                 Err(_) => self.store_unavailable(core, r),
             },
+            Err(KeychainError::Failed) => self.store_unreadable(core, r),
             Err(_) => self.store_unavailable(core, r),
         }
     }
@@ -163,7 +256,7 @@ impl Runtime {
             if matches!(purpose, Purpose::UpdateBrowser) {
                 return;
             }
-            self.issue = Some(AutofillIssue::SecureStore);
+            self.issue = Some(AutofillIssue::SecureStoreUnavailable);
             if let Purpose::Enroll { owner, .. } = purpose
                 && let Some(id) = self.link_id(owner)
             {
@@ -185,7 +278,7 @@ impl Runtime {
                 .link_id(owner)
                 .filter(|id| !self.links[id].expired(now));
             if let Some(id) = id {
-                let connection = self.links.get_mut(&id).unwrap().protocol.as_mut().unwrap();
+                let connection = &mut self.links.get_mut(&id).unwrap().protocol;
                 let step = connection
                     .finish_pairing(self.identity.as_ref().unwrap(), core)
                     .ok();
@@ -211,8 +304,36 @@ impl Runtime {
             .map(|(id, _)| id.clone())
     }
 
+    fn store_unreadable(&mut self, core: &Core, r: &mut Reply) {
+        self.issue = Some(AutofillIssue::IdentityUnreadable);
+        core.diagnostics.record(
+            DiagnosticEvent::new(
+                DiagnosticLevel::ERROR,
+                DiagnosticOp::AutofillExtension,
+                DiagnosticStage::RustDecision,
+                DiagnosticOutcome::Failed,
+                core.diagnostics.next_op_id(),
+            )
+            .reason(Some(DiagnosticReason::AutofillIdentityUnreadable)),
+        );
+        let ids: Vec<_> = self.links.keys().cloned().collect();
+        for id in ids {
+            self.close(core, &id, r);
+        }
+    }
+
     fn store_unavailable(&mut self, core: &Core, r: &mut Reply) {
-        self.issue = Some(AutofillIssue::SecureStore);
+        self.issue = Some(AutofillIssue::SecureStoreUnavailable);
+        core.diagnostics.record(
+            DiagnosticEvent::new(
+                DiagnosticLevel::ERROR,
+                DiagnosticOp::AutofillExtension,
+                DiagnosticStage::RustDecision,
+                DiagnosticOutcome::Failed,
+                core.diagnostics.next_op_id(),
+            )
+            .reason(Some(DiagnosticReason::KeychainUnavailable)),
+        );
         let ids: Vec<_> = self.links.keys().cloned().collect();
         for id in ids {
             self.close(core, &id, r);
@@ -232,7 +353,7 @@ impl Runtime {
             if next.revoke(client) {
                 self.write_identity(core, next, Purpose::Revoke, r);
             } else {
-                self.issue = Some(AutofillIssue::SecureStore);
+                self.issue = Some(AutofillIssue::SecureStoreUnavailable);
             }
         }
     }
@@ -249,10 +370,7 @@ impl Runtime {
         for id in ids {
             let identity = self.identity.as_ref().unwrap();
             let link = self.links.get_mut(&id).unwrap();
-            let fresh_client = link
-                .protocol
-                .as_ref()
-                .and_then(|conn| conn.authorized_client(identity));
+            let fresh_client = link.protocol.authorized_client(identity);
             if link.expired(now)
                 || link.client.as_ref().is_some_and(|c| {
                     self.revoked.contains(strip_browser_prefix(c))
@@ -267,17 +385,6 @@ impl Runtime {
                 && let Some(fresh) = fresh_client
             {
                 link.client = Some(fresh);
-            }
-            if link.protocol.is_none() {
-                let Ok(protocol) = Connection::new(identity, core.clock_source()) else {
-                    self.close(core, &id, r);
-                    continue;
-                };
-                link.protocol = Some(protocol);
-                if let Some(frame) = link.first_frame.take() {
-                    // Buffered first frames are handshakes, never authenticated QR jobs.
-                    let _ = self.message(core, &id, frame, now, r);
-                }
             }
         }
     }

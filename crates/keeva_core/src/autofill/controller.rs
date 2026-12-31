@@ -128,16 +128,19 @@ impl Service {
                 reply.effects.extend(reg.shutdown(core.autofill_token()));
             }
         }
-        self.runtime.set_active(
-            core,
-            !stopped
-                && self
-                    .registration
-                    .as_ref()
-                    .is_some_and(Registration::accepts_ipc),
-            now,
-            reply,
-        );
+        let should_load_identity = !stopped
+            && self
+                .registration
+                .as_ref()
+                .is_some_and(|r| r.enabled() && r.issue().is_none());
+        self.runtime
+            .set_active(core, should_load_identity, now, reply);
+        let can_listen = should_load_identity && self.runtime.has_identity();
+        if let Some(reg) = &mut self.registration {
+            reply
+                .effects
+                .extend(reg.sync_listener(can_listen, core.autofill_token()));
+        }
         if !stopped {
             if self.epoch != epoch || (self.open.is_some() && self.open != open) {
                 let preserved_passkey = verified_passkey.as_ref().is_some_and(|save| {
@@ -312,11 +315,9 @@ impl Core {
     }
 
     pub(super) fn autofill_start(&self, storage: &Arc<dyn AppStorage>) -> Reply {
-        self.autofill_action(None, |s, _, r| {
+        self.autofill_action(None, |s, _, _| {
             if s.registration.is_none() && !s.stopped {
-                let mut reg = Registration::new(Arc::clone(storage));
-                r.effects.extend(reg.start(self.autofill_token()));
-                s.registration = Some(reg);
+                s.registration = Some(Registration::new(Arc::clone(storage)));
             }
         })
     }
@@ -327,9 +328,28 @@ impl Core {
     }
 
     pub fn autofill_set_enabled(&self, enabled: bool) -> Reply {
+        let op_id = self.diagnostics.next_op_id();
         if self.sensitive_settings_locked() {
+            self.diagnostics.record(
+                crate::diagnostics::DiagnosticEvent::new(
+                    crate::diagnostics::DiagnosticLevel::WARN,
+                    crate::diagnostics::DiagnosticOp::AutofillExtension,
+                    crate::diagnostics::DiagnosticStage::RustDecision,
+                    crate::diagnostics::DiagnosticOutcome::Blocked,
+                    op_id,
+                )
+                .reason(Some(crate::diagnostics::DiagnosticReason::Busy)),
+            );
             return Reply::default();
         }
+        self.diagnostics
+            .record(crate::diagnostics::DiagnosticEvent::new(
+                crate::diagnostics::DiagnosticLevel::INFO,
+                crate::diagnostics::DiagnosticOp::AutofillExtension,
+                crate::diagnostics::DiagnosticStage::Request,
+                crate::diagnostics::DiagnosticOutcome::Started,
+                op_id,
+            ));
         self.autofill_action(None, |s, now, reply| {
             if !s.stopped
                 && let Some(reg) = &mut s.registration
@@ -337,9 +357,41 @@ impl Core {
                 reply
                     .effects
                     .extend(reg.set_enabled(enabled, self.autofill_token()));
-                if enabled && reg.accepts_ipc() {
+                if enabled && reg.issue().is_none() {
                     s.runtime.retry(self, now, reply);
                 }
+            }
+        })
+    }
+
+    pub fn autofill_reset_identity(&self) -> Reply {
+        let op_id = self.diagnostics.next_op_id();
+        if self.sensitive_settings_locked() {
+            self.diagnostics.record(
+                crate::diagnostics::DiagnosticEvent::new(
+                    crate::diagnostics::DiagnosticLevel::WARN,
+                    crate::diagnostics::DiagnosticOp::AutofillExtension,
+                    crate::diagnostics::DiagnosticStage::RustDecision,
+                    crate::diagnostics::DiagnosticOutcome::Blocked,
+                    op_id,
+                )
+                .reason(Some(crate::diagnostics::DiagnosticReason::AutofillReset)),
+            );
+            return Reply::default();
+        }
+        self.diagnostics.record(
+            crate::diagnostics::DiagnosticEvent::new(
+                crate::diagnostics::DiagnosticLevel::INFO,
+                crate::diagnostics::DiagnosticOp::AutofillExtension,
+                crate::diagnostics::DiagnosticStage::Request,
+                crate::diagnostics::DiagnosticOutcome::Started,
+                op_id,
+            )
+            .reason(Some(crate::diagnostics::DiagnosticReason::AutofillReset)),
+        );
+        self.autofill_action(None, |s, _, reply| {
+            if !s.stopped {
+                s.runtime.reset_identity(self, reply);
             }
         })
     }
@@ -419,21 +471,56 @@ impl Core {
         }));
     }
 
-    pub(super) fn autofill_outcome(&self, outcome: &Outcome, now_ms: u64) -> (bool, Reply) {
+    pub(super) fn autofill_outcome(
+        &self,
+        outcome: &Outcome,
+        detail: Option<keeva_platform::SystemErrorDetail>,
+        now_ms: u64,
+    ) -> (bool, Reply) {
         let mut handled = true;
         let reply = self.autofill_action(Some(now_ms), |s, now, r| match outcome {
-            Outcome::LocalIpcListening { .. } | Outcome::LocalIpcStopped { .. } => {
+            Outcome::LocalIpcListening { result, .. } | Outcome::LocalIpcStopped { result, .. } => {
+                let op_id = self.diagnostics.next_op_id();
+                match result {
+                    Ok(()) => self
+                        .diagnostics
+                        .record(crate::diagnostics::DiagnosticEvent::new(
+                            crate::diagnostics::DiagnosticLevel::INFO,
+                            crate::diagnostics::DiagnosticOp::AutofillExtension,
+                            crate::diagnostics::DiagnosticStage::OsOutcome,
+                            crate::diagnostics::DiagnosticOutcome::Succeeded,
+                            op_id,
+                        )),
+                    Err(err) => self.diagnostics.record(
+                        crate::diagnostics::DiagnosticEvent::new(
+                            crate::diagnostics::DiagnosticLevel::ERROR,
+                            crate::diagnostics::DiagnosticOp::AutofillExtension,
+                            crate::diagnostics::DiagnosticStage::OsOutcome,
+                            crate::diagnostics::DiagnosticOutcome::Failed,
+                            op_id,
+                        )
+                        .reason(Some(crate::diagnostics::reason_from_file_error(*err)))
+                        .system_error(detail),
+                    ),
+                }
+                let can_listen = !s.stopped
+                    && s.registration
+                        .as_ref()
+                        .is_some_and(|reg| reg.enabled() && reg.issue().is_none())
+                    && s.runtime.has_identity();
                 if let Some(reg) = &mut s.registration {
                     r.effects
-                        .extend(reg.outcome(outcome, self.autofill_token()));
+                        .extend(reg.outcome(outcome, can_listen, self.autofill_token()));
                 }
             }
             Outcome::LocalIpcSent { token, result } => {
                 s.runtime.report_sent(self, *token, result.is_ok(), now, r)
             }
             Outcome::LocalIpcClosed { .. } => (),
-            Outcome::KeychainRead { .. } | Outcome::KeychainStored { .. } => {
-                handled = s.runtime.report_keychain(self, outcome, now, r)
+            Outcome::KeychainRead { .. }
+            | Outcome::KeychainStored { .. }
+            | Outcome::KeychainDeleted { .. } => {
+                handled = s.runtime.report_keychain(self, outcome, detail, now, r)
             }
             _ => handled = false,
         });
@@ -609,22 +696,7 @@ mod tests {
             NOW,
         );
         let enable = core.autofill_set_enabled(true);
-        let listen = enable
-            .effects
-            .into_iter()
-            .find_map(|effect| match effect {
-                Effect::LocalIpcListen { token, .. } => Some(token),
-                _ => None,
-            })
-            .unwrap();
-        let listening = core.report(
-            Outcome::LocalIpcListening {
-                token: listen,
-                result: Ok(()),
-            },
-            NOW,
-        );
-        let read = listening
+        let read = enable
             .effects
             .into_iter()
             .find_map(|effect| match effect {
@@ -638,10 +710,25 @@ mod tests {
             .unwrap();
         let private = [0x33; 32];
         let identity = Identity::generate().unwrap();
-        core.report(
+        let read_reply = core.report(
             Outcome::KeychainRead {
                 token: read,
                 result: Ok(identity.encode()),
+            },
+            NOW,
+        );
+        let listen = read_reply
+            .effects
+            .into_iter()
+            .find_map(|effect| match effect {
+                Effect::LocalIpcListen { token, .. } => Some(token),
+                _ => None,
+            })
+            .unwrap();
+        core.report(
+            Outcome::LocalIpcListening {
+                token: listen,
+                result: Ok(()),
             },
             NOW,
         );

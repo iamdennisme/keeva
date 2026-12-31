@@ -335,3 +335,115 @@ fn query_at_idle_deadline_keeps_its_unlock_request_in_the_new_session() {
     let response = client.read(&mut f.platform);
     assert!(response["type"] == "candidates" && response["requestId"] == query["requestId"]);
 }
+
+#[test]
+fn unreadable_identity_blocks_ipc_listener_and_logs_system_error_until_reset() {
+    use keeva_core::autofill::AutofillIssue;
+    use keeva_core::{KeychainError, Outcome, SystemErrorDetail, SystemErrorDomain};
+
+    let mut f = Fixture::new();
+    let id = f.open("/syn/a.kdbx");
+    f.unlock(&id, PASSWORD);
+    assert!(f.core.set_diagnostic_logging_enabled(true));
+
+    let enable = f.core.autofill_set_enabled(true);
+    let read_token = enable
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::KeychainGet { token, .. } => Some(*token),
+            _ => None,
+        })
+        .expect("autofill_set_enabled must request identity before listening");
+    assert!(
+        !enable
+            .effects
+            .iter()
+            .any(|e| matches!(e, Effect::LocalIpcListen { .. })),
+        "IPC listener must not start before identity is ready"
+    );
+
+    let detail = SystemErrorDetail::new(SystemErrorDomain::Win32, 5);
+    let failed = f.core.report(
+        Outcome::KeychainRead {
+            token: read_token,
+            result: Err(KeychainError::Failed),
+        }
+        .with_system_error(Some(detail)),
+        NOW,
+    );
+    assert!(
+        !failed
+            .effects
+            .iter()
+            .any(|e| matches!(e, Effect::LocalIpcListen { .. }))
+    );
+    let view = f.core.autofill_view();
+    assert!(!view.listening);
+    assert!(view.issue == Some(AutofillIssue::IdentityUnreadable));
+
+    let logs: Vec<keeva_core::DiagnosticRecord> = crate::support::dir_storage(f.dir.path())
+        .read_log_slots(
+            keeva_core::DIAGNOSTICS_DIR_NAME,
+            keeva_core::DIAGNOSTICS_FILE_NAME,
+            keeva_core::MAX_DIAGNOSTIC_FILES,
+        )
+        .unwrap()
+        .into_iter()
+        .flat_map(|bytes| {
+            String::from_utf8_lossy(&bytes)
+                .lines()
+                .filter_map(|line| serde_json::from_str(line).ok())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        logs.iter().any(|r| {
+            r.op == keeva_core::DiagnosticOp::AutofillExtension
+                && r.system_error == Some(detail)
+                && r.reason == Some(keeva_core::DiagnosticReason::KeychainFailed)
+        }),
+        "diagnostic log must retain AutofillExtension Win32 error code"
+    );
+
+    let reset = f.core.autofill_reset_identity();
+    let delete_token = reset
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::KeychainDelete { token, .. } => Some(*token),
+            _ => None,
+        })
+        .expect("autofill_reset_identity must delete unreadable identity");
+    let after_delete = f.core.report(
+        Outcome::KeychainDeleted {
+            token: delete_token,
+            result: Ok(()),
+        },
+        NOW,
+    );
+    let put_token = after_delete
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::KeychainPut { token, .. } => Some(*token),
+            _ => None,
+        })
+        .expect("reset must generate and store fresh identity");
+    assert!(f.core.claim_effect(put_token));
+    let after_store = f.core.report(
+        Outcome::KeychainStored {
+            token: put_token,
+            result: Ok(()),
+        },
+        NOW,
+    );
+    assert!(
+        after_store
+            .effects
+            .iter()
+            .any(|e| matches!(e, Effect::LocalIpcListen { .. })),
+        "listener must start once new identity is stored"
+    );
+    assert!(f.core.autofill_view().issue.is_none());
+}

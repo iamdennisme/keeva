@@ -65,7 +65,7 @@ impl Core {
         };
         let wake = matches!(outcome, Outcome::Woke);
         self.track_access(|| {
-            let (handled, mut reply) = self.autofill_outcome(&outcome, now_ms);
+            let (handled, mut reply) = self.autofill_outcome(&outcome, detail, now_ms);
             if !handled {
                 reply.append(self.report_inner(outcome.with_system_error(detail), now_ms));
             }

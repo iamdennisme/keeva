@@ -69,8 +69,11 @@ impl Registration {
         self.listener == Listener::On
     }
 
-    pub(crate) fn start(&mut self, token: Token) -> Vec<Effect> {
-        self.drive(token)
+    pub(crate) fn sync_listener(&mut self, can_listen: bool, token: Token) -> Vec<Effect> {
+        if !can_listen {
+            self.invalidate();
+        }
+        self.drive(can_listen, token)
     }
 
     pub(crate) fn set_enabled(&mut self, enabled: bool, token: Token) -> Vec<Effect> {
@@ -88,13 +91,17 @@ impl Registration {
                 self.issue = Some(AutofillIssue::Connection);
             }
         }
-        self.drive(token)
+        if enabled {
+            vec![]
+        } else {
+            self.drive(false, token)
+        }
     }
 
     pub(crate) fn shutdown(&mut self, token: Token) -> Vec<Effect> {
         self.shutdown = true;
         self.invalidate();
-        self.drive(token)
+        self.drive(false, token)
     }
 
     fn invalidate(&mut self) {
@@ -105,7 +112,7 @@ impl Registration {
         }
     }
 
-    fn drive(&mut self, token: Token) -> Vec<Effect> {
+    fn drive(&mut self, can_listen: bool, token: Token) -> Vec<Effect> {
         match self.listener {
             Listener::NeedsStop => {
                 self.listener = Listener::Stopping(token);
@@ -114,7 +121,9 @@ impl Registration {
                     endpoint: ENDPOINT.into(),
                 }]
             }
-            Listener::Off if self.enabled() && !self.shutdown && self.issue.is_none() => {
+            Listener::Off
+                if can_listen && self.enabled() && !self.shutdown && self.issue.is_none() =>
+            {
                 self.listener = Listener::Starting {
                     token,
                     obsolete: false,
@@ -128,7 +137,12 @@ impl Registration {
         }
     }
 
-    pub(crate) fn outcome(&mut self, outcome: &Outcome, next: Token) -> Vec<Effect> {
+    pub(crate) fn outcome(
+        &mut self,
+        outcome: &Outcome,
+        can_listen: bool,
+        next: Token,
+    ) -> Vec<Effect> {
         match (self.listener, outcome) {
             (
                 Listener::Starting { token, obsolete },
@@ -164,7 +178,7 @@ impl Registration {
             },
             _ => return vec![],
         }
-        self.drive(next)
+        self.drive(can_listen, next)
     }
 }
 

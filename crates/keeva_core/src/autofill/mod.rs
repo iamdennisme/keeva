@@ -38,7 +38,8 @@ impl CredentialCaptureKind {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum AutofillIssue {
-    SecureStore,
+    SecureStoreUnavailable,
+    IdentityUnreadable,
     Connection,
 }
 

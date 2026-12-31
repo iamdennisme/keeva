@@ -24,8 +24,7 @@ struct Link {
     opened: u64,
     opened_monotonic_ms: u64,
     clock: Arc<dyn crate::Clock>,
-    protocol: Option<Connection>,
-    first_frame: Option<Zeroizing<Vec<u8>>>,
+    protocol: Connection,
     client: Option<String>,
     prompt: Option<PairingPrompt>,
     sending: Option<Sending>,
@@ -46,7 +45,7 @@ impl Link {
                 .checked_sub(self.opened)
                 .is_none_or(|age| age >= ENROLLMENT_MS)
                 || !(self.opened_monotonic_ms..monotonic_end).contains(&self.clock.monotonic_ms())
-                || self.protocol.as_ref().is_some_and(Connection::expired))
+                || self.protocol.expired())
     }
 
     fn send_next(&mut self, core: &Core, id: &str, r: &mut Reply) {
@@ -85,7 +84,7 @@ impl Runtime {
         self.links
             .values()
             .filter(|l| l.client.is_some())
-            .find_map(|l| l.protocol.as_ref()?.web_view(core, now))
+            .find_map(|l| l.protocol.web_view(core, now))
     }
     pub(crate) fn can_save_web(
         &self,
@@ -96,16 +95,14 @@ impl Runtime {
         if self
             .links
             .values()
-            .filter_map(|l| l.protocol.as_ref())
-            .any(|c| c.web_saving().is_some())
+            .any(|l| l.protocol.web_saving().is_some())
         {
             return false;
         }
         self.links
             .values()
             .filter(|l| l.client.is_some())
-            .filter_map(|l| l.protocol.as_ref())
-            .any(|conn| conn.can_save_web(core, confirm, now))
+            .any(|l| l.protocol.can_save_web(core, confirm, now))
     }
     pub(crate) fn confirm_web(
         &mut self,
@@ -118,9 +115,7 @@ impl Runtime {
             .links
             .iter()
             .find(|(_, l)| {
-                l.client.is_some()
-                    && l.protocol.as_ref().and_then(Connection::web_bind_id)
-                        == Some(confirm.bind_id.as_str())
+                l.client.is_some() && l.protocol.web_bind_id() == Some(confirm.bind_id.as_str())
             })
             .map(|(id, _)| id.clone())
         else {
@@ -129,8 +124,7 @@ impl Runtime {
         if self
             .links
             .values()
-            .filter_map(|l| l.protocol.as_ref())
-            .any(|c| c.web_saving().is_some())
+            .any(|l| l.protocol.web_saving().is_some())
         {
             return;
         }
@@ -138,7 +132,6 @@ impl Runtime {
             self.links
                 .get_mut(&id)?
                 .protocol
-                .as_mut()?
                 .confirm_web(core, confirm, identity, now)
                 .ok()
         });
@@ -148,7 +141,7 @@ impl Runtime {
         let Some(id) = self
             .links
             .iter()
-            .find(|(_, l)| l.protocol.as_ref().and_then(Connection::web_bind_id) == Some(bind_id))
+            .find(|(_, l)| l.protocol.web_bind_id() == Some(bind_id))
             .map(|(id, _)| id.clone())
         else {
             return;
@@ -157,7 +150,6 @@ impl Runtime {
             self.links
                 .get_mut(&id)?
                 .protocol
-                .as_mut()?
                 .cancel_web(core, bind_id, identity)
                 .ok()
         });
@@ -178,13 +170,7 @@ impl Runtime {
         let owners: Vec<_> = self
             .links
             .iter()
-            .filter(|(_, l)| {
-                l.client.is_some()
-                    && l.protocol
-                        .as_ref()
-                        .and_then(Connection::web_saving)
-                        .is_some()
-            })
+            .filter(|(_, l)| l.client.is_some() && l.protocol.web_saving().is_some())
             .map(|(id, _)| id.clone())
             .collect();
         if owners.len() != 1 {
@@ -194,8 +180,7 @@ impl Runtime {
         let link = self.links.get(owner).expect("owner link");
         if link
             .protocol
-            .as_ref()
-            .and_then(Connection::web_saving)
+            .web_saving()
             .is_none_or(|c| c.bind_id != verified.bind_id)
             || link.sending.as_ref().is_some_and(|s| s.guard.is_some())
             || link.queue.iter().any(|(_, g)| g.is_some())
@@ -206,7 +191,6 @@ impl Runtime {
             self.links
                 .get_mut(owner)?
                 .protocol
-                .as_mut()?
                 .finish_web_save(identity, core, verified, now)
                 .ok()
         });
@@ -232,14 +216,10 @@ impl Runtime {
             return;
         };
         for id in self.authenticated() {
-            if self
-                .links
-                .get_mut(&id)
-                .and_then(|link| link.protocol.as_mut())
-                .is_some_and(|connection| {
-                    connection.recover_web_save(identity, core, verified, now)
-                })
-            {
+            if self.links.get_mut(&id).is_some_and(|link| {
+                link.protocol
+                    .recover_web_save(identity, core, verified, now)
+            }) {
                 reply.events.push(crate::Event::WebTotpBindChanged);
             }
         }
@@ -259,7 +239,6 @@ impl Runtime {
                 self.links
                     .get_mut(&id)?
                     .protocol
-                    .as_mut()?
                     .fail_web_save(identity, core, bind_id, code, now)
                     .ok()
             });
@@ -277,15 +256,14 @@ impl Runtime {
         self.links
             .values()
             .filter(|l| l.client.is_some())
-            .find_map(|l| l.protocol.as_ref()?.web_credential_view(core, now))
+            .find_map(|l| l.protocol.web_credential_view(core, now))
     }
 
     pub(crate) fn owns_web_credential_save(&self, save_id: &str) -> bool {
-        self.links.values().filter(|l| l.client.is_some()).any(|l| {
-            l.protocol
-                .as_ref()
-                .is_some_and(|c| c.owns_web_credential_save(save_id))
-        })
+        self.links
+            .values()
+            .filter(|l| l.client.is_some())
+            .any(|l| l.protocol.owns_web_credential_save(save_id))
     }
 
     pub(crate) fn can_save_web_credential(
@@ -297,16 +275,14 @@ impl Runtime {
         if self
             .links
             .values()
-            .filter_map(|l| l.protocol.as_ref())
-            .any(|c| c.web_credential_saving().is_some())
+            .any(|l| l.protocol.web_credential_saving().is_some())
         {
             return false;
         }
         self.links
             .values()
             .filter(|l| l.client.is_some())
-            .filter_map(|l| l.protocol.as_ref())
-            .any(|conn| conn.can_save_web_credential(core, confirm, now))
+            .any(|l| l.protocol.can_save_web_credential(core, confirm, now))
     }
 
     pub(crate) fn confirm_web_credential(
@@ -321,10 +297,7 @@ impl Runtime {
             .iter()
             .find(|(_, l)| {
                 l.client.is_some()
-                    && l.protocol
-                        .as_ref()
-                        .and_then(Connection::web_credential_save_id)
-                        == Some(confirm.save_id.as_str())
+                    && l.protocol.web_credential_save_id() == Some(confirm.save_id.as_str())
             })
             .map(|(id, _)| id.clone())
         else {
@@ -333,8 +306,7 @@ impl Runtime {
         if self
             .links
             .values()
-            .filter_map(|l| l.protocol.as_ref())
-            .any(|c| c.web_credential_saving().is_some())
+            .any(|l| l.protocol.web_credential_saving().is_some())
         {
             return;
         }
@@ -342,7 +314,6 @@ impl Runtime {
             self.links
                 .get_mut(&id)?
                 .protocol
-                .as_mut()?
                 .confirm_web_credential(core, confirm, identity, now)
                 .ok()
         });
@@ -359,12 +330,7 @@ impl Runtime {
         let Some(id) = self
             .links
             .iter()
-            .find(|(_, l)| {
-                l.protocol
-                    .as_ref()
-                    .and_then(Connection::web_credential_save_id)
-                    == Some(save_id)
-            })
+            .find(|(_, l)| l.protocol.web_credential_save_id() == Some(save_id))
             .map(|(id, _)| id.clone())
         else {
             return;
@@ -373,7 +339,6 @@ impl Runtime {
             self.links
                 .get_mut(&id)?
                 .protocol
-                .as_mut()?
                 .cancel_web_credential(core, save_id, identity)
                 .ok()
         });
@@ -395,13 +360,7 @@ impl Runtime {
         let owners: Vec<_> = self
             .links
             .iter()
-            .filter(|(_, l)| {
-                l.client.is_some()
-                    && l.protocol
-                        .as_ref()
-                        .and_then(Connection::web_credential_saving)
-                        .is_some()
-            })
+            .filter(|(_, l)| l.client.is_some() && l.protocol.web_credential_saving().is_some())
             .map(|(id, _)| id.clone())
             .collect();
         if owners.len() != 1 {
@@ -411,8 +370,7 @@ impl Runtime {
         let link = self.links.get(owner).expect("owner link");
         if link
             .protocol
-            .as_ref()
-            .and_then(Connection::web_credential_saving)
+            .web_credential_saving()
             .is_none_or(|c| c.save_id != verified.save_id)
             || link.sending.as_ref().is_some_and(|s| s.guard.is_some())
             || link.queue.iter().any(|(_, g)| g.is_some())
@@ -423,7 +381,6 @@ impl Runtime {
             self.links
                 .get_mut(owner)?
                 .protocol
-                .as_mut()?
                 .finish_web_credential_save(identity, core, verified, now)
                 .ok()
         });
@@ -448,14 +405,10 @@ impl Runtime {
             return;
         };
         for id in self.authenticated() {
-            if self
-                .links
-                .get_mut(&id)
-                .and_then(|link| link.protocol.as_mut())
-                .is_some_and(|connection| {
-                    connection.recover_web_credential_save(identity, core, verified, now)
-                })
-            {
+            if self.links.get_mut(&id).is_some_and(|link| {
+                link.protocol
+                    .recover_web_credential_save(identity, core, verified, now)
+            }) {
                 reply.events.push(crate::Event::CredentialSaveChanged);
             }
         }
@@ -475,7 +428,6 @@ impl Runtime {
                 self.links
                     .get_mut(&id)?
                     .protocol
-                    .as_mut()?
                     .fail_web_credential_save(identity, core, save_id, code, now)
                     .ok()
             });
@@ -493,7 +445,7 @@ impl Runtime {
         self.links
             .values()
             .filter(|l| l.client.is_some())
-            .filter_map(|l| l.protocol.as_ref()?.web_passkey_view(core, now))
+            .filter_map(|l| l.protocol.web_passkey_view(core, now))
             .min_by_key(|view| {
                 !matches!(
                     view.phase,
@@ -503,11 +455,10 @@ impl Runtime {
             })
     }
     pub(crate) fn owns_web_passkey_save(&self, session_id: &str) -> bool {
-        self.links.values().filter(|l| l.client.is_some()).any(|l| {
-            l.protocol
-                .as_ref()
-                .is_some_and(|c| c.owns_web_passkey_save(session_id))
-        })
+        self.links
+            .values()
+            .filter(|l| l.client.is_some())
+            .any(|l| l.protocol.owns_web_passkey_save(session_id))
     }
     pub(crate) fn confirm_web_passkey(
         &mut self,
@@ -519,12 +470,7 @@ impl Runtime {
         let Some(id) = self
             .links
             .iter()
-            .find(|(_, l)| {
-                l.client.is_some()
-                    && l.protocol
-                        .as_ref()
-                        .is_some_and(|c| c.owns_web_passkey(&confirm.session_id))
-            })
+            .find(|(_, l)| l.client.is_some() && l.protocol.owns_web_passkey(&confirm.session_id))
             .map(|(id, _)| id.clone())
         else {
             return;
@@ -533,7 +479,6 @@ impl Runtime {
             self.links
                 .get_mut(&id)?
                 .protocol
-                .as_mut()?
                 .confirm_web_passkey(core, confirm, identity, now)
                 .ok()
         });
@@ -549,11 +494,7 @@ impl Runtime {
         let Some(id) = self
             .links
             .iter()
-            .find(|(_, l)| {
-                l.protocol
-                    .as_ref()
-                    .is_some_and(|c| c.owns_web_passkey(session_id))
-            })
+            .find(|(_, l)| l.protocol.owns_web_passkey(session_id))
             .map(|(id, _)| id.clone())
         else {
             return;
@@ -562,7 +503,6 @@ impl Runtime {
             self.links
                 .get_mut(&id)?
                 .protocol
-                .as_mut()?
                 .cancel_web_passkey(core, identity, session_id)
                 .ok()
         });
@@ -584,10 +524,7 @@ impl Runtime {
             .links
             .iter()
             .find(|(_, l)| {
-                l.client.is_some()
-                    && l.protocol
-                        .as_ref()
-                        .is_some_and(|c| c.owns_web_passkey_save(&verified.session_id))
+                l.client.is_some() && l.protocol.owns_web_passkey_save(&verified.session_id)
             })
             .map(|(id, _)| id.clone())
         else {
@@ -603,7 +540,6 @@ impl Runtime {
             self.links
                 .get_mut(&owner)?
                 .protocol
-                .as_mut()?
                 .finish_web_passkey_save(identity, core, verified, now)
                 .ok()
         });
@@ -629,7 +565,6 @@ impl Runtime {
                 self.links
                     .get_mut(&id)?
                     .protocol
-                    .as_mut()?
                     .fail_web_passkey_save(identity, core, session_id, error)
                     .ok()
             });
@@ -651,11 +586,7 @@ impl Runtime {
         };
         let mut live = std::collections::BTreeMap::new();
         for link in self.links.values() {
-            if let Some((id, browser)) = link
-                .protocol
-                .as_ref()
-                .and_then(|conn| conn.live_client_browser(identity))
-            {
+            if let Some((id, browser)) = link.protocol.live_client_browser(identity) {
                 live.insert(id, browser);
             }
         }
@@ -708,24 +639,22 @@ impl Runtime {
                 connection_id: id,
                 peer,
             } => {
+                let Some(identity) = self.identity.as_ref() else {
+                    self.close(core, &id, r);
+                    return None;
+                };
                 if !self.active
                     || id.is_empty()
                     || id.len() > 256
                     || peer.is_empty()
                     || self.links.len() >= MAX_CONNECTIONS
                     || self.links.contains_key(&id)
-                    || (self.identity.is_none() && self.store.is_none())
                 {
                     self.close(core, &id, r);
                     return None;
                 }
                 let clock = core.clock_source();
-                let protocol = match self
-                    .identity
-                    .as_ref()
-                    .map(|identity| Connection::new(identity, Arc::clone(&clock)))
-                    .transpose()
-                {
+                let protocol = match Connection::new(identity, Arc::clone(&clock)) {
                     Ok(protocol) => protocol,
                     Err(_) => {
                         self.issue = Some(AutofillIssue::Connection);
@@ -741,7 +670,6 @@ impl Runtime {
                         opened_monotonic_ms: clock.monotonic_ms(),
                         clock,
                         protocol,
-                        first_frame: None,
                         client: None,
                         prompt: None,
                         sending: None,
@@ -769,13 +697,11 @@ impl Runtime {
     fn remove(&mut self, core: &Core, id: &str) -> bool {
         let mut changed = false;
         if let Some(mut link) = self.links.remove(id) {
-            if let Some(protocol) = &mut link.protocol {
-                changed = protocol.web_bind_id().is_some()
-                    || protocol.web_credential_save_id().is_some()
-                    || protocol.has_web_passkey();
-                protocol.clear_passkeys();
-                protocol.cancel_pending_copy(core);
-            }
+            changed = link.protocol.web_bind_id().is_some()
+                || link.protocol.web_credential_save_id().is_some()
+                || link.protocol.has_web_passkey();
+            link.protocol.clear_passkeys();
+            link.protocol.cancel_pending_copy(core);
             if matches!(&self.store, Some(Operation::Write { purpose: Purpose::Enroll { owner, .. }, claimed: false, .. }) if *owner == link.serial)
             {
                 self.store = None;
@@ -810,18 +736,11 @@ impl Runtime {
             return None;
         }
         let Some(identity) = &self.identity else {
-            if link.first_frame.is_some() {
-                self.close(core, id, r);
-            } else {
-                link.first_frame = Some(bytes);
-            }
+            self.close(core, id, r);
             return None;
         };
         let serial = link.serial;
-        let mut result = link
-            .protocol
-            .as_mut()
-            .and_then(|conn| conn.receive(&bytes, identity, core, now).ok());
+        let mut result = link.protocol.receive(&bytes, identity, core, now).ok();
         let job = result
             .as_mut()
             .and_then(|step| step.decode.take())
@@ -861,9 +780,7 @@ impl Runtime {
         {
             return;
         }
-        let Some(connection) = link.protocol.as_mut() else {
-            return;
-        };
+        let connection = &mut link.protocol;
         if connection
             .authorized_client(identity)
             .as_deref()
@@ -897,11 +814,7 @@ impl Runtime {
             .as_ref()
             .expect("a live protocol has an identity");
         let mut backfill_identity = None;
-        if let Some(client) = link
-            .protocol
-            .as_ref()
-            .and_then(|conn| conn.authorized_client(identity))
-        {
+        if let Some(client) = link.protocol.authorized_client(identity) {
             if self.revoked.contains(strip_browser_prefix(&client)) {
                 self.close(core, id, r);
                 return;
@@ -911,10 +824,7 @@ impl Runtime {
             }
             let newly_authorized = link.client.as_deref().map(strip_browser_prefix)
                 != Some(strip_browser_prefix(&client));
-            let live_browser = link
-                .protocol
-                .as_ref()
-                .and_then(|conn| conn.live_client_browser(identity));
+            let live_browser = link.protocol.live_client_browser(identity);
             link.client = Some(client);
             if newly_authorized && let Some((enrollment_id, browser)) = live_browser {
                 r.events.push(crate::Event::AutofillChanged);
@@ -988,9 +898,7 @@ impl Runtime {
         let id = id.clone();
         link.prompt = None;
         let step = if approve && !link.expired(now) {
-            link.protocol
-                .as_mut()
-                .and_then(|c| c.approve(pairing_id).ok())
+            link.protocol.approve(pairing_id).ok()
         } else {
             None
         };
@@ -1084,11 +992,9 @@ impl Runtime {
         let Some(link) = self.links.get_mut(id) else {
             return;
         };
-        let changed = link.protocol.as_ref().is_some_and(|conn| {
-            conn.web_bind_id().is_some()
-                || conn.web_credential_save_id().is_some()
-                || conn.has_web_passkey()
-        });
+        let changed = link.protocol.web_bind_id().is_some()
+            || link.protocol.web_credential_save_id().is_some()
+            || link.protocol.has_web_passkey();
         // Noise sequence numbers cannot skip encrypted queued responses.
         if link
             .sending
@@ -1101,8 +1007,8 @@ impl Runtime {
         }
         let step = link
             .protocol
-            .as_mut()
-            .and_then(|conn| conn.invalidate(self.identity.as_ref().unwrap(), core).ok())
+            .invalidate(self.identity.as_ref().unwrap(), core)
+            .ok()
             .map(|packet| Dispatch {
                 outbound: vec![packet],
                 ..Default::default()
@@ -1128,8 +1034,7 @@ impl Runtime {
     pub(crate) fn claim_copy(&mut self, core: &Core, token: Token, now: u64) -> Option<bool> {
         self.links
             .values_mut()
-            .filter_map(|link| link.protocol.as_mut())
-            .find_map(|conn| conn.claim_pending_copy(core, token, now))
+            .find_map(|link| link.protocol.claim_pending_copy(core, token, now))
     }
 
     pub(crate) fn clipboard_reported(
@@ -1161,7 +1066,7 @@ impl Runtime {
         mut action: impl FnMut(&mut Connection, &Identity) -> Option<Dispatch>,
     ) {
         for id in self.authenticated() {
-            let conn = self.links.get_mut(&id).unwrap().protocol.as_mut().unwrap();
+            let conn = &mut self.links.get_mut(&id).unwrap().protocol;
             let step = action(conn, self.identity.as_ref().unwrap());
             self.dispatch(core, &id, step, now, r);
         }
@@ -1172,9 +1077,7 @@ impl Runtime {
         for (id, link) in &mut self.links {
             if link.expired(now) {
                 expired.push(id.clone());
-            } else if let Some(conn) = &mut link.protocol
-                && conn.expire_requests(core, now)
-            {
+            } else if link.protocol.expire_requests(core, now) {
                 r.events.push(crate::Event::WebTotpBindChanged);
                 r.events.push(crate::Event::CredentialSaveChanged);
                 r.events.push(crate::Event::AutofillChanged);
@@ -1194,9 +1097,7 @@ impl Runtime {
                 if l.client.is_none() {
                     Some(l.opened.saturating_add(ENROLLMENT_MS))
                 } else {
-                    l.protocol
-                        .as_ref()
-                        .and_then(Connection::next_request_deadline)
+                    l.protocol.next_request_deadline()
                 }
             })
             .min();
