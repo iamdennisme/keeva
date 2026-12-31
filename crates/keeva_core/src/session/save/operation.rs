@@ -19,6 +19,7 @@ pub(super) enum Operation {
     Credentials(Credentials),
     WebTotpBind(WebTotpBindOperation),
     AutoTypeAssociation(AutoTypeAssociationOperation),
+    FillPolicy(FillPolicyOperation),
     CredentialSave(CredentialSaveOperation),
     PasskeyCreate(PasskeyCreateOperation),
     Import(super::super::transfer::ImportOperation),
@@ -58,6 +59,7 @@ impl Operation {
             Self::Credentials(credentials) => vault.snapshot == credentials.snapshot,
             Self::WebTotpBind(operation) => operation.is_current(vault),
             Self::AutoTypeAssociation(operation) => operation.is_current(vault),
+            Self::FillPolicy(operation) => operation.is_current(vault),
             Self::CredentialSave(operation) => operation.is_current(vault),
             Self::PasskeyCreate(operation) => operation.is_current(vault),
             Self::Import(import) => import.is_current(vault),
@@ -76,6 +78,7 @@ impl Operation {
             Self::Draft { .. }
             | Self::WebTotpBind(_)
             | Self::AutoTypeAssociation(_)
+            | Self::FillPolicy(_)
             | Self::CredentialSave(_)
             | Self::PasskeyCreate(_)
             | Self::Import(_) => history.clear(),
@@ -162,6 +165,7 @@ impl Operation {
             }
             Self::WebTotpBind(operation) => operation.event(db, session),
             Self::AutoTypeAssociation(operation) => operation.event(db, session),
+            Self::FillPolicy(operation) => Some(operation.event(operation.impact_on(db))),
             Self::CredentialSave(operation) => operation.event(db, session),
             Self::PasskeyCreate(operation) => operation.event(db, session),
             Self::Import(import) => import.event(db),
@@ -248,6 +252,7 @@ impl Core {
                 Operation::Settings(settings) => return settings.plan.apply(database),
                 Operation::WebTotpBind(operation) => return operation.apply(database),
                 Operation::AutoTypeAssociation(operation) => return operation.apply(database),
+                Operation::FillPolicy(operation) => return operation.apply(database),
                 Operation::CredentialSave(operation) => return operation.apply(database),
                 Operation::PasskeyCreate(operation) => return operation.apply(database),
                 Operation::Import(import) => return import.apply(database),

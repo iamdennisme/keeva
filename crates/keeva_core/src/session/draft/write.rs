@@ -137,6 +137,7 @@ fn apply(
     if !editable_group(database, form.group) {
         return Err(WriteError::Edit);
     }
+    let timestamp_custom_data = crate::autofill::policy::supports_custom_data_timestamps(database);
     let Some(uuid) = binding.entry else {
         let template = form.template.ok_or(WriteError::Edit)?;
         let id = EntryId::from_uuid(binding.draft);
@@ -144,7 +145,7 @@ fn apply(
             let mut parent = database.group_mut(group).ok_or(WriteError::Edit)?;
             // Retry of this exact new draft prepares the same object identifier.
             let mut entry = parent.add_entry_with_id(id).map_err(|_| WriteError::Edit)?;
-            set_form(&mut entry, payload);
+            set_form(&mut entry, payload, timestamp_custom_data);
             entry.set_unprotected("Keeva.Type", template.key());
         }
         return apply_attachments(database, id, &[], additions);
@@ -175,7 +176,7 @@ fn apply(
     let previous = (*entry).clone();
     entry.history = history;
     entry.history.get_or_insert_default().append_entry(previous);
-    set_form(&mut entry, payload);
+    set_form(&mut entry, payload, timestamp_custom_data);
     entry.times.last_modification = Some(Times::now());
     if previous_parent != group {
         entry.move_to(group).map_err(|_| WriteError::Edit)?;
@@ -218,7 +219,7 @@ fn apply_attachments(
     Ok(())
 }
 
-fn set_form(entry: &mut Entry, payload: &Payload) {
+fn set_form(entry: &mut Entry, payload: &Payload, timestamp_custom_data: bool) {
     let form = &payload.form;
     entry.fields.retain(|name, _| {
         reserved(name) || form.fields.iter().any(|field| name == field.name.as_str())
@@ -261,7 +262,22 @@ fn set_form(entry: &mut Entry, payload: &Payload) {
         crate::passkey::remove_passkey_fields(entry);
     }
     let at = &form.autotype;
-    let default_seq = {
+    crate::autofill::policy::write_custom_string(
+        &mut entry.custom_data,
+        crate::autofill::policy::POLICY_ID_KEY,
+        at.policy_id.as_deref(),
+        timestamp_custom_data,
+    );
+    crate::autofill::policy::write_custom_string(
+        &mut entry.custom_data,
+        crate::autofill::policy::URL_MATCH_MODE_KEY,
+        at.url_match_mode
+            .map(crate::autofill::policy::UrlMatchMode::as_str),
+        timestamp_custom_data,
+    );
+    let default_seq = if at.policy_id.is_some() {
+        crate::autofill::policy::materialized_sequence(at.enabled, &at.default_sequence)
+    } else {
         let trimmed = at.default_sequence.trim();
         (!trimmed.is_empty()).then(|| trimmed.to_owned())
     };
@@ -274,7 +290,8 @@ fn set_form(entry: &mut Entry, payload: &Payload) {
             sequence: a.sequence.trim().to_owned(),
         })
         .collect();
-    let is_default_at = at.enabled && default_seq.is_none() && associations.is_empty();
+    let is_default_at =
+        at.enabled && at.policy_id.is_none() && default_seq.is_none() && associations.is_empty();
     if entry.autotype.is_some() || !is_default_at {
         let obfuscation = entry
             .autotype

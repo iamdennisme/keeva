@@ -389,9 +389,13 @@ impl Core {
                         Zeroizing::new(chunk.to_vec()),
                     )?;
                 }
-                unlocked
-                    .drafts
-                    .finish_attachment(session, auth, &upload, pending.operation)
+                unlocked.drafts.finish_attachment(
+                    session,
+                    auth,
+                    &unlocked.database,
+                    &upload,
+                    pending.operation,
+                )
             })();
             if staged.is_err() {
                 unlocked.drafts.cancel_attachment_upload(&upload);

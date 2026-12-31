@@ -58,6 +58,11 @@ pub enum Error {
     CredentialKeyFile,
     CredentialSameFile,
     CredentialExpired,
+    PolicyInvalidName,
+    PolicyDuplicateName,
+    PolicyInvalidSequence,
+    PolicyNotFound,
+    PolicyBuiltinImmutable,
 }
 
 impl Error {
@@ -95,6 +100,10 @@ pub enum Event {
     AutoTypeAssociationSaved {
         entry: String,
         group: String,
+    },
+    FillPolicySaved {
+        affected_groups: u64,
+        affected_entries: u64,
     },
     CredentialSaved {
         save_id: String,
@@ -151,6 +160,7 @@ impl Event {
             Self::Saved { .. }
                 | Self::WebTotpSaved { .. }
                 | Self::AutoTypeAssociationSaved { .. }
+                | Self::FillPolicySaved { .. }
                 | Self::CredentialSaved { .. }
                 | Self::PasskeyCreated { .. }
                 | Self::StructureSaved { .. }

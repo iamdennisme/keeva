@@ -239,6 +239,7 @@ impl Store {
         &mut self,
         session: &str,
         auth: &Authenticated,
+        database: &Database,
         upload: &Upload,
         operation: u64,
     ) -> Result<View, Error> {
@@ -273,6 +274,7 @@ impl Store {
         let view = self.accept(
             session,
             auth,
+            database,
             &upload.revision,
             operation,
             fingerprint,

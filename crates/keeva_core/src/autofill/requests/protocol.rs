@@ -41,6 +41,8 @@ pub(crate) struct Context {
     pub(crate) document_id: String,
     pub(crate) frame_origin: String,
     pub(crate) top_origin: String,
+    #[serde(default)]
+    pub(crate) frame_path: Option<String>,
 }
 
 impl Context {
@@ -55,7 +57,19 @@ impl Context {
         {
             return None;
         }
-        Target::new(&self.top_origin, &self.frame_origin)
+        if let Some(path) = self.frame_path.as_deref()
+            && (path.len() > 1024
+                || !path.starts_with('/')
+                || path.contains(['?', '#'])
+                || path.chars().any(char::is_control))
+        {
+            return None;
+        }
+        Target::new_with_path(
+            &self.top_origin,
+            &self.frame_origin,
+            self.frame_path.as_deref(),
+        )
     }
 
     pub(super) fn same_frame(&self, other: &Self) -> bool {

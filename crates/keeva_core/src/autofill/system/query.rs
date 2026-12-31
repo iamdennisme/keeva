@@ -87,7 +87,7 @@ fn classify_cached_entry(
             }
             CachedUrl::Web(web) => {
                 if let Some(web_target) = trusted_web {
-                    match web_target.classify_parsed(web) {
+                    match web_target.classify_parsed_with_mode(web, cached.url_match_mode) {
                         Some(MatchLevel::Exact) => {
                             best_auto =
                                 Some(best_auto.map_or(SystemFillMatchLevel::Host, |prev| {

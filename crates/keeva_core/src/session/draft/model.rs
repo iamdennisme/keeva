@@ -33,6 +33,10 @@ pub struct DraftAutoType {
     pub enabled: bool,
     pub default_sequence: String,
     pub associations: Vec<DraftAutoTypeAssociation>,
+    #[serde(default)]
+    pub policy_id: Option<String>,
+    #[serde(default)]
+    pub url_match_mode: Option<crate::autofill::policy::UrlMatchMode>,
 }
 
 impl Default for DraftAutoType {
@@ -41,6 +45,8 @@ impl Default for DraftAutoType {
             enabled: true,
             default_sequence: String::new(),
             associations: Vec::new(),
+            policy_id: None,
+            url_match_mode: None,
         }
     }
 }
@@ -255,6 +261,9 @@ impl Form {
         let has_totp = matches!(saved_totp, SavedTotp::Configured);
         let saved_passkey = crate::passkey::read_summary(entry);
         let passkey = saved_passkey.clone();
+        let policy_id =
+            crate::autofill::policy::read_policy_id(&entry.custom_data).map(str::to_owned);
+        let url_match_mode = crate::autofill::policy::read_url_match_mode(&entry.custom_data);
         let autotype = entry
             .autotype
             .as_ref()
@@ -269,8 +278,14 @@ impl Form {
                         sequence: assoc.sequence.clone(),
                     })
                     .collect(),
+                policy_id: policy_id.clone(),
+                url_match_mode,
             })
-            .unwrap_or_default();
+            .unwrap_or_else(|| DraftAutoType {
+                policy_id,
+                url_match_mode,
+                ..DraftAutoType::default()
+            });
         Ok(Self {
             template,
             group: entry.parent().id().uuid(),
@@ -453,10 +468,24 @@ impl Form {
                 if autotype.default_sequence.chars().any(char::is_control) {
                     return Err(Error::Limit);
                 }
+                let policy_id = autotype
+                    .policy_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                if let Some(id) = policy_id.as_deref()
+                    && (id.len() > crate::autofill::policy::MAX_POLICY_ID_BYTES
+                        || id.chars().any(char::is_control))
+                {
+                    return Err(Error::Limit);
+                }
                 self.autotype = DraftAutoType {
                     enabled: autotype.enabled,
                     default_sequence: autotype.default_sequence,
                     associations: autotype.associations,
+                    policy_id,
+                    url_match_mode: autotype.url_match_mode,
                 };
             }
             Change::SetTemplate {

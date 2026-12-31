@@ -529,7 +529,7 @@ impl Core {
                 version: 0,
                 dirty: true,
             };
-            let view = payload.view(&binding, &unlocked.workspace, false);
+            let view = payload.view(&binding, &unlocked.workspace, &unlocked.database, false);
             unlocked.totp_setup = None;
             unlocked.drafts.record = Some(super::Record { binding, payload });
             Ok(view)
@@ -560,7 +560,7 @@ impl Core {
                 Phase::Preview { uri, .. } => Some(uri.clone()), _ => None,
             });
             let consume = current.is_some();
-            let view = unlocked.drafts.accept(session, auth, revision, operation,
+            let view = unlocked.drafts.accept(session, auth, &unlocked.database, revision, operation,
                 digest(&("totp candidate", candidate))?, Transition::Edit(None), |payload, _| {
                     let uri = uri.ok_or(Error::TotpCandidateExpired)?;
                     payload.form.set_totp_uri(uri, &mut payload.totp)?;

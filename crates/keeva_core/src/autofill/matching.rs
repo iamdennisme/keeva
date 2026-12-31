@@ -1,3 +1,4 @@
+use super::policy::UrlMatchMode;
 use crate::url::website_address;
 use serde::Serialize;
 use url::{Host, Url};
@@ -17,6 +18,7 @@ pub(crate) struct Target {
     url: Url,
     /// Registrable domain of `url`, resolved once instead of per entry.
     site: Option<String>,
+    frame_path: Option<String>,
 }
 
 /// Pre-parsed HTTP(S) entry URL metadata cached once per snapshot.
@@ -27,6 +29,40 @@ pub(crate) struct ParsedWebUrl {
     port_sensitive: bool,
     port: Option<u16>,
     registrable: Option<String>,
+    path: String,
+}
+
+fn normalize_path(raw: &str) -> String {
+    let before_suffix = raw.split(['?', '#']).next().unwrap_or("");
+    let trimmed = before_suffix.trim();
+    if trimmed.is_empty() || trimmed == "/" {
+        return "/".to_owned();
+    }
+    let with_leading = if trimmed.starts_with('/') {
+        trimmed.to_owned()
+    } else {
+        format!("/{trimmed}")
+    };
+    let stripped = with_leading.trim_end_matches('/');
+    if stripped.is_empty() {
+        "/".to_owned()
+    } else {
+        stripped.to_owned()
+    }
+}
+
+pub(crate) fn path_matches(entry_path: &str, target_path: &str) -> bool {
+    let entry_norm = normalize_path(entry_path);
+    if entry_norm == "/" {
+        return true;
+    }
+    let target_norm = normalize_path(target_path);
+    if target_norm == entry_norm {
+        return true;
+    }
+    target_norm
+        .strip_prefix(&entry_norm)
+        .is_some_and(|rest| rest.starts_with('/'))
 }
 
 impl ParsedWebUrl {
@@ -39,6 +75,7 @@ impl ParsedWebUrl {
                 port_sensitive: port_sensitive(&entry),
                 port: entry.port_or_known_default(),
                 registrable: registrable(&entry).map(str::to_owned),
+                path: normalize_path(entry.path()),
             });
         }
         if trimmed.is_empty() || trimmed.contains("://") || trimmed.starts_with('/') {
@@ -74,6 +111,7 @@ impl ParsedWebUrl {
             port_sensitive: port_sensitive(&entry),
             port: entry.port_or_known_default(),
             registrable: registrable(&entry).map(str::to_owned),
+            path: normalize_path(entry.path()),
         })
     }
 
@@ -120,13 +158,25 @@ fn same_site(a: &Url, b: &Url) -> bool {
 }
 
 impl Target {
+    #[cfg(test)]
     pub(crate) fn new(top_origin: &str, frame_origin: &str) -> Option<Self> {
+        Self::new_with_path(top_origin, frame_origin, None)
+    }
+
+    pub(crate) fn new_with_path(
+        top_origin: &str,
+        frame_origin: &str,
+        frame_path: Option<&str>,
+    ) -> Option<Self> {
         let frame = parse_origin(frame_origin)?;
-        if top_origin == frame_origin {
-            return Some(Self::from_origin_url(frame));
-        }
-        let top = parse_origin(top_origin)?;
-        same_site(&top, &frame).then(|| Self::from_origin_url(frame))
+        let mut target = if top_origin == frame_origin {
+            Self::from_origin_url(frame)
+        } else {
+            let top = parse_origin(top_origin)?;
+            same_site(&top, &frame).then(|| Self::from_origin_url(frame))?
+        };
+        target.frame_path = frame_path.map(normalize_path);
+        Some(target)
     }
 
     pub(crate) fn parse_single_origin(origin: &str) -> Option<Self> {
@@ -136,6 +186,7 @@ impl Target {
     pub(crate) fn from_origin_url(url: Url) -> Self {
         Self {
             site: registrable(&url).map(str::to_owned),
+            frame_path: None,
             url,
         }
     }
@@ -145,6 +196,14 @@ impl Target {
     }
 
     pub(crate) fn classify_parsed(&self, entry: &ParsedWebUrl) -> Option<MatchLevel> {
+        self.classify_parsed_with_mode(entry, UrlMatchMode::Domain)
+    }
+
+    pub(crate) fn classify_parsed_with_mode(
+        &self,
+        entry: &ParsedWebUrl,
+        mode: UrlMatchMode,
+    ) -> Option<MatchLevel> {
         if entry.is_https && self.url.scheme() != "https" {
             return None;
         }
@@ -157,12 +216,19 @@ impl Target {
             if entry.port_sensitive && entry.port != self.url.port_or_known_default() {
                 return Some(MatchLevel::Manual);
             }
+            if mode == UrlMatchMode::Url
+                && let Some(frame_path) = self.frame_path.as_deref()
+                && !path_matches(&entry.path, frame_path)
+            {
+                return Some(MatchLevel::Manual);
+            }
             return Some(MatchLevel::Exact);
         }
-        if self
-            .site
-            .as_deref()
-            .is_some_and(|site| entry.registrable.as_deref() == Some(site))
+        if mode == UrlMatchMode::Domain
+            && self
+                .site
+                .as_deref()
+                .is_some_and(|site| entry.registrable.as_deref() == Some(site))
         {
             return Some(MatchLevel::Domain);
         }
@@ -181,7 +247,7 @@ impl Target {
 
 #[cfg(test)]
 mod tests {
-    use super::{MatchLevel::*, ParsedWebUrl, Target};
+    use super::{MatchLevel::*, ParsedWebUrl, Target, UrlMatchMode};
     use crate::url::website_address;
 
     #[test]
@@ -273,5 +339,67 @@ mod tests {
         );
         assert_eq!(target.classify("https://example.com/login"), Some(Domain));
         assert_eq!(target.classify("http://app.example.com/login"), Some(Exact));
+    }
+
+    #[test]
+    fn url_match_modes_enforce_domain_host_and_path_segment_boundaries() {
+        let oa_entry = ParsedWebUrl::parse("https://corp.example.com/oa/").unwrap();
+        let root_entry = ParsedWebUrl::parse("https://corp.example.com").unwrap();
+        let other_sub = ParsedWebUrl::parse("https://sso.example.com/oa").unwrap();
+        let https_entry = ParsedWebUrl::parse("https://corp.example.com/oa").unwrap();
+
+        let oa_login = Target::new_with_path(
+            "https://corp.example.com",
+            "https://corp.example.com",
+            Some("/oa/login"),
+        )
+        .unwrap();
+        let oauth = Target::new_with_path(
+            "https://corp.example.com",
+            "https://corp.example.com",
+            Some("/oauth/token"),
+        )
+        .unwrap();
+        let no_path =
+            Target::new_with_path("https://corp.example.com", "https://corp.example.com", None)
+                .unwrap();
+
+        assert_eq!(
+            oa_login.classify_parsed_with_mode(&other_sub, UrlMatchMode::Domain),
+            Some(Domain)
+        );
+        assert_eq!(
+            oa_login.classify_parsed_with_mode(&other_sub, UrlMatchMode::Host),
+            Some(Manual)
+        );
+        assert_eq!(
+            oa_login.classify_parsed_with_mode(&oa_entry, UrlMatchMode::Host),
+            Some(Exact)
+        );
+        assert_eq!(
+            oa_login.classify_parsed_with_mode(&oa_entry, UrlMatchMode::Url),
+            Some(Exact)
+        );
+        assert_eq!(
+            oauth.classify_parsed_with_mode(&oa_entry, UrlMatchMode::Url),
+            Some(Manual)
+        );
+        assert_eq!(
+            oauth.classify_parsed_with_mode(&root_entry, UrlMatchMode::Url),
+            Some(Exact)
+        );
+        assert_eq!(
+            no_path.classify_parsed_with_mode(&oa_entry, UrlMatchMode::Url),
+            Some(Exact)
+        );
+        let http_oa = Target::new_with_path(
+            "http://corp.example.com",
+            "http://corp.example.com",
+            Some("/oa"),
+        )
+        .unwrap();
+        for mode in [UrlMatchMode::Domain, UrlMatchMode::Host, UrlMatchMode::Url] {
+            assert_eq!(http_oa.classify_parsed_with_mode(&https_entry, mode), None);
+        }
     }
 }

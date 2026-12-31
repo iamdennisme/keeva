@@ -86,6 +86,103 @@ fn choose(r: &mut Client, q: &Value, v: Vault<'_>, now: u64) -> Value {
 }
 
 #[test]
+fn query_honors_entry_and_group_url_match_modes_with_frame_path() {
+    use crate::autofill::policy::{URL_MATCH_MODE_KEY, UrlMatchMode, write_custom_string};
+
+    let mut db = Database::new();
+    {
+        let mut root = db.root_mut();
+        let mut domain_entry = root.add_entry();
+        domain_entry.set_unprotected(fields::TITLE, "DomainWide");
+        domain_entry.set_unprotected(fields::URL, "https://example.com/");
+        domain_entry.set_unprotected(fields::USERNAME, "domain-user");
+        domain_entry.set_protected(fields::PASSWORD, "pw1");
+        write_custom_string(
+            &mut domain_entry.custom_data,
+            URL_MATCH_MODE_KEY,
+            Some(UrlMatchMode::Domain.as_str()),
+            false,
+        );
+
+        let mut host_entry = root.add_entry();
+        host_entry.set_unprotected(fields::TITLE, "HostOnly");
+        host_entry.set_unprotected(fields::URL, "https://example.com/");
+        host_entry.set_unprotected(fields::USERNAME, "host-user");
+        host_entry.set_protected(fields::PASSWORD, "pw2");
+        write_custom_string(
+            &mut host_entry.custom_data,
+            URL_MATCH_MODE_KEY,
+            Some(UrlMatchMode::Host.as_str()),
+            false,
+        );
+
+        let mut oa_entry = root.add_entry();
+        oa_entry.set_unprotected(fields::TITLE, "CorpOA");
+        oa_entry.set_unprotected(fields::URL, "https://login.example.com/oa");
+        oa_entry.set_unprotected(fields::USERNAME, "oa-user");
+        oa_entry.set_protected(fields::PASSWORD, "pw3");
+        write_custom_string(
+            &mut oa_entry.custom_data,
+            URL_MATCH_MODE_KEY,
+            Some(UrlMatchMode::Url.as_str()),
+            false,
+        );
+    }
+
+    // Query https://login.example.com/oa/login -> DomainWide (domain) + CorpOA (host/url), NOT HostOnly.
+    let mut c1 = Client::default();
+    let q_oa = json!({
+        "type": "query",
+        "requestId": REQUEST,
+        "context": {
+            "topOrigin": SITE,
+            "frameOrigin": SITE,
+            "framePath": "/oa/login",
+            "tabId": 10,
+            "frameId": 0,
+            "documentId": "doc-1",
+            "topDocumentId": "doc-1"
+        },
+        "fieldSet": "usernamePassword",
+        "intent": "fill"
+    });
+    let r_oa = response(&mut c1, &q_oa, open(&db), 1_000);
+    let titles_oa: Vec<&str> = r_oa["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles_oa, vec!["CorpOA", "DomainWide"]);
+
+    // Query https://login.example.com/oauth/authorize -> only DomainWide (NOT CorpOA, NOT HostOnly).
+    let mut c2 = Client::default();
+    let q_oauth = json!({
+        "type": "query",
+        "requestId": OTHER,
+        "context": {
+            "topOrigin": SITE,
+            "frameOrigin": SITE,
+            "framePath": "/oauth/authorize",
+            "tabId": 11,
+            "frameId": 0,
+            "documentId": "doc-2",
+            "topDocumentId": "doc-2"
+        },
+        "fieldSet": "usernamePassword",
+        "intent": "fill"
+    });
+    let r_oauth = response(&mut c2, &q_oauth, open(&db), 1_000);
+    let titles_oauth: Vec<&str> = r_oauth["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles_oauth, vec!["DomainWide"]);
+}
+
+#[test]
 fn username_password_combination_and_current_code_are_independent_one_use_grants() {
     let db = database();
     let mut r = Client::default();

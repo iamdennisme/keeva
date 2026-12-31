@@ -302,6 +302,7 @@ impl Core {
                 save.operation,
                 Operation::WebTotpBind(_)
                     | Operation::AutoTypeAssociation(_)
+                    | Operation::FillPolicy(_)
                     | Operation::CredentialSave(_)
                     | Operation::PasskeyCreate(_)
             ) || save.operation.is_current(live))
@@ -400,10 +401,16 @@ impl Core {
             draft_origin,
             pre_save_nav,
         );
-        let Some(event) =
-            save.operation
-                .event(&model.database, &save.session, draft_outcome.as_ref())
-        else {
+        let pre_policy_impact = match &save.operation {
+            Operation::FillPolicy(op) => Some(op.impact_on(&live.database)),
+            _ => None,
+        };
+        let Some(event) = (match (&save.operation, pre_policy_impact) {
+            (Operation::FillPolicy(op), Some(impact)) => Some(op.event(impact)),
+            _ => save
+                .operation
+                .event(&model.database, &save.session, draft_outcome.as_ref()),
+        }) else {
             return PublishedCommitOutcome {
                 web_totp: None,
                 web_credential: None,

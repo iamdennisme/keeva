@@ -16,6 +16,7 @@ pub(super) mod autotype;
 pub(super) mod credential_picker;
 mod credential_save;
 mod credentials;
+mod fill_policy;
 mod operation;
 mod passkey;
 mod pending;
@@ -35,6 +36,7 @@ use credentials::Credentials;
 pub use credentials::{
     CredentialChange, CredentialErrorField, CredentialKeyFileChange, CredentialSaveRequest,
 };
+pub(super) use fill_policy::FillPolicyOperation;
 use operation::Operation;
 pub(crate) use passkey::VerifiedPasskeySave;
 pub(super) use passkey::{PasskeyCreateOperation, PasskeySaveTarget};

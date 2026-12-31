@@ -26,6 +26,11 @@ pub use autofill::credential_save::{
     CredentialSaveTarget, CredentialSaveView, CredentialSource, SYSTEM_CREDENTIAL_SAVE_TTL_MS,
     SystemCredentialBeginCreateStatus, SystemCredentialCaptureResult,
 };
+pub use autofill::policy::{
+    BUILTIN_AUTOTYPE_DISABLED_ID, BUILTIN_EXACT_HOST_ID, BUILTIN_FULL_URL_ID, BUILTIN_STANDARD_ID,
+    BUILTIN_TWO_STEP_ID, BUILTIN_WITH_TOTP_ID, FillPolicy, FillPolicyImpact, GroupFillPolicyView,
+    InheritedFillPolicy, PolicyAssignment, UrlMatchMode,
+};
 pub use autofill::system::{
     OWN_ANDROID_PACKAGE, PRIVILEGED_ANDROID_BROWSERS_JSON, SystemAssistNode, SystemAssistSaveSpec,
     SystemFieldHint, SystemFillCandidate, SystemFillConfirmedRelease, SystemFillFieldSet,

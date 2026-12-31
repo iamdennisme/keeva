@@ -9,6 +9,7 @@ pub mod form_classifier;
 pub(crate) mod lookup;
 pub(crate) mod matching;
 pub mod passkey_session;
+pub mod policy;
 pub mod protocol_constants;
 pub(crate) mod registration;
 pub(crate) mod runtime;

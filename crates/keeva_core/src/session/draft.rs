@@ -196,6 +196,7 @@ pub struct View {
     pub available_standard_fields: Vec<StandardField>,
     pub removed_fields: Vec<RemovedField>,
     pub last_added_field: Option<Zeroizing<String>>,
+    pub inherited_fill_policy: crate::autofill::policy::InheritedFillPolicy,
     // A staged blob may be reachable only through undo or redo.
     retained_attachments: HashSet<Uuid>,
 }
@@ -431,7 +432,13 @@ impl Payload {
             || self.passkey != *self.initial.passkey
     }
 
-    fn view(&self, binding: &Binding, session: &str, include_last_added: bool) -> View {
+    fn view(
+        &self,
+        binding: &Binding,
+        session: &str,
+        database: &Database,
+        include_last_added: bool,
+    ) -> View {
         let retained_attachments = std::iter::once(&self.form)
             .chain(
                 self.history
@@ -445,6 +452,10 @@ impl Payload {
         let mut form = self.form.clone();
         let supports_totp = form.supports_totp();
         let removed_fields = form.take_removed_fields();
+        let inherited_fill_policy = crate::autofill::policy::resolve_inherited_policy(
+            database,
+            GroupId::from_uuid(form.group),
+        );
         let last_added_field = include_last_added
             .then(|| {
                 self.accepted
@@ -462,6 +473,7 @@ impl Payload {
             available_standard_fields: form.available_standard_fields(),
             removed_fields,
             last_added_field,
+            inherited_fill_policy,
             form,
             retained_attachments,
         }
@@ -929,7 +941,7 @@ impl Store {
             version: 0,
             dirty: false,
         };
-        let view = payload.view(&binding, &unlocked.workspace, false);
+        let view = payload.view(&binding, &unlocked.workspace, &unlocked.database, false);
         let revoked_picker = unlocked.draft_picker.take();
         let revoked_totp = unlocked.totp_setup.take();
         unlocked.drafts.record = Some(Record { binding, payload });
@@ -946,6 +958,7 @@ impl Store {
         Ok(Some(record.payload.view(
             &record.binding,
             &unlocked.workspace,
+            &unlocked.database,
             false,
         )))
     }
@@ -971,6 +984,7 @@ impl Store {
         let view = unlocked.drafts.accept(
             session,
             auth,
+            database,
             revision,
             operation,
             fingerprint,
@@ -995,6 +1009,7 @@ impl Store {
         &mut self,
         session: &str,
         auth: &Authenticated,
+        database: &Database,
         revision: &Revision,
         operation: u64,
         fingerprint: [u8; 32],
@@ -1015,7 +1030,9 @@ impl Store {
             if last.fingerprint != fingerprint {
                 return Err(Error::ConflictingRetry);
             }
-            return Ok(record.payload.view(&record.binding, session, true));
+            return Ok(record
+                .payload
+                .view(&record.binding, session, database, true));
         }
 
         let mut payload = record.payload.clone();
@@ -1055,7 +1072,7 @@ impl Store {
                 Err(error) => return Err(error),
             }
         }
-        let view = payload.view(&binding, session, true);
+        let view = payload.view(&binding, session, database, true);
         self.record = Some(Record { binding, payload });
         Ok(view)
     }
@@ -1235,6 +1252,7 @@ impl Core {
             let view = unlocked.drafts.accept(
                 session,
                 auth,
+                &unlocked.database,
                 revision,
                 operation,
                 fingerprint,
@@ -1354,9 +1372,11 @@ mod tests {
             }),
             ..Store::default()
         };
+        let db = Database::new();
         let result = store.accept(
             "session",
             &auth,
+            &db,
             &revision,
             1,
             [0; 32],

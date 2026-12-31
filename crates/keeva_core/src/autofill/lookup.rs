@@ -10,6 +10,7 @@ use keepass::db::{EntryId, EntryRef, GroupId, fields};
 
 use super::OTP_FIELD;
 use super::matching::{MatchLevel, ParsedWebUrl, Target};
+use super::policy::{UrlMatchMode, resolve_entry_url_match_mode};
 use super::requests::Vault;
 use crate::session::workspace::trash_groups;
 
@@ -37,9 +38,17 @@ impl CachedUrl {
     }
 
     pub(crate) fn classify_web(&self, target: &Target) -> Option<MatchLevel> {
+        self.classify_web_with_mode(target, UrlMatchMode::Domain)
+    }
+
+    pub(crate) fn classify_web_with_mode(
+        &self,
+        target: &Target,
+        mode: UrlMatchMode,
+    ) -> Option<MatchLevel> {
         match self {
             Self::Empty => Some(MatchLevel::Manual),
-            Self::Web(web) => target.classify_parsed(web),
+            Self::Web(web) => target.classify_parsed_with_mode(web, mode),
             Self::AndroidApp(_) | Self::Invalid => None,
         }
     }
@@ -50,6 +59,7 @@ pub(crate) struct CachedEntry {
     pub(crate) standard_url: CachedUrl,
     pub(crate) standard_url_protected: bool,
     pub(crate) extra_system_urls: Box<[CachedUrl]>,
+    pub(crate) url_match_mode: UrlMatchMode,
     pub(crate) autotype_enabled: bool,
     pub(crate) autotype_default_sequence: String,
     pub(crate) autotype_associations: Box<[(String, Option<String>)]>,
@@ -84,6 +94,7 @@ impl SnapshotLookup {
                 None => (CachedUrl::Empty, false),
             };
             let extra_system_urls = collect_extra_system_urls(&entry);
+            let url_match_mode = resolve_entry_url_match_mode(db, &entry);
             let autotype = resolve_autotype_entry(db, &entry);
             let idx = entries.len();
             entries.push(CachedEntry {
@@ -91,6 +102,7 @@ impl SnapshotLookup {
                 standard_url,
                 standard_url_protected,
                 extra_system_urls,
+                url_match_mode,
                 autotype_enabled: autotype.enabled,
                 autotype_default_sequence: autotype.default_sequence,
                 autotype_associations: autotype.associations,

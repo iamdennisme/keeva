@@ -15,6 +15,7 @@ use crate::autofill::lookup::{
     AutofillLookupCache, CachedEntry, CachedUrl, SnapshotLookup, is_entry_in_recycle_bin,
 };
 use crate::autofill::matching::{MatchLevel, Target};
+use crate::autofill::policy::UrlMatchMode;
 
 // Reserve the JSON envelope, request ID and optional relay entry token.
 const CANDIDATE_ENVELOPE_BYTES: usize = 160;
@@ -23,16 +24,17 @@ fn classify_web_urls(
     standard_url: &CachedUrl,
     extra_urls: &[CachedUrl],
     target: &Target,
+    mode: UrlMatchMode,
 ) -> Option<MatchLevel> {
     let mut best: Option<MatchLevel> = None;
     let mut saw_downgrade_or_invalid = false;
-    match standard_url.classify_web(target) {
+    match standard_url.classify_web_with_mode(target, mode) {
         Some(level) => best = Some(level),
         None => saw_downgrade_or_invalid = true,
     }
     for url in extra_urls {
         match url {
-            CachedUrl::Web(web) => match target.classify_parsed(web) {
+            CachedUrl::Web(web) => match target.classify_parsed_with_mode(web, mode) {
                 Some(level) => {
                     best = Some(best.map_or(level, |prev| prev.min(level)));
                 }
@@ -56,6 +58,7 @@ impl Query {
             &cached.standard_url,
             &cached.extra_system_urls,
             &self.target,
+            cached.url_match_mode,
         )?;
         self.filter_search(level, entry)
     }
@@ -106,6 +109,7 @@ fn collect_matching_entries(
             &cached.standard_url,
             &cached.extra_system_urls,
             &query.target,
+            cached.url_match_mode,
         ) else {
             continue;
         };
