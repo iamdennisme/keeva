@@ -75,7 +75,7 @@
 | 平台 | 最低要求 | 安装包 |
 | --- | --- | --- |
 | macOS | 15.0+（`arm64`） | `Keeva-<version>-macos-arm64.dmg` |
-| Windows | 11 22H2+（`x64`） | `Keeva-<version>-windows-x64-setup.exe` |
+| Windows | 11 22H2+（`x64`） | `Keeva-<version>-windows-x64-setup.exe`、`Keeva-<version>-windows-x64-portable.zip`（免安装压缩包） |
 | Linux | `x64` 桌面端 | `Keeva-<version>-linux-x64.deb`、`Keeva-<version>-linux-x64.tar.gz`，Arch Linux 可见 [本地 AUR 安装](packaging/aur/README.md) |
 | Android | 12 / API 31+（`arm64-v8a`） | `Keeva-<version>-android-arm64.apk` |
 | Chrome | 桌面版 Chrome | `Keeva-<version>-chrome-extension.zip` |
@@ -89,6 +89,7 @@
 2. Chrome 在 `chrome://extensions`、Edge 在 `edge://extensions` 开启开发者模式并加载解压目录。
 3. Firefox 在 `about:debugging#/runtime/this-firefox` 临时载入 `.xpi` 文件。
 4. 同机安装 Keeva 桌面版以启用本地加密配对。
+5. Windows 便携版 `.zip` 解压即用（应用数据仍存 `%LOCALAPPDATA%\Keeva`），点击更新会打开 GitHub Releases 而不是静默运行安装器；浏览器扩展本地配对需使用安装包。
 
 </details>
 

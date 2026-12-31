@@ -81,7 +81,7 @@ Rust 与 Flutter 之间通过单一推流通道和强类型命令返回值通信
 | 平台 | 最低基线 | 宿主与系统能力范围 |
 | --- | --- | --- |
 | macOS | 15.0+（`arm64`） | Swift 宿主、C-ABI 桥接、Touch ID（`biometryCurrentSet`）、Data Protection 钥匙串、单帧屏幕扫码、托盘、单引擎设置页、Rust Native Messaging Helper、拖拽式 DMG |
-| Windows | 11 22H2+（`x64` 或 `arm64`） | Win32 C++ runner、C-ABI 桥接、TPM 与 Windows Hello、单帧屏幕扫码、托盘、单引擎设置页、Named Pipe IPC、Rust Native Messaging Helper、Rust + Direct2D 单文件 `setup.exe` |
+| Windows | 11 22H2+（`x64` 或 `arm64`） | Win32 C++ runner、C-ABI 桥接、TPM（`DeviceUnlocked` 凭据支持 DPAPI 回退）与 Windows Hello、单帧屏幕扫码、托盘、单引擎设置页、Named Pipe IPC、Rust Native Messaging Helper、Rust + Direct2D 单文件 `setup.exe` 与免安装便携 `.zip` |
 | Linux | `x64` 或 `arm64` 桌面端 | GTK3 C++ runner、C-ABI 桥接、`libsecret-1` 钥匙串、XDG Desktop Portal 屏幕扫码、托盘、单引擎设置页、Unix Domain Socket IPC、Rust Native Messaging Helper、`.deb` 与 `.tar.gz` |
 | Android | 12 / API 31+（`arm64-v8a`，16 KB 页对齐） | Kotlin 宿主、JNI 桥接、SAF IO、Keystore 生物识别、相机与相册扫码、`AutofillService`、`CredentialProviderService`（Android 14 / API 34+） |
 | Chrome | 桌面版 Chrome | Rust/WASM Noise 配对、两阶段只读填充、同源接力、网页扫码、WebAuthn 通行密钥选择界面 |

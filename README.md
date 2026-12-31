@@ -75,7 +75,7 @@ Get the latest installers from [GitHub Releases](https://github.com/iamdennisme/
 | Platform | Requirement | Package |
 | --- | --- | --- |
 | macOS | 15.0+ (`arm64`) | `Keeva-<version>-macos-arm64.dmg` |
-| Windows | 11 22H2+ (`x64`) | `Keeva-<version>-windows-x64-setup.exe` |
+| Windows | 11 22H2+ (`x64`) | `Keeva-<version>-windows-x64-setup.exe` and `Keeva-<version>-windows-x64-portable.zip` (no-install ZIP) |
 | Linux | `x64` desktop | `Keeva-<version>-linux-x64.deb`, `Keeva-<version>-linux-x64.tar.gz`, and local Arch Linux [AUR PKGBUILD](packaging/aur/README.md) |
 | Android | 12 / API 31+ (`arm64-v8a`) | `Keeva-<version>-android-arm64.apk` |
 | Chrome | Desktop Chrome | `Keeva-<version>-chrome-extension.zip` |
@@ -89,6 +89,7 @@ Get the latest installers from [GitHub Releases](https://github.com/iamdennisme/
 2. Load extracted Chrome folders at `chrome://extensions` and Edge folders at `edge://extensions` with Developer mode enabled.
 3. Load the `.xpi` file in Firefox at `about:debugging#/runtime/this-firefox`.
 4. Install Keeva desktop on the same computer for local pairing.
+5. The Windows portable `.zip` runs without installing (app data stays in `%LOCALAPPDATA%\Keeva`). Updates open GitHub Releases instead of running the installer, and browser extension local pairing requires the installer.
 
 </details>
 

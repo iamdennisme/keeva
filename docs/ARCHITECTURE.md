@@ -81,7 +81,7 @@ Static and contract checks run through [`tools/check_arch.py`](../tools/check_ar
 | Platform | Target baseline | Host and OS scope |
 | --- | --- | --- |
 | macOS | 15.0+ (`arm64`) | Swift host, C-ABI bridge, Touch ID (`biometryCurrentSet`), Data Protection Keychain, single-frame screen QR scan, tray, single-engine Settings, Rust Native Messaging Helper, drag-to-Applications DMG |
-| Windows | 11 22H2+ (`x64` or `arm64`) | Win32 C++ runner, C-ABI bridge, TPM and Windows Hello, single-frame screen QR scan, tray, single-engine Settings, Named Pipe IPC, Rust Native Messaging Helper, Rust + Direct2D single-file `setup.exe` |
+| Windows | 11 22H2+ (`x64` or `arm64`) | Win32 C++ runner, C-ABI bridge, TPM (with DPAPI fallback for `DeviceUnlocked` credentials) and Windows Hello, single-frame screen QR scan, tray, single-engine Settings, Named Pipe IPC, Rust Native Messaging Helper, Rust + Direct2D single-file `setup.exe` and unpacked portable `.zip` |
 | Linux | `x64` or `arm64` desktop | GTK3 C++ runner, C-ABI bridge, `libsecret-1` keyring, XDG Desktop Portal screen QR scan, tray, single-engine Settings, Unix Domain Socket IPC, Rust Native Messaging Helper, `.deb` and `.tar.gz` |
 | Android | 12 / API 31+ (`arm64-v8a`, 16 KB pages) | Kotlin host, JNI bridge, SAF IO, Keystore biometrics, camera and gallery QR scan, `AutofillService`, `CredentialProviderService` (Android 14 / API 34+) |
 | Chrome | Desktop Chrome | Rust and WASM Noise pairing, two-phase read-only fill, same-origin relay, webpage QR scan, WebAuthn passkey chooser |
