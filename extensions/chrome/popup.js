@@ -20,14 +20,14 @@
       return { status: 'offline' };
     }
   }
-  async function webOperation(op) {
+  async function webOperation(op, params) {
     opening = false;
     if (op === 'webTotpBegin') {
       webFlow = true;
       webView = undefined;
     }
     const revision = webRevision;
-    const reply = await send(op);
+    const reply = await send(op, params);
     const view = revision !== webRevision && webView ? webView : reply;
     webFlow = view?.status?.startsWith('webTotp') === true;
     return view;
@@ -45,7 +45,7 @@
     surface: 'popup',
     webTotp: () => webOperation('webTotpBegin'),
     cancelWebTotp: () => webOperation('webTotpCancel'),
-    unlockWebTotp: () => webOperation('webTotpUnlock'),
+    unlockWebTotp: params => webOperation('webTotpUnlock', params),
     query: params => send('query', params),
     release: async params => {
       const view = await send('release', params);
@@ -55,7 +55,7 @@
       }
       return view;
     },
-    unlock: () => send('unlock'),
+    unlock: params => send('unlock', params),
     cancelPairing: params => send('cancelPairing', params),
     retry: params => send('retry', params),
     getClientId: async () => {

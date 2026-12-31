@@ -32,6 +32,9 @@
   "retry_connect": {
     "message": "重试连接"
   },
+  "unlock_keeva": {
+    "message": "解锁 Keeva"
+  },
   "open_keeva": {
     "message": "打开 Keeva"
   },

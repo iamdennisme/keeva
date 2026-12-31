@@ -831,3 +831,25 @@ test('connection rejects noncanonical base64url (mod 1, non-zero trailing bits) 
     await Promise.all([assert.rejects(connection.receive(packet)), assert.rejects(pending)]);
   }
 });
+
+test('NativeChannel.allowForeground sends strict one-shot allowForeground command via sendNativeMessage', async t => {
+  const {NativeChannel} = await import('../crypto/channel.mjs');
+  const origChrome = globalThis.chrome;
+  t.after(() => {
+    if (origChrome === undefined) delete globalThis.chrome;
+    else globalThis.chrome = origChrome;
+  });
+  const sent = [];
+  globalThis.chrome = {
+    runtime: {
+      sendNativeMessage(host, message, cb) {
+        sent.push({host, message});
+        cb({v: 1, kind: 'hostStatus', reason: 'ready'});
+      },
+    },
+  };
+  const channel = new NativeChannel();
+  await channel.allowForeground({force: true});
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].message, {v: 1, kind: 'allowForeground'});
+});

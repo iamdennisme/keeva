@@ -243,10 +243,10 @@
           render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
           post(item, { op: 'sign', entryToken: candidate.entryToken });
         },
-        onUnlock: () => {
+        onUnlock: (params) => {
           if (active !== item) return;
           render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
-          post(item, { op: 'unlock' });
+          post(item, params?.openWindow === true ? { op: 'unlock', openWindow: true } : { op: 'unlock' });
         },
         onCreateConfirm: () => {
           if (active !== item) return;
@@ -281,9 +281,13 @@
       });
     } else if (view.status === 'locked') {
       const message = document.createElement('p'); message.textContent = t('status_locked_title'); panel.appendChild(message);
-      button(item, panel, t('open_keeva'), () => {
+      button(item, panel, t('unlock_keeva'), () => {
         render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
         post(item, { op: 'unlock' });
+      });
+      button(item, panel, t('open_keeva'), () => {
+        render(item, { status: 'working', rpId: view.rpId, origin: view.origin });
+        post(item, { op: 'unlock', openWindow: true });
       });
     } else {
       const message = document.createElement('p');

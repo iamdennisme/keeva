@@ -200,14 +200,18 @@ export function validateWebTotpBegin(payload) {
 export function validatePasskeyPayload(payload, type) {
   const field = type === 'passkeyAssertSign' ? 'entryToken'
     : ['passkeyUnlock', 'passkeyCreateConfirm'].includes(type) ? null : 'requestJson';
-  const keys = ['requestId', 'context', ...(field ? [field] : [])];
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
-      Object.keys(payload).length !== keys.length || keys.some(key => !Object.hasOwn(payload, key))) {
+  const required = ['requestId', 'context', ...(field ? [field] : [])];
+  const optional = type === 'passkeyUnlock' ? ['openWindow'] : [];
+  const keys = payload && typeof payload === 'object' && !Array.isArray(payload) ? Object.keys(payload) : null;
+  if (!keys ||
+      required.some(key => !Object.hasOwn(payload, key)) ||
+      keys.some(key => !required.includes(key) && !optional.includes(key))) {
     throw invalidChannelMessage();
   }
   decodeBase64Url(payload.requestId, 16);
   if (!payload.context || typeof payload.context !== 'object' || Array.isArray(payload.context) ||
-      (field && (typeof payload[field] !== 'string' || !payload[field]))) throw invalidChannelMessage();
+      (field && (typeof payload[field] !== 'string' || !payload[field])) ||
+      (Object.hasOwn(payload, 'openWindow') && typeof payload.openWindow !== 'boolean')) throw invalidChannelMessage();
   const { MAX_NOISE_PLAINTEXT_BYTES } = protocolConfig();
   const bytes = encodeJsonBytes({ type, ...payload });
   try {
@@ -275,7 +279,7 @@ export function validateWebCredentialPayload(payload, type) {
     ? ['requestId', 'context']
     : ['requestId', 'context', 'pageUrl', 'kind', 'username', 'password'];
   const optional = isUnlock
-    ? []
+    ? ['openWindow']
     : isCommit
       ? ['currentPassword', 'targetMode', 'entryToken', 'title']
       : ['currentPassword'];
@@ -284,6 +288,9 @@ export function validateWebCredentialPayload(payload, type) {
     required.some((key) => !Object.hasOwn(payload, key)) ||
     keys.some((key) => !required.includes(key) && !optional.includes(key))
   ) {
+    throw invalidChannelMessage();
+  }
+  if (isUnlock && Object.hasOwn(payload, 'openWindow') && typeof payload.openWindow !== 'boolean') {
     throw invalidChannelMessage();
   }
   decodeBase64Url(payload.requestId, 16);

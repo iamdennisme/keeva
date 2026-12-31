@@ -213,13 +213,20 @@ export class WebTotpBroker {
     return await this.upload(req);
   }
 
-  async unlock(contextKey) {
+  async unlock(contextKey, { openWindow = false } = {}) {
     const req = this.webTotp;
     if (!req || !req.contextKeys?.has(contextKey) || !req.locked || req.busy) return cancelled();
     req.busy = true;
     try {
       if (!(await this.current(req))) return cancelled();
-      const reply = await this.channel.webTotpUnlock({ type: 'unlock', requestId: req.id, context: req.context });
+      await this.channel.allowForeground?.();
+      if (!(await this.current(req))) return cancelled();
+      const reply = await this.channel.webTotpUnlock({
+        type: 'unlock',
+        requestId: req.id,
+        context: req.context,
+        ...(openWindow === true ? { openWindow: true } : {}),
+      });
       if (this.webTotp !== req) return cancelled();
       if (reply.requestId !== req.id) return this.error(req, 'unavailable');
       if (reply.type === 'locked') return this.view({ status: 'webTotpLocked' });

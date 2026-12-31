@@ -637,6 +637,7 @@
       search: params.search,
       entryToken: params.entryToken,
       confirmationToken: params.confirmationToken,
+      ...(op === 'unlock' && params.openWindow === true ? { openWindow: true } : {}),
     });
     if (disposed || current !== selection) return { status: 'cancelled' };
     if (view.status === 'confirmation' && view.intent === 'copyTotp') current.intent = 'copyTotp';
@@ -692,7 +693,7 @@
         if (res?.status === 'filled') close(false, false);
         return res || { status: 'cancelled' };
       },
-      unlock: () => operate('unlock'),
+      unlock: (params) => operate('unlock', params),
       retry: (params) => operate('retry', params),
       cancelPairing: (params) => operate('cancelPairing', params),
       getClientId: async () => {

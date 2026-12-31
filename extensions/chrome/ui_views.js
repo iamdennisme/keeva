@@ -68,7 +68,11 @@
       title: 'status_locked_title',
       text: 'web_totp_locked_text',
       tone: 'warning', icon: 'lock',
-      buttons: [['open_keeva', 'unlockWebTotp', 'kl-primary'], ['cancel', 'cancelWebTotp']],
+      buttons: [
+        ['unlock_keeva', 'unlockWebTotp', 'kl-primary'],
+        ['open_keeva', 'unlockWebTotp', { openWindow: true }],
+        ['cancel', 'cancelWebTotp'],
+      ],
     },
   };
   function extensionBrowserLabel() {
@@ -105,7 +109,15 @@
       button: ['connect_keeva', 'retry', { pair: true }, 'kl-primary'],
     },
     paired: { title: 'status_paired_title', titleSubs: browserLabel, tone: 'success', icon: 'check', button: ['view_accounts', 'retry', undefined, 'kl-primary'] },
-    locked: { title: 'status_locked_title', tone: 'warning', icon: 'lock', button: ['open_keeva', 'unlock', undefined, 'kl-primary'] },
+    locked: {
+      title: 'status_locked_title',
+      tone: 'warning',
+      icon: 'lock',
+      buttons: [
+        ['unlock_keeva', 'unlock', undefined, 'kl-primary'],
+        ['open_keeva', 'unlock', { openWindow: true }],
+      ],
+    },
     revoked: {
       title: 'status_revoked_title',
       tone: 'warning', icon: 'link',
@@ -221,7 +233,7 @@
   }
 
   function resolveWaitingText(op, status, params) {
-    if (op === 'unlock') return t('waiting_unlock');
+    if (op === 'unlock') return params?.openWindow ? t('waiting_open_keeva') : t('waiting_unlock');
     if (params?.launch) return status === 'serviceDisabled' ? t('waiting_open_keeva') : t('waiting_launch_keeva');
     if (params?.pair) return t('waiting_connect_keeva');
     if (status === 'paired') return t('waiting_accounts');
@@ -587,8 +599,11 @@
     } else {
       appendNotice(host.doc, host.dom.body, spec.title, spec.text, spec);
     }
-    const buttons = spec.buttons.map(([label, op, className]) =>
-      host.button(label, () => (op === 'close' ? host.closeMenu() : host.request(op)), className));
+    const buttons = spec.buttons.map(([label, op, arg3, arg4]) => {
+      const params = arg3 && typeof arg3 === 'object' ? arg3 : undefined;
+      const className = typeof arg3 === 'string' ? arg3 : arg4;
+      return host.button(label, () => (op === 'close' ? host.closeMenu() : host.request(op, params)), className);
+    });
     appendActions(host.doc, host.dom.body, ...buttons);
     return buttons[0];
   }
@@ -674,12 +689,17 @@
       appendActions(doc, body, saveBtn);
     } else if (view.status === 'locked') {
       appendNotice(doc, body, t('status_locked_title'), '', { tone: 'warning', icon: 'lock' });
-      const unlockBtn = createNode(doc, 'button', 'kl-primary', t('open_keeva'));
+      const unlockBtn = createNode(doc, 'button', 'kl-primary', t('unlock_keeva'));
       unlockBtn.type = 'button';
       unlockBtn.addEventListener('click', (event) => {
         if (event.isTrusted === true) onUnlock();
       });
-      appendActions(doc, body, unlockBtn);
+      const openBtn = createNode(doc, 'button', '', t('open_keeva'));
+      openBtn.type = 'button';
+      openBtn.addEventListener('click', (event) => {
+        if (event.isTrusted === true) onUnlock({ openWindow: true });
+      });
+      appendActions(doc, body, unlockBtn, openBtn);
     } else if (view.status === 'passkeyCreatePending') {
       const strip = createNode(doc, 'div', 'kl-strip');
       strip.setAttribute('role', 'status');

@@ -691,11 +691,13 @@ test('web OTP error views map all 20 codes accurately and distinguish cancelled 
 test('unlock and retry show transient visible waiting feedback and restore on completion or rejection', async () => {
   let resolveUnlock, rejectRetry, resolveRetry;
   let unlockCalls = 0, retryCalls = 0;
+  const unlockParams = [];
   const { menu, root, button } = fixture({
     surface: 'popup',
     webTotp: () => {},
-    unlock: () => {
+    unlock: (params) => {
       unlockCalls++;
+      unlockParams.push(params);
       return new Promise(resolve => { resolveUnlock = resolve; });
     },
     retry: () => {
@@ -708,7 +710,8 @@ test('unlock and retry show transient visible waiting feedback and restore on co
   });
 
   menu.show({ status: 'locked' });
-  const unlockBtn = button('打开 Keeva');
+  const unlockBtn = button('解锁 Keeva');
+  assert.ok(button('打开 Keeva'));
   unlockBtn.emit('click');
   assert.equal(root.children[0].getAttribute('aria-busy'), 'true');
   assert.equal(unlockBtn.getAttribute('aria-disabled'), 'true');
@@ -716,15 +719,18 @@ test('unlock and retry show transient visible waiting feedback and restore on co
   assert.ok(root.text.includes('正在等待 Keeva 解锁…'));
   unlockBtn.emit('click');
   assert.equal(unlockCalls, 1);
+  assert.equal(unlockParams[0], undefined);
 
   resolveUnlock({ status: 'locked' });
   await settle();
   assert.equal(root.children[0].getAttribute('aria-busy'), 'false');
   assert.ok(!root.text.includes('正在等待 Keeva 解锁…'));
   assert.equal(root.descendants().some(node => node.className === 'kl-loading'), false);
-  assert.equal(button('打开 Keeva').getAttribute('aria-disabled'), undefined);
+  assert.equal(button('解锁 Keeva').getAttribute('aria-disabled'), undefined);
   button('打开 Keeva').emit('click');
   assert.equal(unlockCalls, 2);
+  assert.deepEqual(unlockParams[1], { openWindow: true });
+  assert.ok(root.text.includes('正在打开 Keeva…'));
   resolveUnlock(ready());
   await settle();
   assert.ok(button('Fixture'));
@@ -799,7 +805,7 @@ test('detached focus, destroyed pending unlock, and search race handling remain 
     unlock: () => new Promise(resolve => { resolveStaleUnlock = resolve; }),
   });
   superseded.menu.show({ status: 'locked' });
-  superseded.button('打开 Keeva').emit('click');
+  superseded.button('解锁 Keeva').emit('click');
   assert.ok(superseded.root.text.includes('正在等待 Keeva 解锁…'));
   superseded.menu.show({ status: 'paired' });
   assert.equal(superseded.root.children[0].getAttribute('aria-busy'), 'false');

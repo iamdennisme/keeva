@@ -32,6 +32,9 @@
   "retry_connect": {
     "message": "Retry connection"
   },
+  "unlock_keeva": {
+    "message": "Unlock Keeva"
+  },
   "open_keeva": {
     "message": "Open Keeva"
   },

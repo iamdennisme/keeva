@@ -194,6 +194,45 @@ export class NativeChannel {
     return connection;
   }
 
+  async allowForeground({ force = false } = {}) {
+    if (!force && !/\bWindows\b/i.test(globalThis.navigator?.userAgent || '')) return;
+    if (typeof chrome?.runtime?.sendNativeMessage !== 'function') return;
+    const { NATIVE_HOST } = protocolConfig();
+    try {
+      await new Promise((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
+        };
+        const timer = setTimeout(finish, 300);
+        timer.unref?.();
+        try {
+          const maybePromise = chrome.runtime.sendNativeMessage(
+            NATIVE_HOST,
+            { v: 1, kind: 'allowForeground' },
+            () => {
+              void chrome.runtime?.lastError;
+              clearTimeout(timer);
+              finish();
+            },
+          );
+          if (maybePromise && typeof maybePromise.then === 'function') {
+            maybePromise.then(
+              () => { clearTimeout(timer); finish(); },
+              () => { clearTimeout(timer); finish(); },
+            );
+          }
+        } catch {
+          clearTimeout(timer);
+          finish();
+        }
+      });
+    } catch { /* Best-effort foreground handoff on Windows. */ }
+  }
+
   async request(payload) { return this.#readyConnection().request(payload); }
   async webTotpBegin(payload) { return this.#readyConnection().webTotpBegin(payload); }
   async webTotpChunk(payload) { return this.#readyConnection().webTotpChunk(payload); }

@@ -232,12 +232,17 @@ export class EncryptedConnection {
   }
 
   webTotpUnlock(payload) {
-    const { requestId, context } = payload;
+    const { requestId, context, openWindow } = payload;
     const request = this.activeWebTotp(requestId);
     if (request.stage !== 'locked' || request.step) throw invalidChannelMessage();
     request.stage = 'unlock';
     this.armWebTotpTimer(request);
-    return this.webTotpStep(request, { type: 'unlock', requestId, context });
+    return this.webTotpStep(request, {
+      type: 'unlock',
+      requestId,
+      context,
+      ...(openWindow === true ? { openWindow: true } : {}),
+    });
   }
 
   awaitWebTotp(requestId) {
@@ -589,7 +594,11 @@ export class EncryptedConnection {
   }
 
   webCredentialUnlock(payload) {
-    const clean = { requestId: payload?.requestId, context: payload?.context };
+    const clean = {
+      requestId: payload?.requestId,
+      context: payload?.context,
+      ...(payload?.openWindow === true ? { openWindow: true } : {}),
+    };
     validateWebCredentialPayload(clean, 'webCredentialUnlock');
     const request = this.activeWebCredential(clean.requestId);
     if (

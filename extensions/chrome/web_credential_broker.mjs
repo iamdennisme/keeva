@@ -369,7 +369,7 @@ export class WebCredentialBroker {
     }
   }
 
-  async unlock(sender, offerId) {
+  async unlock(sender, offerId, { openWindow = false } = {}) {
     await ensureProtocolConfig();
     if (typeof offerId !== 'string' || !offerId) return cancelled();
     const offer = await this.#verifyTabSender(sender, offerId, true);
@@ -379,9 +379,14 @@ export class WebCredentialBroker {
     offer.busy = true;
     const reqId = offer.activeRequestId;
     try {
+      await this.channel.allowForeground?.();
+      if (this.offers.get(offer.tabId) !== offer || offer.activeRequestId !== reqId) {
+        return cancelled();
+      }
       const reply = await this.channel.webCredentialUnlock({
         requestId: reqId,
         context: offer.context,
+        ...(openWindow === true ? { openWindow: true } : {}),
       });
       if (this.offers.get(offer.tabId) !== offer || offer.activeRequestId !== reqId) {
         return cancelled();

@@ -159,7 +159,9 @@ export function createRouter(
       abortScan(msg.contextKey);
       return broker.cancelWebTotp(msg.contextKey);
     }
-    if (msg.op === 'webTotpUnlock') return broker.unlockWebTotp(msg.contextKey);
+    if (msg.op === 'webTotpUnlock') {
+      return broker.unlockWebTotp(msg.contextKey, { openWindow: msg.openWindow === true });
+    }
     if (msg.op === 'webTotpBegin') return scanTotp(undefined, msg.contextKey);
     const key = msg.contextKey;
     if (msg.op === 'open') {
@@ -222,6 +224,7 @@ export function createRouter(
       search: msg.search,
       entryToken: msg.entryToken,
       confirmationToken: msg.confirmationToken,
+      ...(msg.op === 'unlock' && msg.openWindow === true ? { openWindow: true } : {}),
     });
     if (reply && reply.appearance === undefined) {
       return {
@@ -288,7 +291,9 @@ export function createRouter(
     if (msg.op === 'queryOffer' || msg.op === 'ready') return broker.queryWebCredentialOffer(sender);
     if (msg.op === 'begin') return broker.beginWebCredential(sender, msg.offerId);
     if (msg.op === 'commit') return broker.commitWebCredential(sender, msg);
-    if (msg.op === 'unlock') return broker.unlockWebCredential(sender, msg.offerId);
+    if (msg.op === 'unlock') {
+      return broker.unlockWebCredential(sender, msg.offerId, { openWindow: msg.openWindow === true });
+    }
     if (msg.op === 'cancel') return broker.cancelWebCredential(sender, msg.offerId);
     if (msg.op === 'dismiss') return broker.dismissWebCredential(sender, msg.offerId);
     return cancelled();
@@ -302,7 +307,9 @@ export function createRouter(
       if (typeof msg.imageDataUrl !== 'string') return cancelled();
       return broker.beginWebTotpElement(sender, msg.contextKey, msg.imageDataUrl);
     }
-    if (msg.op === 'unlock') return broker.unlockWebTotp(msg.contextKey);
+    if (msg.op === 'unlock') {
+      return broker.unlockWebTotp(msg.contextKey, { openWindow: msg.openWindow === true });
+    }
     if (msg.op === 'cancel') return broker.cancelWebTotp(msg.contextKey);
     return cancelled();
   }

@@ -8,11 +8,15 @@ import {
 const utf8 = new TextEncoder();
 const validMessage = (message, maxRequestBytes) => {
   if (!message || typeof message !== 'object' || Array.isArray(message)) return false;
-  const fields = message.op === 'begin' ? ['op', 'kind', 'requestJson']
+  const required = message.op === 'begin' ? ['op', 'kind', 'requestJson']
     : message.op === 'sign' ? ['op', 'entryToken']
       : ['unlock', 'createConfirm', 'cancel'].includes(message.op) ? ['op'] : [];
-  return fields.length > 0 && Object.keys(message).length === fields.length &&
-    fields.every(key => Object.hasOwn(message, key)) &&
+  const optional = message.op === 'unlock' ? ['openWindow'] : [];
+  const keys = Object.keys(message);
+  return required.length > 0 &&
+    required.every(key => Object.hasOwn(message, key)) &&
+    keys.every(key => required.includes(key) || optional.includes(key)) &&
+    (!Object.hasOwn(message, 'openWindow') || typeof message.openWindow === 'boolean') &&
     (message.op !== 'begin' || (['assert', 'create'].includes(message.kind) &&
       typeof message.requestJson === 'string' &&
       message.requestJson.length > 0 &&
@@ -133,12 +137,19 @@ export class PasskeyBroker {
     flow.busy = true;
     if (message.op === 'createConfirm') flow.inlineCreated = true;
     if (!(await this.current(flow))) return;
+    if (message.op === 'unlock') {
+      await this.channel.allowForeground?.();
+      if (!(await this.current(flow))) return;
+    }
     const payload = { requestId: flow.id, context: flow.context };
     const reply = await (message.op === 'sign'
       ? this.channel.passkeyAssertSign({ ...payload, entryToken: message.entryToken })
       : message.op === 'createConfirm'
         ? this.channel.passkeyCreateConfirm(payload)
-        : this.channel.passkeyUnlock(payload));
+        : this.channel.passkeyUnlock({
+            ...payload,
+            ...(message.openWindow === true ? { openWindow: true } : {}),
+          }));
     await this.consume(flow, reply);
   }
 

@@ -107,8 +107,8 @@ export class AutofillBroker {
     return this.webTotpBroker.beginElement(sender, contextKey, imageDataUrl, options);
   }
 
-  unlockWebTotp(contextKey) {
-    return this.webTotpBroker.unlock(contextKey);
+  unlockWebTotp(contextKey, options) {
+    return this.webTotpBroker.unlock(contextKey, options);
   }
 
   offerWebCredential(sender, msg) {
@@ -127,8 +127,8 @@ export class AutofillBroker {
     return this.webCredentialBroker.commit(sender, msg);
   }
 
-  unlockWebCredential(sender, offerId) {
-    return this.webCredentialBroker.unlock(sender, offerId);
+  unlockWebCredential(sender, offerId, options) {
+    return this.webCredentialBroker.unlock(sender, offerId, options);
   }
 
   cancelWebCredential(sender, offerId) {
@@ -274,7 +274,10 @@ export class AutofillBroker {
       const { REQUEST_LIFETIME_MS } = protocolConfig();
       req.timer = setTimeout(() => this.drop(req), REQUEST_LIFETIME_MS);
       req.timer.unref?.();
-      return { req, payload: { type: 'unlock' } };
+      return {
+        req,
+        payload: { type: 'unlock', ...(msg.openWindow === true ? { openWindow: true } : {}) },
+      };
     }
     if (msg.op === 'release' && req.tokens.has(msg.entryToken)) {
       if (
@@ -311,6 +314,10 @@ export class AutofillBroker {
       const valid = (await toDocument('validate'))?.valid && (await current());
       mark?.('validateMs');
       if (!valid) return cancelled();
+      if (payload.type === 'unlock') {
+        await this.channel.allowForeground?.();
+        if (!(await current())) return cancelled();
+      }
       const reply = await this.channel.request({ ...payload, requestId: req.id, context });
       const validReply = reply?.requestId === req.id && (await current());
       mark?.('nativeMs');
