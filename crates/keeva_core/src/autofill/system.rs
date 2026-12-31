@@ -104,6 +104,7 @@ pub struct SystemFillCandidate {
     pub has_totp: bool,
     pub match_level: SystemFillMatchLevel,
     pub requires_confirmation: bool,
+    pub remember_app_id: Option<String>,
 }
 
 impl std::fmt::Debug for SystemFillCandidate {
@@ -116,6 +117,7 @@ impl std::fmt::Debug for SystemFillCandidate {
             .field("has_totp", &self.has_totp)
             .field("match_level", &self.match_level)
             .field("requires_confirmation", &self.requires_confirmation)
+            .field("has_remember_app", &self.remember_app_id.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -207,6 +209,7 @@ pub enum SystemFillConfirmedRelease {
     NeedsConfirmation {
         target_label: String,
         entry_title: String,
+        remember_app_id: Option<String>,
     },
 }
 
@@ -217,10 +220,12 @@ impl std::fmt::Debug for SystemFillConfirmedRelease {
             Self::NeedsConfirmation {
                 target_label,
                 entry_title,
+                remember_app_id,
             } => f
                 .debug_struct("NeedsConfirmation")
                 .field("has_target_label", &!target_label.is_empty())
                 .field("has_entry_title", &!entry_title.is_empty())
+                .field("has_remember_app", &remember_app_id.is_some())
                 .finish_non_exhaustive(),
         }
     }

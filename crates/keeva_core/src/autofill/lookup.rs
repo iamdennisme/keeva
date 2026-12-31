@@ -320,7 +320,7 @@ fn resolve_autotype_entry(db: &Database, entry: &EntryRef<'_>) -> ResolvedAutoTy
     }
 }
 
-pub(super) fn collect_extra_system_urls(entry: &EntryRef<'_>) -> Box<[CachedUrl]> {
+pub(crate) fn collect_extra_system_urls(entry: &EntryRef<'_>) -> Box<[CachedUrl]> {
     let mut urls = Vec::new();
     for (name, value) in &entry.fields {
         if value.is_protected()

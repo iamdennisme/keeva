@@ -101,6 +101,10 @@ pub enum Event {
         entry: String,
         group: String,
     },
+    SystemAppAssociationSaved {
+        entry: String,
+        group: String,
+    },
     FillPolicySaved {
         affected_groups: u64,
         affected_entries: u64,
@@ -160,6 +164,7 @@ impl Event {
             Self::Saved { .. }
                 | Self::WebTotpSaved { .. }
                 | Self::AutoTypeAssociationSaved { .. }
+                | Self::SystemAppAssociationSaved { .. }
                 | Self::FillPolicySaved { .. }
                 | Self::CredentialSaved { .. }
                 | Self::PasskeyCreated { .. }

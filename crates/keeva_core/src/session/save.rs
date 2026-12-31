@@ -23,6 +23,7 @@ mod pending;
 mod readback;
 mod receipts;
 mod settings;
+pub(super) mod system_app;
 #[cfg(test)]
 mod tests;
 mod types;
@@ -44,6 +45,7 @@ pub(super) use pending::{Pending, SaveBlock};
 use pending::{Phase, SaveFactors, VerifiedModel, source_factors};
 pub(super) use settings::SettingsPreview;
 pub use settings::{LibrarySettings, LibrarySettingsEdit, LibrarySettingsPreview};
+pub(super) use system_app::SystemAppAssociationOperation;
 pub use types::*;
 pub(crate) use web_totp::VerifiedWebTotpSave;
 pub(super) use web_totp::{WebTotpBindOperation, WebTotpTarget};

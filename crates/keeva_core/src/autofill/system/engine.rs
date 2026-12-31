@@ -28,6 +28,8 @@ struct SystemFillOffer {
     target_label: String,
     entry_title: String,
     requires_confirmation: bool,
+    remember_app_id: Option<String>,
+    remember_app: bool,
     confirmation_token: Option<String>,
     lifetime: Lifetime,
 }
@@ -110,6 +112,7 @@ impl SystemFillState {
         &mut self,
         query: &SystemFillQuery,
         vault: Vault<'_>,
+        can_remember_app: bool,
         now_ms: u64,
     ) -> SystemFillQueryResult {
         self.purge_stale(vault, now_ms);
@@ -152,6 +155,9 @@ impl SystemFillState {
             &search,
             query,
         );
+        let remember_target = (can_remember_app && trusted_web.is_none())
+            .then_some(app_id.as_deref())
+            .flatten();
         let items = self.mint_candidate_offers(
             matched,
             epoch,
@@ -159,6 +165,7 @@ impl SystemFillState {
             library,
             query,
             &target_label,
+            remember_target,
             now_ms,
         );
         let show_app_search = !items.is_empty() || !target_label.is_empty();
@@ -178,6 +185,7 @@ impl SystemFillState {
         library: &str,
         query: &SystemFillQuery,
         target_label: &str,
+        remember_target: Option<&str>,
         now_ms: u64,
     ) -> Vec<SystemFillCandidate> {
         let lifetime = Lifetime::new(now_ms, Arc::clone(&self.clock));
@@ -186,6 +194,9 @@ impl SystemFillState {
             let Some(entry_token) = nonce() else {
                 break;
             };
+            let remember_app_id = remember_target
+                .filter(|_| candidate.match_level == super::SystemFillMatchLevel::Manual)
+                .map(str::to_owned);
             self.next_serial += 1;
             let offer = SystemFillOffer {
                 serial: self.next_serial,
@@ -198,6 +209,8 @@ impl SystemFillState {
                 target_label: target_label.to_owned(),
                 entry_title: candidate.title.clone(),
                 requires_confirmation: candidate.requires_confirmation,
+                remember_app_id: remember_app_id.clone(),
+                remember_app: false,
                 confirmation_token: None,
                 lifetime: lifetime.clone(),
             };
@@ -213,6 +226,7 @@ impl SystemFillState {
                 has_totp: candidate.has_totp,
                 match_level: candidate.match_level,
                 requires_confirmation: candidate.requires_confirmation,
+                remember_app_id,
             });
         }
         items
@@ -263,6 +277,7 @@ impl SystemFillState {
     pub(crate) fn confirm_candidate(
         &mut self,
         entry_token: &str,
+        remember_app: bool,
         vault: Vault<'_>,
         now_ms: u64,
     ) -> Result<String, SystemFillReleaseError> {
@@ -276,6 +291,7 @@ impl SystemFillState {
         };
         if let Some(live) = self.offers.get_mut(entry_token) {
             live.confirmation_token = Some(token.clone());
+            live.remember_app = remember_app && live.remember_app_id.is_some();
         }
         Ok(token)
     }
@@ -286,25 +302,34 @@ impl SystemFillState {
         confirmation_token: Option<&str>,
         vault: Vault<'_>,
         now_ms: u64,
-    ) -> Result<SystemFillConfirmedRelease, SystemFillReleaseError> {
+    ) -> Result<(SystemFillConfirmedRelease, Option<(EntryId, String)>), SystemFillReleaseError>
+    {
         let (offer, entry) = self.validate_open_offer(entry_token, vault, now_ms)?;
         match (offer.requires_confirmation, confirmation_token) {
-            (true, None) => Ok(SystemFillConfirmedRelease::NeedsConfirmation {
-                target_label: offer.target_label,
-                entry_title: offer.entry_title,
-            }),
+            (true, None) => Ok((
+                SystemFillConfirmedRelease::NeedsConfirmation {
+                    target_label: offer.target_label,
+                    entry_title: offer.entry_title,
+                    remember_app_id: offer.remember_app_id,
+                },
+                None,
+            )),
             (true, Some(given)) => {
                 self.offers.remove(entry_token);
                 if given.is_empty() || offer.confirmation_token.as_deref() != Some(given) {
                     return Err(SystemFillReleaseError::InvalidToken);
                 }
+                let remember = offer
+                    .remember_app
+                    .then(|| offer.remember_app_id.map(|app_id| (offer.entry_id, app_id)))
+                    .flatten();
                 build_release(&entry, offer.field_set, offer.require_both, now_ms)
-                    .map(SystemFillConfirmedRelease::Released)
+                    .map(|release| (SystemFillConfirmedRelease::Released(release), remember))
             }
             (false, None) => {
                 self.offers.remove(entry_token);
                 build_release(&entry, offer.field_set, offer.require_both, now_ms)
-                    .map(SystemFillConfirmedRelease::Released)
+                    .map(|release| (SystemFillConfirmedRelease::Released(release), None))
             }
             (false, Some(_)) => {
                 self.offers.remove(entry_token);

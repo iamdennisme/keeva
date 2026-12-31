@@ -156,6 +156,7 @@ fn system_autofill_enforces_lock_draft_isolation_save_generation_and_release() {
     let Ok(SystemFillConfirmedRelease::Released(released)) = f
         .core
         .system_autofill_release_with_confirmation(&items[0].entry_token, None, 2100)
+        .0
     else {
         panic!("committed credential must release");
     };
@@ -166,7 +167,8 @@ fn system_autofill_enforces_lock_draft_isolation_save_generation_and_release() {
     f.run(save_pw);
     assert!(matches!(
         f.core
-            .system_autofill_release_with_confirmation(&token_before_save, None, 2200),
+            .system_autofill_release_with_confirmation(&token_before_save, None, 2200)
+            .0,
         Err(SystemFillReleaseError::Expired)
     ));
 
@@ -180,7 +182,8 @@ fn system_autofill_enforces_lock_draft_isolation_save_generation_and_release() {
     f.run(f.core.lock());
     assert!(matches!(
         f.core
-            .system_autofill_release_with_confirmation(&stale_token, None, 3100),
+            .system_autofill_release_with_confirmation(&stale_token, None, 3100)
+            .0,
         Err(SystemFillReleaseError::Locked)
     ));
 
@@ -188,7 +191,8 @@ fn system_autofill_enforces_lock_draft_isolation_save_generation_and_release() {
     f.unlock(&id, PASSWORD);
     assert!(matches!(
         f.core
-            .system_autofill_release_with_confirmation(&stale_token, None, 3200),
+            .system_autofill_release_with_confirmation(&stale_token, None, 3200)
+            .0,
         Err(SystemFillReleaseError::InvalidToken)
     ));
 }
@@ -317,15 +321,14 @@ fn system_autofill_requires_opaque_confirmation_and_clock_expiry() {
 
     assert!(matches!(
         f.core
-            .system_autofill_release_with_confirmation(&entry_token, None, clock.wall_ms()),
+            .system_autofill_release_with_confirmation(&entry_token, None, clock.wall_ms())
+            .0,
         Ok(SystemFillConfirmedRelease::NeedsConfirmation { .. })
     ));
     assert!(matches!(
-        f.core.system_autofill_release_with_confirmation(
-            &entry_token,
-            Some("true"),
-            clock.wall_ms()
-        ),
+        f.core
+            .system_autofill_release_with_confirmation(&entry_token, Some("true"), clock.wall_ms())
+            .0,
         Err(SystemFillReleaseError::InvalidToken)
     ));
 
@@ -337,25 +340,29 @@ fn system_autofill_requires_opaque_confirmation_and_clock_expiry() {
     let entry_token = items[0].entry_token.clone();
     let confirm_token = f
         .core
-        .system_autofill_confirm_candidate(&entry_token, clock.wall_ms())
+        .system_autofill_confirm_candidate(&entry_token, false, clock.wall_ms())
         .unwrap();
     assert!(!confirm_token.is_empty());
-    let Ok(SystemFillConfirmedRelease::Released(released)) =
-        f.core.system_autofill_release_with_confirmation(
+    let Ok(SystemFillConfirmedRelease::Released(released)) = f
+        .core
+        .system_autofill_release_with_confirmation(
             &entry_token,
             Some(&confirm_token),
             clock.wall_ms(),
         )
+        .0
     else {
         panic!("opaque confirmation token must release credential");
     };
     assert!(released.password.as_deref().map(String::as_str) == Some(SENTINEL));
     assert!(matches!(
-        f.core.system_autofill_release_with_confirmation(
-            &entry_token,
-            Some(&confirm_token),
-            clock.wall_ms(),
-        ),
+        f.core
+            .system_autofill_release_with_confirmation(
+                &entry_token,
+                Some(&confirm_token),
+                clock.wall_ms(),
+            )
+            .0,
         Err(SystemFillReleaseError::InvalidToken)
     ));
 
@@ -368,14 +375,61 @@ fn system_autofill_requires_opaque_confirmation_and_clock_expiry() {
     let exp_entry = items[0].entry_token.clone();
     let exp_confirm = f
         .core
-        .system_autofill_confirm_candidate(&exp_entry, clock.wall_ms())
+        .system_autofill_confirm_candidate(&exp_entry, false, clock.wall_ms())
         .unwrap();
     clock.0.fetch_add(60_000, Ordering::SeqCst);
     assert!(matches!(
         f.core
-            .system_autofill_release_with_confirmation(&exp_entry, Some(&exp_confirm), 59_000),
+            .system_autofill_release_with_confirmation(&exp_entry, Some(&exp_confirm), 59_000)
+            .0,
         Err(SystemFillReleaseError::Expired)
     ));
+
+    // Confirming with remember_app = true persists androidapp://<app_id> via SafeSave.
+    let SystemFillQueryResult::Candidates { items, .. } =
+        f.core.system_autofill_query(&manual_query, clock.wall_ms())
+    else {
+        panic!("expected manual candidate for remember");
+    };
+    assert_eq!(
+        items[0].remember_app_id.as_deref(),
+        Some("com.example.bank")
+    );
+    let rem_entry = items[0].entry_token.clone();
+    let rem_confirm = f
+        .core
+        .system_autofill_confirm_candidate(&rem_entry, true, clock.wall_ms())
+        .unwrap();
+    let (rem_res, rem_reply) = f.core.system_autofill_release_with_confirmation(
+        &rem_entry,
+        Some(&rem_confirm),
+        clock.wall_ms(),
+    );
+    assert!(matches!(
+        rem_res,
+        Ok(SystemFillConfirmedRelease::Released(_))
+    ));
+    f.run(rem_reply);
+
+    // Subsequent non-search query automatically matches the app without confirmation.
+    let SystemFillQueryResult::Candidates { items, .. } = f.core.system_autofill_query(
+        &SystemFillQuery {
+            target: SystemFillTarget {
+                app_id: Some("com.example.bank".into()),
+                ..Default::default()
+            },
+            field_set: SystemFillFieldSet::UsernamePassword,
+            search: None,
+            require_username_and_password: false,
+        },
+        clock.wall_ms(),
+    ) else {
+        panic!("expected auto-matched candidate after linking");
+    };
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].match_level, SystemFillMatchLevel::App);
+    assert!(!items[0].requires_confirmation);
+    assert!(items[0].remember_app_id.is_none());
 }
 
 // 补测试，未先失败

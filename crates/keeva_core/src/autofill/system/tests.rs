@@ -142,6 +142,7 @@ fn locked_and_unavailable_vaults_return_locked_without_candidates() {
                 epoch: 1,
                 library: "v1"
             },
+            false,
             1000
         ),
         SystemFillQueryResult::Locked {
@@ -149,7 +150,7 @@ fn locked_and_unavailable_vaults_return_locked_without_candidates() {
         }
     );
     assert_eq!(
-        state.query(&query, Vault::Unavailable, 1000),
+        state.query(&query, Vault::Unavailable, false, 1000),
         SystemFillQueryResult::Locked {
             has_target_vault: false
         }
@@ -179,6 +180,7 @@ fn strict_matching_separates_app_trusted_browser_and_untrusted_web_domain() {
             require_username_and_password: false,
         },
         vault,
+        false,
         1000,
     )
     else {
@@ -209,6 +211,7 @@ fn strict_matching_separates_app_trusted_browser_and_untrusted_web_domain() {
             require_username_and_password: false,
         },
         vault,
+        false,
         1000,
     )
     else {
@@ -235,6 +238,7 @@ fn strict_matching_separates_app_trusted_browser_and_untrusted_web_domain() {
             require_username_and_password: false,
         },
         vault,
+        false,
         1000,
     ) else {
         panic!("expected candidates");
@@ -252,6 +256,7 @@ fn strict_matching_separates_app_trusted_browser_and_untrusted_web_domain() {
             require_username_and_password: false,
         },
         vault,
+        false,
         1000,
     ) else {
         panic!("expected candidates");
@@ -271,6 +276,7 @@ fn strict_matching_separates_app_trusted_browser_and_untrusted_web_domain() {
             require_username_and_password: true,
         },
         vault,
+        false,
         1000,
     ) else {
         panic!("expected candidates");
@@ -295,6 +301,7 @@ fn release_enforces_confirmation_single_use_totp_and_epoch_generation_revocation
             require_username_and_password: false,
         },
         vault,
+        false,
         10_000,
     ) else {
         panic!("expected candidates");
@@ -305,17 +312,21 @@ fn release_enforces_confirmation_single_use_totp_and_epoch_generation_revocation
     let token = items[0].entry_token.clone();
 
     assert_eq!(
-        state.release_with_confirmation(&token, None, vault, 10_500),
+        state
+            .release_with_confirmation(&token, None, vault, 10_500)
+            .map(|(r, _)| r),
         Ok(SystemFillConfirmedRelease::NeedsConfirmation {
             target_label: "com.example.bank".into(),
             entry_title: "Unrelated Other".into(),
+            remember_app_id: None,
         })
     );
     let confirmation = state
-        .confirm_candidate(&token, vault, 10_550)
+        .confirm_candidate(&token, false, vault, 10_550)
         .expect("confirm manual candidate");
-    let Ok(SystemFillConfirmedRelease::Released(released)) =
-        state.release_with_confirmation(&token, Some(&confirmation), vault, 10_600)
+    let Ok(SystemFillConfirmedRelease::Released(released)) = state
+        .release_with_confirmation(&token, Some(&confirmation), vault, 10_600)
+        .map(|(r, _)| r)
     else {
         panic!("confirmed release succeeds");
     };
@@ -330,7 +341,9 @@ fn release_enforces_confirmation_single_use_totp_and_epoch_generation_revocation
     assert!(released.totp.is_none());
 
     assert_eq!(
-        state.release_with_confirmation(&token, Some(&confirmation), vault, 10_601),
+        state
+            .release_with_confirmation(&token, Some(&confirmation), vault, 10_601)
+            .map(|(r, _)| r),
         Err(SystemFillReleaseError::InvalidToken)
     );
 
@@ -345,13 +358,15 @@ fn release_enforces_confirmation_single_use_totp_and_epoch_generation_revocation
             require_username_and_password: false,
         },
         vault,
+        false,
         30_000,
     ) else {
         panic!("expected totp candidate");
     };
     assert_eq!(items.len(), 1);
-    let Ok(SystemFillConfirmedRelease::Released(totp_release)) =
-        state.release_with_confirmation(&items[0].entry_token, None, vault, 31_000)
+    let Ok(SystemFillConfirmedRelease::Released(totp_release)) = state
+        .release_with_confirmation(&items[0].entry_token, None, vault, 31_000)
+        .map(|(r, _)| r)
     else {
         panic!("totp released");
     };
@@ -373,13 +388,16 @@ fn release_enforces_confirmation_single_use_totp_and_epoch_generation_revocation
             require_username_and_password: false,
         },
         vault,
+        false,
         40_000,
     ) else {
         panic!("expected candidate");
     };
     let gen_token = items[0].entry_token.clone();
     assert_eq!(
-        state.release_with_confirmation(&gen_token, None, open_vault(&db, 2, 11, "v1"), 40_100),
+        state
+            .release_with_confirmation(&gen_token, None, open_vault(&db, 2, 11, "v1"), 40_100)
+            .map(|(r, _)| r),
         Err(SystemFillReleaseError::Expired)
     );
 
@@ -394,12 +412,15 @@ fn release_enforces_confirmation_single_use_totp_and_epoch_generation_revocation
             require_username_and_password: false,
         },
         vault,
+        false,
         100_000,
     ) else {
         panic!("expected candidate");
     };
     assert_eq!(
-        state.release_with_confirmation(&items[0].entry_token, None, vault, 99_999),
+        state
+            .release_with_confirmation(&items[0].entry_token, None, vault, 99_999)
+            .map(|(r, _)| r),
         Err(SystemFillReleaseError::Expired)
     );
 
@@ -414,12 +435,15 @@ fn release_enforces_confirmation_single_use_totp_and_epoch_generation_revocation
             require_username_and_password: false,
         },
         vault,
+        false,
         100_000,
     ) else {
         panic!("expected candidate");
     };
     assert_eq!(
-        state.release_with_confirmation(&items[0].entry_token, None, vault, 160_000),
+        state
+            .release_with_confirmation(&items[0].entry_token, None, vault, 160_000)
+            .map(|(r, _)| r),
         Err(SystemFillReleaseError::Expired)
     );
 }
@@ -453,13 +477,16 @@ fn injected_monotonic_clock_expires_offer_even_without_wall_advance() {
             require_username_and_password: false,
         },
         vault,
+        false,
         100_000,
     ) else {
         panic!("expected candidate");
     };
     clock.0.fetch_add(60_000, Ordering::SeqCst);
     assert_eq!(
-        state.release_with_confirmation(&items[0].entry_token, None, vault, 100_001),
+        state
+            .release_with_confirmation(&items[0].entry_token, None, vault, 100_001)
+            .map(|(r, _)| r),
         Err(SystemFillReleaseError::Expired)
     );
 }
@@ -577,7 +604,7 @@ fn own_package_is_excluded_even_with_search_or_verified_origin() {
                             search: Some("Web".into()),
                             require_username_and_password: false,
                         },
-                        current_vault,
+                        current_vault, false,
                         1_000,
                     ),
                     SystemFillQueryResult::Candidates {
@@ -1237,7 +1264,7 @@ fn parse_calling_origin_and_authoritative_target_label_enforce_origin_and_trust_
                     require_username_and_password: true,
                 }
                 .to_system_fill_query(),
-                vault,
+                vault, false,
                 1_000,
             ),
             SystemFillQueryResult::Candidates {
@@ -1263,7 +1290,7 @@ fn parse_calling_origin_and_authoritative_target_label_enforce_origin_and_trust_
                     require_username_and_password: true,
                 }
                 .to_system_fill_query(),
-                vault,
+                vault, false,
                 1_000,
             ),
             SystemFillQueryResult::Candidates {
@@ -1293,14 +1320,16 @@ fn opaque_confirmation_token_enforces_single_use_and_epoch_generation_expiry_rev
             require_username_and_password: false,
         },
         vault,
+        false,
         10_000,
     ) else {
         panic!("expected candidate");
     };
     let direct_token = items[0].entry_token.clone();
     assert!(!items[0].requires_confirmation);
-    let Ok(SystemFillConfirmedRelease::Released(direct_release)) =
-        state.release_with_confirmation(&direct_token, None, vault, 10_050)
+    let Ok(SystemFillConfirmedRelease::Released(direct_release)) = state
+        .release_with_confirmation(&direct_token, None, vault, 10_050)
+        .map(|(r, _)| r)
     else {
         panic!("direct candidate should release without confirmation token");
     };
@@ -1310,7 +1339,9 @@ fn opaque_confirmation_token_enforces_single_use_and_epoch_generation_expiry_rev
     );
     assert!(
         matches!(
-            state.release_with_confirmation(&direct_token, None, vault, 10_051),
+            state
+                .release_with_confirmation(&direct_token, None, vault, 10_051)
+                .map(|(r, _)| r),
             Err(SystemFillReleaseError::InvalidToken)
         ),
         "replayed direct token must be rejected"
@@ -1327,18 +1358,21 @@ fn opaque_confirmation_token_enforces_single_use_and_epoch_generation_expiry_rev
             require_username_and_password: false,
         },
         vault,
+        false,
         10_060,
     ) else {
         panic!("expected candidate");
     };
     assert!(
         matches!(
-            state.release_with_confirmation(
-                &items[0].entry_token,
-                Some("unexpected-token"),
-                vault,
-                10_061
-            ),
+            state
+                .release_with_confirmation(
+                    &items[0].entry_token,
+                    Some("unexpected-token"),
+                    vault,
+                    10_061
+                )
+                .map(|(r, _)| r),
             Err(SystemFillReleaseError::InvalidToken)
         ),
         "non-manual offer with unexpected confirmation token must fail closed"
@@ -1353,7 +1387,8 @@ fn opaque_confirmation_token_enforces_single_use_and_epoch_generation_expiry_rev
         search: Some("Unrelated".into()),
         require_username_and_password: false,
     };
-    let SystemFillQueryResult::Candidates { items, .. } = state.query(&manual_query, vault, 10_100)
+    let SystemFillQueryResult::Candidates { items, .. } =
+        state.query(&manual_query, vault, false, 10_100)
     else {
         panic!("expected manual candidate");
     };
@@ -1362,60 +1397,69 @@ fn opaque_confirmation_token_enforces_single_use_and_epoch_generation_expiry_rev
 
     assert!(
         matches!(
-            state.release_with_confirmation(&manual_token, Some("true"), vault, 10_105),
+            state
+                .release_with_confirmation(&manual_token, Some("true"), vault, 10_105)
+                .map(|(r, _)| r),
             Err(SystemFillReleaseError::InvalidToken)
         ),
         "forged confirmation token cannot bypass confirmation"
     );
 
-    let SystemFillQueryResult::Candidates { items, .. } = state.query(&manual_query, vault, 10_200)
+    let SystemFillQueryResult::Candidates { items, .. } =
+        state.query(&manual_query, vault, false, 10_200)
     else {
         panic!("expected manual candidate");
     };
     let manual_token = items[0].entry_token.clone();
     assert!(
         matches!(
-            state.release_with_confirmation(&manual_token, None, vault, 10_205),
+            state.release_with_confirmation(&manual_token, None, vault, 10_205).map(|(r, _)| r),
             Ok(SystemFillConfirmedRelease::NeedsConfirmation {
                 ref target_label,
                 ref entry_title,
+                ..
             }) if target_label == "com.example.bank" && entry_title == "Unrelated Other"
         ),
         "unconfirmed manual release must return NeedsConfirmation summary only"
     );
     assert!(
         matches!(
-            state.release_with_confirmation(&manual_token, Some(""), vault, 10_208),
+            state
+                .release_with_confirmation(&manual_token, Some(""), vault, 10_208)
+                .map(|(r, _)| r),
             Err(SystemFillReleaseError::InvalidToken)
         ),
         "empty confirmation token must fail after NeedsConfirmation"
     );
 
-    let SystemFillQueryResult::Candidates { items, .. } = state.query(&manual_query, vault, 10_209)
+    let SystemFillQueryResult::Candidates { items, .. } =
+        state.query(&manual_query, vault, false, 10_209)
     else {
         panic!("expected manual candidate");
     };
     let manual_token = items[0].entry_token.clone();
     assert!(
         matches!(
-            state.release_with_confirmation(&manual_token, None, vault, 10_210),
+            state.release_with_confirmation(&manual_token, None, vault, 10_210).map(|(r, _)| r),
             Ok(SystemFillConfirmedRelease::NeedsConfirmation {
                 ref target_label,
                 ref entry_title,
+                ..
             }) if target_label == "com.example.bank" && entry_title == "Unrelated Other"
         ),
         "unconfirmed manual release must return NeedsConfirmation summary only"
     );
     let confirmation_token = state
-        .confirm_candidate(&manual_token, vault, 10_215)
+        .confirm_candidate(&manual_token, false, vault, 10_215)
         .expect("explicit confirm_candidate mints opaque token");
     assert!(
         !confirmation_token.is_empty() && confirmation_token != manual_token,
         "confirmation token must be non-empty and distinct from entry token"
     );
 
-    let Ok(SystemFillConfirmedRelease::Released(released)) =
-        state.release_with_confirmation(&manual_token, Some(&confirmation_token), vault, 10_220)
+    let Ok(SystemFillConfirmedRelease::Released(released)) = state
+        .release_with_confirmation(&manual_token, Some(&confirmation_token), vault, 10_220)
+        .map(|(r, _)| r)
     else {
         panic!("matching opaque confirmation token must release");
     };
@@ -1425,47 +1469,52 @@ fn opaque_confirmation_token_enforces_single_use_and_epoch_generation_expiry_rev
     );
     assert!(
         matches!(
-            state.release_with_confirmation(
-                &manual_token,
-                Some(&confirmation_token),
-                vault,
-                10_221
-            ),
+            state
+                .release_with_confirmation(&manual_token, Some(&confirmation_token), vault, 10_221)
+                .map(|(r, _)| r),
             Err(SystemFillReleaseError::InvalidToken)
         ),
         "replayed confirmation token must be rejected"
     );
 
-    let SystemFillQueryResult::Candidates { items, .. } = state.query(&manual_query, vault, 10_300)
+    let SystemFillQueryResult::Candidates { items, .. } =
+        state.query(&manual_query, vault, false, 10_300)
     else {
         panic!("expected manual candidate");
     };
     let token_a = items[0].entry_token.clone();
     let confirm_a = state
-        .confirm_candidate(&token_a, vault, 10_310)
+        .confirm_candidate(&token_a, false, vault, 10_310)
         .expect("confirm A");
-    let SystemFillQueryResult::Candidates { items, .. } = state.query(&manual_query, vault, 10_320)
+    let SystemFillQueryResult::Candidates { items, .. } =
+        state.query(&manual_query, vault, false, 10_320)
     else {
         panic!("expected manual candidate B");
     };
     let token_b = items[0].entry_token.clone();
     assert!(
         matches!(
-            state.release_with_confirmation(&token_b, Some(&confirm_a), vault, 10_330),
+            state
+                .release_with_confirmation(&token_b, Some(&confirm_a), vault, 10_330)
+                .map(|(r, _)| r),
             Err(SystemFillReleaseError::InvalidToken)
         ),
         "cross-offer confirmation token must be rejected"
     );
     assert!(
         matches!(
-            state.release_with_confirmation(&token_a, Some("wrong-token"), vault, 10_331),
+            state
+                .release_with_confirmation(&token_a, Some("wrong-token"), vault, 10_331)
+                .map(|(r, _)| r),
             Err(SystemFillReleaseError::InvalidToken)
         ),
         "wrong confirmation token must be rejected"
     );
     assert!(
         matches!(
-            state.release_with_confirmation(&token_a, Some(&confirm_a), vault, 10_332),
+            state
+                .release_with_confirmation(&token_a, Some(&confirm_a), vault, 10_332)
+                .map(|(r, _)| r),
             Err(SystemFillReleaseError::InvalidToken)
         ),
         "burned offer must reject subsequent valid confirmation token"
@@ -1475,6 +1524,7 @@ fn opaque_confirmation_token_enforces_single_use_and_epoch_generation_expiry_rev
         matches!(
             state.confirm_candidate(
                 &token_a,
+                false,
                 Vault::Locked {
                     epoch: 2,
                     library: "v1"
@@ -1485,79 +1535,90 @@ fn opaque_confirmation_token_enforces_single_use_and_epoch_generation_expiry_rev
         ),
         "confirm_candidate must reject locked vault"
     );
-    let SystemFillQueryResult::Candidates { items, .. } = state.query(&manual_query, vault, 20_000)
+    let SystemFillQueryResult::Candidates { items, .. } =
+        state.query(&manual_query, vault, false, 20_000)
     else {
         panic!("expected candidate");
     };
     let gen_entry = items[0].entry_token.clone();
     let gen_confirm = state
-        .confirm_candidate(&gen_entry, vault, 20_010)
+        .confirm_candidate(&gen_entry, false, vault, 20_010)
         .expect("confirm before save");
     assert!(
         matches!(
-            state.release_with_confirmation(
-                &gen_entry,
-                Some(&gen_confirm),
-                open_vault(&db, 2, 11, "v1"),
-                20_020
-            ),
+            state
+                .release_with_confirmation(
+                    &gen_entry,
+                    Some(&gen_confirm),
+                    open_vault(&db, 2, 11, "v1"),
+                    20_020
+                )
+                .map(|(r, _)| r),
             Err(SystemFillReleaseError::Expired)
         ),
         "generation bump must revoke confirmation token"
     );
 
-    let SystemFillQueryResult::Candidates { items, .. } = state.query(&manual_query, vault, 30_000)
+    let SystemFillQueryResult::Candidates { items, .. } =
+        state.query(&manual_query, vault, false, 30_000)
     else {
         panic!("expected candidate");
     };
     let epoch_entry = items[0].entry_token.clone();
     let epoch_confirm = state
-        .confirm_candidate(&epoch_entry, vault, 30_010)
+        .confirm_candidate(&epoch_entry, false, vault, 30_010)
         .expect("confirm before epoch bump");
     assert!(
         matches!(
-            state.release_with_confirmation(
-                &epoch_entry,
-                Some(&epoch_confirm),
-                open_vault(&db, 3, 10, "v1"),
-                30_020
-            ),
+            state
+                .release_with_confirmation(
+                    &epoch_entry,
+                    Some(&epoch_confirm),
+                    open_vault(&db, 3, 10, "v1"),
+                    30_020
+                )
+                .map(|(r, _)| r),
             Err(SystemFillReleaseError::Expired)
         ),
         "epoch bump must revoke confirmation token"
     );
 
-    let SystemFillQueryResult::Candidates { items, .. } = state.query(&manual_query, vault, 40_000)
+    let SystemFillQueryResult::Candidates { items, .. } =
+        state.query(&manual_query, vault, false, 40_000)
     else {
         panic!("expected candidate");
     };
     let lock_entry = items[0].entry_token.clone();
     let lock_confirm = state
-        .confirm_candidate(&lock_entry, vault, 40_010)
+        .confirm_candidate(&lock_entry, false, vault, 40_010)
         .expect("confirm before lock");
     assert!(
         matches!(
-            state.release_with_confirmation(
-                &lock_entry,
-                Some(&lock_confirm),
-                Vault::Locked {
-                    epoch: 2,
-                    library: "v1"
-                },
-                40_020
-            ),
+            state
+                .release_with_confirmation(
+                    &lock_entry,
+                    Some(&lock_confirm),
+                    Vault::Locked {
+                        epoch: 2,
+                        library: "v1"
+                    },
+                    40_020
+                )
+                .map(|(r, _)| r),
             Err(SystemFillReleaseError::Locked)
         ),
         "lock must reject release with confirmation token"
     );
     assert!(
         matches!(
-            state.release_with_confirmation(
-                &lock_entry,
-                Some(&lock_confirm),
-                open_vault(&db, 3, 10, "v1"),
-                40_030
-            ),
+            state
+                .release_with_confirmation(
+                    &lock_entry,
+                    Some(&lock_confirm),
+                    open_vault(&db, 3, 10, "v1"),
+                    40_030
+                )
+                .map(|(r, _)| r),
             Err(SystemFillReleaseError::InvalidToken)
         ),
         "post-lock re-unlock must not revive confirmation token"
@@ -1576,18 +1637,20 @@ fn opaque_confirmation_token_enforces_single_use_and_epoch_generation_expiry_rev
     let clock = Arc::new(FakeClock(AtomicU64::new(1_000)));
     let mut timed_state = SystemFillState::with_clock(clock.clone());
     let SystemFillQueryResult::Candidates { items, .. } =
-        timed_state.query(&manual_query, vault, 50_000)
+        timed_state.query(&manual_query, vault, false, 50_000)
     else {
         panic!("expected candidate");
     };
     let exp_entry = items[0].entry_token.clone();
     let exp_confirm = timed_state
-        .confirm_candidate(&exp_entry, vault, 50_010)
+        .confirm_candidate(&exp_entry, false, vault, 50_010)
         .expect("confirm before timeout");
     clock.0.fetch_add(60_000, Ordering::SeqCst);
     assert!(
         matches!(
-            timed_state.release_with_confirmation(&exp_entry, Some(&exp_confirm), vault, 50_020),
+            timed_state
+                .release_with_confirmation(&exp_entry, Some(&exp_confirm), vault, 50_020)
+                .map(|(r, _)| r),
             Err(SystemFillReleaseError::Expired)
         ),
         "60s timeout must revoke issued confirmation token"
@@ -1647,6 +1710,7 @@ fn query_populates_ready_to_render_display_fields_show_app_search_and_redacts_de
                 require_username_and_password: false,
             },
             vault,
+            false,
             1_000,
         )
     };
@@ -1738,10 +1802,12 @@ fn query_populates_ready_to_render_display_fields_show_app_search_and_redacts_de
     let confirmed = SystemFillConfirmedRelease::NeedsConfirmation {
         target_label: "com.secret.target".into(),
         entry_title: "Secret Title".into(),
+        remember_app_id: Some("com.secret.app".into()),
     };
     let conf_debug = format!("{confirmed:?}");
     assert!(!conf_debug.contains("com.secret.target"));
     assert!(!conf_debug.contains("Secret Title"));
+    assert!(!conf_debug.contains("com.secret.app"));
 }
 
 #[test]
@@ -1768,6 +1834,7 @@ fn via_browser_packages_are_trusted_for_web_domain_matching() {
                 require_username_and_password: false,
             },
             vault,
+            false,
             1000,
         )
         else {

@@ -192,18 +192,25 @@ impl Core {
     ) -> crate::SystemFillQueryResult {
         self.with(|s| {
             let vault = autofill_connection::vault_parts(&s.access, s.unlocked.as_ref(), s.epoch);
-            s.system_fill.query(query, vault, now_ms)
+            let can_remember_app = s.active_save_block().is_none()
+                && !s.save_in_progress()
+                && s.unlocked.as_ref().is_some_and(|open| {
+                    workspace::write_restriction(s, open).is_none() && !open.drafts.has_draft()
+                });
+            s.system_fill.query(query, vault, can_remember_app, now_ms)
         })
     }
 
     pub fn system_autofill_confirm_candidate(
         &self,
         entry_token: &str,
+        remember_app: bool,
         now_ms: u64,
     ) -> Result<String, crate::SystemFillReleaseError> {
         self.with(|s| {
             let vault = autofill_connection::vault_parts(&s.access, s.unlocked.as_ref(), s.epoch);
-            s.system_fill.confirm_candidate(entry_token, vault, now_ms)
+            s.system_fill
+                .confirm_candidate(entry_token, remember_app, vault, now_ms)
         })
     }
 
@@ -212,11 +219,44 @@ impl Core {
         entry_token: &str,
         confirmation_token: Option<&str>,
         now_ms: u64,
-    ) -> Result<crate::SystemFillConfirmedRelease, crate::SystemFillReleaseError> {
+    ) -> (
+        Result<crate::SystemFillConfirmedRelease, crate::SystemFillReleaseError>,
+        Reply,
+    ) {
         self.with(|s| {
             let vault = autofill_connection::vault_parts(&s.access, s.unlocked.as_ref(), s.epoch);
-            s.system_fill
-                .release_with_confirmation(entry_token, confirmation_token, vault, now_ms)
+            let mut reply = Reply::default();
+            let result = s.system_fill.release_with_confirmation(
+                entry_token,
+                confirmation_token,
+                vault,
+                now_ms,
+            );
+            match result {
+                Ok((outcome, remember)) => {
+                    if let Some((entry_id, app_id)) = remember
+                        && s.active_save_block().is_none()
+                        && !s.save_in_progress()
+                        && let Some(open) = s.unlocked.as_ref()
+                        && workspace::write_restriction(s, open).is_none()
+                        && !open.drafts.has_draft()
+                    {
+                        let op = save::SystemAppAssociationOperation {
+                            snapshot: open.snapshot,
+                            entry_id,
+                            app_id,
+                        };
+                        let workspace_session = open.workspace.clone();
+                        if let Ok(save_reply) =
+                            self.start_system_app_association_save(s, &workspace_session, op)
+                        {
+                            reply.append(save_reply);
+                        }
+                    }
+                    (Ok(outcome), reply)
+                }
+                Err(err) => (Err(err), reply),
+            }
         })
     }
 
