@@ -63,7 +63,7 @@ mod save;
 pub use crate::db::save::{DatabaseSaveError, DatabaseUpgradeError, Kdbx4SaveLimits};
 
 pub use crate::db::{
-    open::{DatabaseFormatError, DatabaseOpenError, Kdbx4ReadLimits},
+    open::{DatabaseFormatError, DatabaseOpenError, Kdbx3ReadLimits, Kdbx4ReadLimits},
     types::*,
 };
 pub use crate::format::kdbx4::Kdbx4TransformedKey;

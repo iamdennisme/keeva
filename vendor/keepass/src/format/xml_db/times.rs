@@ -5,7 +5,7 @@ use crate::format::xml_db::{
     timestamp::Timestamp,
 };
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Times {
     #[serde(default, with = "cs_opt_string", skip_serializing_if = "Option::is_none")]
@@ -98,5 +98,14 @@ mod tests {
             times.location_changed.unwrap().time,
             chrono::NaiveDateTime::parse_from_str("2023-10-08T12:34:56", "%Y-%m-%dT%H:%M:%S").unwrap()
         );
+    }
+
+    #[test]
+    fn missing_and_empty_expiry_time_both_use_epoch_baseline() {
+        let missing: Times = quick_xml::de::from_str("<Times/>").unwrap();
+        let empty: Times = quick_xml::de::from_str("<Times><ExpiryTime/></Times>").unwrap();
+        let baseline = crate::format::xml_db::timestamp::get_epoch_baseline();
+        assert_eq!(missing.expiry_time.time, baseline);
+        assert_eq!(empty.expiry_time.time, baseline);
     }
 }

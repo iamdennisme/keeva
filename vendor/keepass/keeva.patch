@@ -2200,7 +2200,7 @@ index c13a8de..970e5d8 100644
              dest_entry.background_color = source_entry.background_color.clone();
              dest_entry.override_url = source_entry.override_url.clone();
 diff --git a/src/db/mod.rs b/src/db/mod.rs
-index 47ba580..a1e3bb7 100644
+index 47ba580..0d17e54 100644
 --- a/src/db/mod.rs
 +++ b/src/db/mod.rs
 @@ -60,12 +60,13 @@ mod otp;
@@ -2212,7 +2212,7 @@ index 47ba580..a1e3bb7 100644
  
  pub use crate::db::{
 -    open::{DatabaseFormatError, DatabaseOpenError},
-+    open::{DatabaseFormatError, DatabaseOpenError, Kdbx4ReadLimits},
++    open::{DatabaseFormatError, DatabaseOpenError, Kdbx3ReadLimits, Kdbx4ReadLimits},
      types::*,
  };
 +pub use crate::format::kdbx4::Kdbx4TransformedKey;
@@ -2253,14 +2253,16 @@ index 47ba580..a1e3bb7 100644
  
      #[test]
 diff --git a/src/db/open.rs b/src/db/open.rs
-index 1118a88..5a2b8c3 100644
+index 1118a88..23843d7 100644
 --- a/src/db/open.rs
 +++ b/src/db/open.rs
-@@ -6,13 +6,47 @@ use crate::{
+@@ -5,14 +5,72 @@ use crate::{
+     db::Database,
      format::{
          kdb::parse_kdb,
-         kdbx3::{decrypt_kdbx3, parse_kdbx3},
+-        kdbx3::{decrypt_kdbx3, parse_kdbx3},
 -        kdbx4::{decrypt_kdbx4, parse_kdbx4},
++        kdbx3::{decrypt_kdbx3, parse_kdbx3, parse_kdbx3_limited},
 +        kdbx4::{
 +            decrypt_kdbx4, parse_kdbx4, parse_kdbx4_limited_cached, Kdbx4TransformedKey,
 +        },
@@ -2269,6 +2271,17 @@ index 1118a88..5a2b8c3 100644
      DatabaseKey,
  };
  
++/// Keeva's opt-in bounds and pre-model XML validation hook for KDBX 3.x.
++/// The caller must validate outer header/KDF budgets before invoking this API.
++pub struct Kdbx3ReadLimits<'a> {
++    /// Maximum decompressed XML bytes.
++    pub payload_bytes: usize,
++    /// Maximum total decoded XML binary attachment bytes.
++    pub binary_bytes: usize,
++    /// Called after bounded decompression, before HeaderHash verification and XML deserialization.
++    pub validate_xml: &'a dyn Fn(&[u8]) -> Result<(), DatabaseOpenError>,
++}
++
 +/// Keeva's opt-in bounds and pre-model payload validation hook.
 +/// The caller must validate outer header/KDF budgets before invoking this API.
 +pub struct Kdbx4ReadLimits<'a> {
@@ -2281,6 +2294,19 @@ index 1118a88..5a2b8c3 100644
 +}
 +
  impl Database {
++    /// Parse KDBX 3.0/3.1 with opt-in XML and binary limits. Outer-header/KDF limits are caller-owned.
++    /// Returns `(database, header_hash_verified)`.
++    pub fn parse_kdbx3_limited(
++        data: &[u8],
++        key: DatabaseKey,
++        limits: &Kdbx3ReadLimits<'_>,
++    ) -> Result<(Database, bool), DatabaseOpenError> {
++        if !matches!(DatabaseVersion::parse(data)?, DatabaseVersion::KDB3(0 | 1)) {
++            return Err(DatabaseOpenError::UnsupportedVersion);
++        }
++        parse_kdbx3_limited(data, &key, limits)
++    }
++
 +    /// Parse KDBX 4.0/4.1 with opt-in payload limits. Outer-header/KDF limits are caller-owned.
 +    pub fn parse_kdbx4_limited(
 +        data: &[u8],
@@ -2305,7 +2331,7 @@ index 1118a88..5a2b8c3 100644
      /// Parse a database from a std::io::Read
      pub fn open(source: &mut dyn std::io::Read, key: DatabaseKey) -> Result<Database, DatabaseOpenError> {
          let mut data = Vec::new();
-@@ -44,7 +78,10 @@ impl Database {
+@@ -44,7 +102,10 @@ impl Database {
              DatabaseVersion::KDB(_) => return Err(DatabaseOpenError::UnsupportedVersion),
              DatabaseVersion::KDB2(_) => return Err(DatabaseOpenError::UnsupportedVersion),
              DatabaseVersion::KDB3(_) => decrypt_kdbx3(data.as_ref(), &key)?.2,
@@ -2317,7 +2343,7 @@ index 1118a88..5a2b8c3 100644
          };
  
          Ok(data)
-@@ -63,6 +100,9 @@ impl Database {
+@@ -63,6 +124,9 @@ impl Database {
  #[derive(Debug, Error)]
  #[non_exhaustive]
  pub enum DatabaseOpenError {
@@ -4193,10 +4219,52 @@ index 16b0bea..b2d96ca 100644
 +    }
 +}
 diff --git a/src/format/kdbx3.rs b/src/format/kdbx3.rs
-index 05a2f11..183ba96 100644
+index 05a2f11..afdc770 100644
 --- a/src/format/kdbx3.rs
 +++ b/src/format/kdbx3.rs
-@@ -56,16 +56,21 @@ fn parse_outer_header(data: &[u8]) -> Result<KDBX3Header, Kdbx3OuterHeaderError>
+@@ -1,15 +1,18 @@
+ use crate::{
+     config::{CompressionConfig, DatabaseConfig, InnerCipherConfig, KdfConfig, OuterCipherConfig},
+     crypt::{calculate_sha256, ciphers::Cipher},
+-    db::{Database, DatabaseFormatError, DatabaseOpenError},
++    db::{Database, DatabaseFormatError, DatabaseOpenError, Kdbx3ReadLimits},
+     format::DatabaseVersion,
+     key::{DatabaseKey, DatabaseKeyError},
+ };
+ 
++use base64::{engine::general_purpose as base64_engine, Engine as _};
+ use byteorder::{ByteOrder, LittleEndian};
++use quick_xml::{events::Event, Reader};
+ use thiserror::Error;
++use zeroize::Zeroizing;
+ 
+-use std::convert::TryFrom;
++use std::convert::{TryFrom, TryInto};
+ 
+ #[derive(Debug)]
+ struct KDBX3Header {
+@@ -22,7 +25,7 @@ struct KDBX3Header {
+     kdf_config: KdfConfig,
+ 
+     outer_iv: Vec<u8>,
+-    protected_stream_key: Vec<u8>,
++    protected_stream_key: Zeroizing<Vec<u8>>,
+     stream_start: Vec<u8>,
+     inner_cipher: InnerCipherConfig,
+     body_start: usize,
+@@ -35,9 +38,10 @@ fn parse_outer_header(data: &[u8]) -> Result<KDBX3Header, Kdbx3OuterHeaderError>
+     let mut transform_seed: Option<Vec<u8>> = None;
+     let mut transform_rounds: Option<u64> = None;
+     let mut outer_iv: Option<Vec<u8>> = None;
+-    let mut protected_stream_key: Option<Vec<u8>> = None;
++    let mut protected_stream_key: Option<Zeroizing<Vec<u8>>> = None;
+     let mut stream_start: Option<Vec<u8>> = None;
+     let mut inner_cipher: Option<InnerCipherConfig> = None;
++    let mut seen = [false; 11];
+ 
+     // skip over the version header
+     let mut pos = DatabaseVersion::get_version_header_size();
+@@ -56,16 +60,30 @@ fn parse_outer_header(data: &[u8]) -> Result<KDBX3Header, Kdbx3OuterHeaderError>
  
          let entry_type = *data.get(pos).ok_or(Kdbx3OuterHeaderError::UnexpectedEof)?;
  
@@ -4219,10 +4287,202 @@ index 05a2f11..183ba96 100644
  
 -        pos += 3 + entry_length;
 +        pos = entry_end;
++
++        if entry_type != 1 {
++            if let Some(slot) = seen.get_mut(usize::from(entry_type)) {
++                if *slot {
++                    return Err(Kdbx3OuterHeaderError::DuplicateOuterHeaderEntry(entry_type));
++                }
++                *slot = true;
++            }
++        }
  
          match entry_type {
              // END - finished parsing header
-@@ -226,8 +231,10 @@ pub(crate) fn decrypt_kdbx3(
+@@ -84,31 +102,90 @@ fn parse_outer_header(data: &[u8]) -> Result<KDBX3Header, Kdbx3OuterHeaderError>
+ 
+             // COMPRESSIONFLAGS - first byte determines compression of payload
+             3 => {
+-                compression = Some(CompressionConfig::try_from(LittleEndian::read_u32(entry_buffer))?);
++                let bytes: [u8; 4] = entry_buffer.try_into().map_err(|_| {
++                    Kdbx3OuterHeaderError::InvalidEntryLength {
++                        entry_type,
++                        expected: 4,
++                        actual: entry_buffer.len(),
++                    }
++                })?;
++                compression = Some(CompressionConfig::try_from(u32::from_le_bytes(bytes))?);
+             }
+ 
+             // MASTERSEED - Master seed for deriving the master key
+-            4 => master_seed = Some(entry_buffer.to_vec()),
++            4 => {
++                if entry_buffer.len() != 32 {
++                    return Err(Kdbx3OuterHeaderError::InvalidEntryLength {
++                        entry_type,
++                        expected: 32,
++                        actual: entry_buffer.len(),
++                    });
++                }
++                master_seed = Some(entry_buffer.to_vec());
++            }
+ 
+             // TRANSFORMSEED - Seed used in deriving the transformed key
+-            5 => transform_seed = Some(entry_buffer.to_vec()),
++            5 => {
++                if entry_buffer.len() != 32 {
++                    return Err(Kdbx3OuterHeaderError::InvalidEntryLength {
++                        entry_type,
++                        expected: 32,
++                        actual: entry_buffer.len(),
++                    });
++                }
++                transform_seed = Some(entry_buffer.to_vec());
++            }
+ 
+             // TRANSFORMROUNDS - Number of rounds used in derivation of transformed key
+-            6 => transform_rounds = Some(LittleEndian::read_u64(entry_buffer)),
++            6 => {
++                let bytes: [u8; 8] = entry_buffer.try_into().map_err(|_| {
++                    Kdbx3OuterHeaderError::InvalidEntryLength {
++                        entry_type,
++                        expected: 8,
++                        actual: entry_buffer.len(),
++                    }
++                })?;
++                transform_rounds = Some(u64::from_le_bytes(bytes));
++            }
+ 
+             // ENCRYPTIONIV - Initialization Vector for decrypting the payload
+             7 => outer_iv = Some(entry_buffer.to_vec()),
+ 
+             // PROTECTEDSTREAMKEY - Key for decrypting the inner protected values
+-            8 => protected_stream_key = Some(entry_buffer.to_vec()),
++            8 => {
++                if entry_buffer.len() > 64 {
++                    return Err(Kdbx3OuterHeaderError::InvalidEntryLength {
++                        entry_type,
++                        expected: 64,
++                        actual: entry_buffer.len(),
++                    });
++                }
++                protected_stream_key = Some(Zeroizing::new(entry_buffer.to_vec()));
++            }
+ 
+             // STREAMSTARTBYTES - First bytes of decrypted payload (to check correct decryption)
+-            9 => stream_start = Some(entry_buffer.to_vec()),
++            9 => {
++                if entry_buffer.len() != 32 {
++                    return Err(Kdbx3OuterHeaderError::InvalidEntryLength {
++                        entry_type,
++                        expected: 32,
++                        actual: entry_buffer.len(),
++                    });
++                }
++                stream_start = Some(entry_buffer.to_vec());
++            }
+ 
+             // INNERRANDOMSTREAMID - specifies which cipher suite
+             //                       to use for decrypting the inner protected values
+             10 => {
+-                inner_cipher = Some(InnerCipherConfig::try_from(LittleEndian::read_u32(entry_buffer))?);
++                let bytes: [u8; 4] = entry_buffer.try_into().map_err(|_| {
++                    Kdbx3OuterHeaderError::InvalidEntryLength {
++                        entry_type,
++                        expected: 4,
++                        actual: entry_buffer.len(),
++                    }
++                })?;
++                inner_cipher = Some(InnerCipherConfig::try_from(u32::from_le_bytes(bytes))?);
+             }
+ 
+             _ => {
+@@ -173,6 +250,21 @@ pub enum Kdbx3OuterHeaderError {
+     #[error("Encountered invalid outer header entry with type {0}")]
+     InvalidOuterHeaderEntry(u8),
+ 
++    /// A non-repeatable outer header entry appeared more than once
++    #[error("Encountered duplicate outer header entry with type {0}")]
++    DuplicateOuterHeaderEntry(u8),
++
++    /// An outer header entry had an invalid byte length
++    #[error("Invalid outer header entry {entry_type} length: {actual} (expected {expected})")]
++    InvalidEntryLength {
++        /// The entry type identifier
++        entry_type: u8,
++        /// The expected byte length
++        expected: usize,
++        /// The actual byte length
++        actual: usize,
++    },
++
+     /// The outer header is missing a required entry
+     #[error("Outer header is missing {0}")]
+     IncompleteOuterHeader(&'static str),
+@@ -182,6 +274,36 @@ pub enum Kdbx3OuterHeaderError {
+     UnexpectedEof,
+ }
+ 
++/// Open, decrypt and parse a KeePass KDBX3 database with caller-owned payload and binary limits.
++/// Returns `(database, header_hash_verified)`.
++pub(crate) fn parse_kdbx3_limited(
++    data: &[u8],
++    db_key: &DatabaseKey,
++    limits: &Kdbx3ReadLimits<'_>,
++) -> Result<(Database, bool), DatabaseOpenError> {
++    let (config, mut inner_decryptor, xml, header_sha256) =
++        decrypt_kdbx3_impl(data, db_key, Some(limits))?;
++    (limits.validate_xml)(&xml)?;
++    let header_hash_verified = verify_optional_header_hash(&xml, &header_sha256)?;
++    let mut db = crate::format::xml_db::parse_xml_limited(
++        &xml,
++        Vec::new(),
++        &mut *inner_decryptor,
++        Some(limits.binary_bytes),
++    )
++    .map_err(|error| {
++        use crate::format::xml_db::{entry::UnprotectError, ParseXmlError};
++        if matches!(&error, ParseXmlError::Unprotect(UnprotectError::Io(io)) if io.kind() == std::io::ErrorKind::FileTooLarge)
++        {
++            DatabaseOpenError::ResourceLimit
++        } else {
++            DatabaseOpenError::Format(DatabaseFormatError::Kdbx3(Kdbx3OpenError::Xml(error)))
++        }
++    })?;
++    db.config = config;
++    Ok((db, header_hash_verified))
++}
++
+ /// Open, decrypt and parse a KeePass database from a source and a password
+ pub(crate) fn parse_kdbx3(data: &[u8], db_key: &DatabaseKey) -> Result<Database, DatabaseOpenError> {
+     let (config, mut inner_decryptor, xml) = decrypt_kdbx3(data, db_key)?;
+@@ -201,10 +323,25 @@ pub(crate) fn decrypt_kdbx3(
+     data: &[u8],
+     db_key: &DatabaseKey,
+ ) -> Result<(DatabaseConfig, Box<dyn Cipher>, Vec<u8>), DatabaseOpenError> {
++    let (config, inner_decryptor, mut xml, _) = decrypt_kdbx3_impl(data, db_key, None)?;
++    Ok((config, inner_decryptor, std::mem::take(&mut *xml)))
++}
++
++#[allow(clippy::type_complexity)]
++fn decrypt_kdbx3_impl(
++    data: &[u8],
++    db_key: &DatabaseKey,
++    limits: Option<&Kdbx3ReadLimits<'_>>,
++) -> Result<(DatabaseConfig, Box<dyn Cipher>, Zeroizing<Vec<u8>>, [u8; 32]), DatabaseOpenError> {
+     let version = DatabaseVersion::parse(data)?;
+     let header = parse_outer_header(data)
+         .map_err(|e| DatabaseOpenError::Format(DatabaseFormatError::Kdbx3(Kdbx3OpenError::OuterHeader(e))))?;
+ 
++    let header_bytes = data
++        .get(..header.body_start)
++        .ok_or(DatabaseOpenError::UnexpectedEof)?;
++    let header_sha256 = *calculate_sha256(&[header_bytes]);
++
+     let inner_decryptor = header.inner_cipher.get_cipher(&header.protected_stream_key)?;
+ 
+     let config = DatabaseConfig {
+@@ -226,8 +363,10 @@ pub(crate) fn decrypt_kdbx3(
  
      // derive master key from composite key, transform_seed, transform_rounds and master_seed
      let key_elements = db_key.get_key_elements()?;
@@ -4235,7 +4495,7 @@ index 05a2f11..183ba96 100644
  
      // transform the key
      let transformed_key = config
-@@ -235,12 +242,12 @@ pub(crate) fn decrypt_kdbx3(
+@@ -235,13 +374,15 @@ pub(crate) fn decrypt_kdbx3(
          .get_kdf_seeded(&header.transform_seed)
          .transform_key(&composite_key)?;
  
@@ -4243,17 +4503,38 @@ index 05a2f11..183ba96 100644
 +    let master_key = calculate_sha256(&[header.master_seed.as_ref(), &*transformed_key]);
  
      // Decrypt payload
-     let payload = config
-         .outer_cipher_config
+-    let payload = config
+-        .outer_cipher_config
 -        .get_cipher(&master_key, header.outer_iv.as_ref())?
-+        .get_cipher(&*master_key, header.outer_iv.as_ref())?
-         .decrypt(payload_encrypted)?;
+-        .decrypt(payload_encrypted)?;
++    let payload = Zeroizing::new(
++        config
++            .outer_cipher_config
++            .get_cipher(&*master_key, header.outer_iv.as_ref())?
++            .decrypt(payload_encrypted)?,
++    );
  
      // Check if we decrypted correctly
-@@ -268,42 +275,28 @@ pub(crate) fn decrypt_kdbx3(
+     let payload_start = payload
+@@ -251,10 +392,10 @@ pub(crate) fn decrypt_kdbx3(
+         return Err(DatabaseKeyError::IncorrectKey.into());
+     }
+ 
+-    let mut buf = Vec::new();
++    let mut buf = Zeroizing::new(Vec::new());
+ 
+-    pos = 32;
+-    let mut block_index = 0;
++    pos = header.stream_start.len();
++    let mut block_index: u32 = 0;
+     loop {
+         // Parse blocks in payload.
+         //
+@@ -267,43 +408,131 @@ pub(crate) fn decrypt_kdbx3(
+         //   block_buffer_compressed: [u8, block_size]      // Block data, possibly compressed
          // )
  
-         // let block_id = LittleEndian::read_u32(&payload[pos..(pos + 4)]);
+-        // let block_id = LittleEndian::read_u32(&payload[pos..(pos + 4)]);
 -        let block_hash = payload
 -            .get((pos + 4)..(pos + 36))
 -            .ok_or(DatabaseOpenError::UnexpectedEof)?;
@@ -4262,60 +4543,190 @@ index 05a2f11..183ba96 100644
 -            .get((pos + 36)..(pos + 40))
 -            .ok_or(DatabaseOpenError::UnexpectedEof)?;
 -        let block_size = LittleEndian::read_u32(block_size) as usize;
--
++        let block = parse_payload_block(&payload, pos)?;
++        if block.block_id != block_index {
++            return Err(DatabaseOpenError::Format(DatabaseFormatError::Kdbx3(
++                Kdbx3OpenError::BlockIndexMismatch {
++                    expected: block_index,
++                    actual: block.block_id,
++                },
++            )));
++        }
+ 
 -        // A block with size 0 means we have hit EOF
 -        if block_size == 0 {
-+        let Some(block) = parse_payload_block(&payload, pos)? else {
++        if block.data.is_empty() {
++            if block.hash != [0_u8; 32].as_slice() {
++                return Err(DatabaseOpenError::Format(DatabaseFormatError::Kdbx3(
++                    Kdbx3OpenError::BlockHashMismatch(block_index as usize),
++                )));
++            }
              break;
--        }
--
+         }
+ 
 -        let block_buffer_compressed = payload
 -            .get((pos + 40)..(pos + 40 + block_size))
 -            .ok_or(DatabaseOpenError::UnexpectedEof)?;
-+        };
- 
+-
          // Test block hash
 -        let block_hash_check = calculate_sha256(&[block_buffer_compressed]);
 -        if block_hash != block_hash_check.as_slice() {
 +        let block_hash_check = calculate_sha256(&[block.data]);
 +        if block.hash != block_hash_check.as_slice() {
              return Err(DatabaseOpenError::Format(DatabaseFormatError::Kdbx3(
-                 Kdbx3OpenError::BlockHashMismatch(block_index),
+-                Kdbx3OpenError::BlockHashMismatch(block_index),
++                Kdbx3OpenError::BlockHashMismatch(block_index as usize),
              )));
          }
  
-         // Decompress block_buffer_compressed
+-        // Decompress block_buffer_compressed
 -        buf.append(&mut block_buffer_compressed.to_vec());
-+        buf.append(&mut block.data.to_vec());
++        if let Some(limits) = limits {
++            let next_len = buf
++                .len()
++                .checked_add(block.data.len())
++                .ok_or(DatabaseOpenError::ResourceLimit)?;
++            if next_len > limits.payload_bytes {
++                return Err(DatabaseOpenError::ResourceLimit);
++            }
++        }
++
++        buf.extend_from_slice(block.data);
++
++        pos = block.next_pos;
++        block_index = block_index
++            .checked_add(1)
++            .ok_or(DatabaseOpenError::ResourceLimit)?;
++    }
++    drop(payload);
++
++    let xml = if let Some(limits) = limits {
++        compression
++            .decompress_limited(&buf, limits.payload_bytes)
++            .map_err(|error| {
++                if error.kind() == std::io::ErrorKind::FileTooLarge {
++                    DatabaseOpenError::ResourceLimit
++                } else {
++                    DatabaseOpenError::Io(error)
++                }
++            })?
++    } else {
++        compression.decompress(&buf)?
++    };
++    drop(buf);
++
++    Ok((config, inner_decryptor, xml, header_sha256))
++}
++
++fn verify_optional_header_hash(xml: &[u8], expected_sha256: &[u8; 32]) -> Result<bool, DatabaseOpenError> {
++    let xml = xml.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(xml);
++    let mut reader = Reader::from_reader(xml);
++    let mut depth: usize = 0;
++    let mut in_meta = false;
++    let mut in_header_hash = false;
++    let mut text = String::new();
++    let mut found = false;
  
 -        pos += 40 + block_size;
-+        pos = block.next_pos;
-         block_index += 1;
+-        block_index += 1;
++    loop {
++        match reader.read_event().map_err(|e| {
++            DatabaseOpenError::Format(DatabaseFormatError::Kdbx3(Kdbx3OpenError::Xml(
++                crate::format::xml_db::ParseXmlError::Xml(quick_xml::DeError::from(e)),
++            )))
++        })? {
++            Event::Start(tag) => {
++                let name = tag.name();
++                let name_str = name.as_ref();
++                if depth == 1 && name_str == "Meta" {
++                    in_meta = true;
++                } else if depth == 2 && in_meta && name_str == "HeaderHash" {
++                    in_header_hash = true;
++                    found = true;
++                }
++                depth = depth.saturating_add(1);
++            }
++            Event::Empty(tag) => {
++                if depth == 2 && in_meta && tag.name().as_ref() == "HeaderHash" {
++                    // Self-closing <HeaderHash/> carries no hash bytes.
++                }
++            }
++            Event::End(_) => {
++                depth = depth.saturating_sub(1);
++                if (in_header_hash && depth == 2) || (in_meta && depth == 1) {
++                    break;
++                }
++            }
++            Event::Text(chunk) if in_header_hash => {
++                text.push_str(chunk.as_ref());
++            }
++            Event::CData(chunk) if in_header_hash => {
++                text.push_str(chunk.as_ref());
++            }
++            Event::Eof => break,
++            _ => {}
++        }
      }
  
 -    let xml = compression.decompress(&buf)?;
-+    let mut xml = compression.decompress(&buf)?;
++    if !found || text.trim().is_empty() {
++        return Ok(false);
++    }
  
 -    Ok((config, inner_decryptor, xml))
-+    Ok((config, inner_decryptor, std::mem::take(&mut *xml)))
++    let decoded = base64_engine::STANDARD
++        .decode(text.trim())
++        .map_err(|_| DatabaseOpenError::Format(DatabaseFormatError::Kdbx3(Kdbx3OpenError::HeaderHashMismatch)))?;
++    if decoded.as_slice() != expected_sha256 {
++        return Err(DatabaseOpenError::Format(DatabaseFormatError::Kdbx3(
++            Kdbx3OpenError::HeaderHashMismatch,
++        )));
++    }
++    Ok(true)
  }
  
  /// Errors related to opening a KDBX3 database
-@@ -322,3 +315,55 @@ pub enum Kdbx3OpenError {
+@@ -314,11 +543,184 @@ pub enum Kdbx3OpenError {
+     #[error(transparent)]
+     OuterHeader(#[from] Kdbx3OuterHeaderError),
+ 
++    /// A data block had an unexpected sequential block index
++    #[error("block index mismatch: expected {expected}, got {actual}")]
++    BlockIndexMismatch {
++        /// Expected zero-based sequential block index
++        expected: u32,
++        /// Observed block index in the stream
++        actual: u32,
++    },
++
+     /// A data block has a hash that does not match the expected hash, indicating possible corruption
+     #[error("block hash mismatch at block index {0}")]
+     BlockHashMismatch(usize),
+ 
++    /// The XML `<Meta><HeaderHash>` did not match the SHA-256 of the KDBX3 outer header
++    #[error("Header hash mismatch - the KDBX3 header may be corrupted")]
++    HeaderHashMismatch,
++
+     /// Errors related to parsing the inner XML database of the KDBX3 file
      #[error(transparent)]
      Xml(#[from] crate::format::xml_db::ParseXmlError),
  }
 +
 +struct PayloadBlock<'a> {
++    block_id: u32,
 +    hash: &'a [u8],
 +    data: &'a [u8],
 +    next_pos: usize,
 +}
 +
-+fn parse_payload_block(payload: &[u8], pos: usize) -> Result<Option<PayloadBlock<'_>>, DatabaseOpenError> {
++fn parse_payload_block(payload: &[u8], pos: usize) -> Result<PayloadBlock<'_>, DatabaseOpenError> {
 +    let hash_start = pos.checked_add(4).ok_or(DatabaseOpenError::UnexpectedEof)?;
 +    let hash_end = pos.checked_add(36).ok_or(DatabaseOpenError::UnexpectedEof)?;
 +    let size_end = pos.checked_add(40).ok_or(DatabaseOpenError::UnexpectedEof)?;
++    let block_id_bytes = payload
++        .get(pos..hash_start)
++        .ok_or(DatabaseOpenError::UnexpectedEof)?;
++    let block_id = LittleEndian::read_u32(block_id_bytes);
 +    let hash = payload
 +        .get(hash_start..hash_end)
 +        .ok_or(DatabaseOpenError::UnexpectedEof)?;
@@ -4325,23 +4736,53 @@ index 05a2f11..183ba96 100644
 +    let block_size = usize::try_from(LittleEndian::read_u32(block_size))
 +        .map_err(|_| DatabaseOpenError::UnexpectedEof)?;
 +
-+    // A block with size 0 means we have hit EOF
-+    if block_size == 0 {
-+        return Ok(None);
-+    }
-+
 +    let next_pos = size_end
 +        .checked_add(block_size)
 +        .ok_or(DatabaseOpenError::UnexpectedEof)?;
 +    let data = payload
 +        .get(size_end..next_pos)
 +        .ok_or(DatabaseOpenError::UnexpectedEof)?;
-+    Ok(Some(PayloadBlock { hash, data, next_pos }))
++    Ok(PayloadBlock {
++        block_id,
++        hash,
++        data,
++        next_pos,
++    })
 +}
 +
 +#[cfg(test)]
++#[allow(clippy::unwrap_used)]
 +mod tests {
 +    use super::*;
++
++    fn push_tlv(out: &mut Vec<u8>, kind: u8, value: &[u8]) {
++        out.push(kind);
++        out.extend_from_slice(&(value.len() as u16).to_le_bytes());
++        out.extend_from_slice(value);
++    }
++
++    fn minimal_kdbx3_header(
++        compression: &[u8],
++        rounds: &[u8],
++        inner_stream: &[u8],
++        stream_start: &[u8],
++    ) -> Vec<u8> {
++        let mut out = vec![0x03, 0xd9, 0xa2, 0x9a, 0x67, 0xfb, 0x4b, 0xb5, 0x01, 0x00, 0x03, 0x00];
++        let aes256_uuid = [
++            0x31, 0xc1, 0xf2, 0xe6, 0xbf, 0x71, 0x43, 0x50, 0xbe, 0x58, 0x05, 0x21, 0x6a, 0xfc, 0x5a, 0xff,
++        ];
++        push_tlv(&mut out, 2, &aes256_uuid);
++        push_tlv(&mut out, 3, compression);
++        push_tlv(&mut out, 4, &[1_u8; 32]);
++        push_tlv(&mut out, 5, &[2_u8; 32]);
++        push_tlv(&mut out, 6, rounds);
++        push_tlv(&mut out, 7, &[3_u8; 16]);
++        push_tlv(&mut out, 8, &[4_u8; 32]);
++        push_tlv(&mut out, 9, stream_start);
++        push_tlv(&mut out, 10, inner_stream);
++        push_tlv(&mut out, 0, &[0x0d, 0x0a, 0x0d, 0x0a]);
++        out
++    }
 +
 +    #[test]
 +    fn oversized_kdbx3_block_size_returns_unexpected_eof() {
@@ -4354,6 +4795,79 @@ index 05a2f11..183ba96 100644
 +        assert!(matches!(
 +            parse_payload_block(&payload, usize::MAX - 2),
 +            Err(DatabaseOpenError::UnexpectedEof)
++        ));
++    }
++
++    #[test]
++    fn short_or_duplicate_kdbx3_header_fields_return_error_without_panicking() {
++        let ok = minimal_kdbx3_header(&1_u32.to_le_bytes(), &10_u64.to_le_bytes(), &2_u32.to_le_bytes(), &[5_u8; 32]);
++        assert!(parse_outer_header(&ok).is_ok());
++
++        for bad_len in [0_usize, 1, 2, 3, 5, 8] {
++            let bad_comp = minimal_kdbx3_header(
++                &vec![1_u8; bad_len],
++                &10_u64.to_le_bytes(),
++                &2_u32.to_le_bytes(),
++                &[5_u8; 32],
++            );
++            assert!(parse_outer_header(&bad_comp).is_err());
++
++            let bad_inner = minimal_kdbx3_header(
++                &1_u32.to_le_bytes(),
++                &10_u64.to_le_bytes(),
++                &vec![2_u8; bad_len],
++                &[5_u8; 32],
++            );
++            assert!(parse_outer_header(&bad_inner).is_err());
++        }
++        for bad_len in [0_usize, 1, 4, 7, 9] {
++            let bad_rounds = minimal_kdbx3_header(
++                &1_u32.to_le_bytes(),
++                &vec![10_u8; bad_len],
++                &2_u32.to_le_bytes(),
++                &[5_u8; 32],
++            );
++            assert!(parse_outer_header(&bad_rounds).is_err());
++        }
++        let bad_start = minimal_kdbx3_header(
++            &1_u32.to_le_bytes(),
++            &10_u64.to_le_bytes(),
++            &2_u32.to_le_bytes(),
++            &[5_u8; 16],
++        );
++        assert!(parse_outer_header(&bad_start).is_err());
++
++        let mut dup = ok;
++        let extra = vec![3, 4, 0, 1, 0, 0, 0];
++        dup.splice(12..12, extra);
++        assert!(matches!(
++            parse_outer_header(&dup),
++            Err(Kdbx3OuterHeaderError::DuplicateOuterHeaderEntry(3))
++        ));
++    }
++
++    #[test]
++    fn header_hash_verification_accepts_match_or_absent_and_rejects_mismatch() {
++        let digest = [0xab_u8; 32];
++        let encoded = base64_engine::STANDARD.encode(digest);
++        let matching = format!("<KeePassFile><Meta><HeaderHash>{encoded}</HeaderHash></Meta><Root/></KeePassFile>");
++        assert_eq!(verify_optional_header_hash(matching.as_bytes(), &digest).unwrap(), true);
++
++        let absent = b"<KeePassFile><Meta><DatabaseName>Synthetic</DatabaseName></Meta><Root/></KeePassFile>";
++        assert_eq!(verify_optional_header_hash(absent, &digest).unwrap(), false);
++
++        let empty = b"<KeePassFile><Meta><HeaderHash/></Meta><Root/></KeePassFile>";
++        assert_eq!(verify_optional_header_hash(empty, &digest).unwrap(), false);
++
++        let wrong = format!(
++            "<KeePassFile><Meta><HeaderHash>{}</HeaderHash></Meta><Root/></KeePassFile>",
++            base64_engine::STANDARD.encode([0xcd_u8; 32])
++        );
++        assert!(matches!(
++            verify_optional_header_hash(wrong.as_bytes(), &digest),
++            Err(DatabaseOpenError::Format(DatabaseFormatError::Kdbx3(
++                Kdbx3OpenError::HeaderHashMismatch
++            )))
 +        ));
 +    }
 +}
@@ -5541,7 +6055,7 @@ index b4e90e2..2a17ffc 100644
 +    }
  }
 diff --git a/src/format/xml_db/entry.rs b/src/format/xml_db/entry.rs
-index 97b902d..92543d2 100644
+index 97b902d..edd1ed1 100644
 --- a/src/format/xml_db/entry.rs
 +++ b/src/format/xml_db/entry.rs
 @@ -1,9 +1,9 @@
@@ -5569,9 +6083,12 @@ index 97b902d..92543d2 100644
              Some(crate::db::Icon::Custom(ci))
          } else {
              self.icon_id.map(crate::db::Icon::BuiltIn)
-@@ -103,13 +105,20 @@ impl Entry {
+@@ -101,15 +103,22 @@ impl Entry {
+         target.override_url = self.override_url;
+         target.tags = self.tags.as_deref().map(split_tags).unwrap_or_default();
  
-         target.times = self.times.map(|t| t.into()).unwrap_or_default();
+-        target.times = self.times.map(|t| t.into()).unwrap_or_default();
++        target.times = self.times.unwrap_or_default().into();
  
 -        for field in self.string_fields {
 -            let fval = field.value.value.unwrap_or_default();
@@ -5664,7 +6181,7 @@ index 97b902d..92543d2 100644
          assert!(deserialized_protected.0.value.protected);
      }
  
-@@ -677,4 +700,139 @@ mod tests {
+@@ -677,4 +700,156 @@ mod tests {
          assert!(deserialized.0.string_fields.is_empty());
          assert!(deserialized.0.binary_fields.is_empty());
      }
@@ -5803,12 +6320,29 @@ index 97b902d..92543d2 100644
 +            "StringValue::drop must not zeroize unprotected buffer bytes"
 +        );
 +    }
++
++    #[test]
++    fn unprotected_string_value_preserves_padded_spaces_and_handles_empty_tags() {
++        let xml = r#"<KeePassFile><Meta/><Root><Group>
++            <UUID>AQAAAAAAAAAAAAAAAAAAAA==</UUID><Name>Root</Name>
++            <Entry>
++                <UUID>AgAAAAAAAAAAAAAAAAAAAA==</UUID>
++                <String><Key>Padded</Key><Value>  keep spaces  </Value></String>
++                <String><Key>Empty</Key><Value/></String>
++            </Entry>
++        </Group></Root></KeePassFile>"#;
++        let mut cipher = crate::config::InnerCipherConfig::Plain.get_cipher(&[]).unwrap();
++        let db = crate::format::xml_db::parse_xml(xml.as_bytes(), &[], &mut *cipher).unwrap();
++        let entry = db.entries.values().next().unwrap();
++        assert_eq!(entry.get("Padded"), Some("  keep spaces  "));
++        assert_eq!(entry.get("Empty"), Some(""));
++    }
  }
 diff --git a/src/format/xml_db/group.rs b/src/format/xml_db/group.rs
-index f60e671..f01f05b 100644
+index f60e671..a4a3f16 100644
 --- a/src/format/xml_db/group.rs
 +++ b/src/format/xml_db/group.rs
-@@ -87,10 +87,12 @@ impl Group {
+@@ -87,16 +87,18 @@ impl Group {
          target.notes = self.notes;
          target.tags = self.tags.as_deref().map(split_tags).unwrap_or_default();
  
@@ -5821,6 +6355,13 @@ index f60e671..f01f05b 100644
              Some(crate::db::Icon::Custom(ci))
          } else {
              self.icon_id.map(crate::db::Icon::BuiltIn)
+         };
+ 
+-        target.times = self.times.map(|t| t.into()).unwrap_or_default();
++        target.times = self.times.unwrap_or_default().into();
+         target.is_expanded = self.is_expanded.unwrap_or_default();
+         target.default_autotype_sequence = self.default_auto_type_sequence;
+         target.enable_autotype = self.enable_auto_type;
 @@ -129,15 +131,16 @@ impl Group {
      pub(crate) fn db_to_xml(
          source: crate::db::GroupRef<'_>,
@@ -6393,6 +6934,46 @@ index 639c576..9750b1b 100644
  #[cfg(test)]
  mod tests {
      use super::*;
+diff --git a/src/format/xml_db/times.rs b/src/format/xml_db/times.rs
+index f034c67..842441e 100644
+--- a/src/format/xml_db/times.rs
++++ b/src/format/xml_db/times.rs
+@@ -5,7 +5,7 @@ use crate::format::xml_db::{
+     timestamp::Timestamp,
+ };
+ 
+-#[derive(Debug, Serialize, Deserialize)]
++#[derive(Debug, Default, Serialize, Deserialize)]
+ #[serde(rename_all = "PascalCase")]
+ pub struct Times {
+     #[serde(default, with = "cs_opt_string", skip_serializing_if = "Option::is_none")]
+@@ -99,4 +99,13 @@ mod tests {
+             chrono::NaiveDateTime::parse_from_str("2023-10-08T12:34:56", "%Y-%m-%dT%H:%M:%S").unwrap()
+         );
+     }
++
++    #[test]
++    fn missing_and_empty_expiry_time_both_use_epoch_baseline() {
++        let missing: Times = quick_xml::de::from_str("<Times/>").unwrap();
++        let empty: Times = quick_xml::de::from_str("<Times><ExpiryTime/></Times>").unwrap();
++        let baseline = crate::format::xml_db::timestamp::get_epoch_baseline();
++        assert_eq!(missing.expiry_time.time, baseline);
++        assert_eq!(empty.expiry_time.time, baseline);
++    }
+ }
+diff --git a/src/format/xml_db/timestamp.rs b/src/format/xml_db/timestamp.rs
+index 0a89e9c..afa4429 100644
+--- a/src/format/xml_db/timestamp.rs
++++ b/src/format/xml_db/timestamp.rs
+@@ -39,7 +39,7 @@ impl Timestamp {
+ 
+ impl Default for Timestamp {
+     fn default() -> Self {
+-        Timestamp::new_base64(NaiveDateTime::default())
++        Timestamp::new_base64(get_epoch_baseline())
+     }
+ }
+ 
 diff --git a/src/key/mod.rs b/src/key/mod.rs
 index 69ffdb6..6e5827d 100644
 --- a/src/key/mod.rs

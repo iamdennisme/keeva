@@ -98,7 +98,7 @@ impl Group {
             self.icon_id.map(crate::db::Icon::BuiltIn)
         };
 
-        target.times = self.times.map(|t| t.into()).unwrap_or_default();
+        target.times = self.times.unwrap_or_default().into();
         target.is_expanded = self.is_expanded.unwrap_or_default();
         target.default_autotype_sequence = self.default_auto_type_sequence;
         target.enable_autotype = self.enable_auto_type;

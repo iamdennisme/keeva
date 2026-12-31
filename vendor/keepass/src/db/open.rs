@@ -5,7 +5,7 @@ use crate::{
     db::Database,
     format::{
         kdb::parse_kdb,
-        kdbx3::{decrypt_kdbx3, parse_kdbx3},
+        kdbx3::{decrypt_kdbx3, parse_kdbx3, parse_kdbx3_limited},
         kdbx4::{
             decrypt_kdbx4, parse_kdbx4, parse_kdbx4_limited_cached, Kdbx4TransformedKey,
         },
@@ -13,6 +13,17 @@ use crate::{
     },
     DatabaseKey,
 };
+
+/// Keeva's opt-in bounds and pre-model XML validation hook for KDBX 3.x.
+/// The caller must validate outer header/KDF budgets before invoking this API.
+pub struct Kdbx3ReadLimits<'a> {
+    /// Maximum decompressed XML bytes.
+    pub payload_bytes: usize,
+    /// Maximum total decoded XML binary attachment bytes.
+    pub binary_bytes: usize,
+    /// Called after bounded decompression, before HeaderHash verification and XML deserialization.
+    pub validate_xml: &'a dyn Fn(&[u8]) -> Result<(), DatabaseOpenError>,
+}
 
 /// Keeva's opt-in bounds and pre-model payload validation hook.
 /// The caller must validate outer header/KDF budgets before invoking this API.
@@ -26,6 +37,19 @@ pub struct Kdbx4ReadLimits<'a> {
 }
 
 impl Database {
+    /// Parse KDBX 3.0/3.1 with opt-in XML and binary limits. Outer-header/KDF limits are caller-owned.
+    /// Returns `(database, header_hash_verified)`.
+    pub fn parse_kdbx3_limited(
+        data: &[u8],
+        key: DatabaseKey,
+        limits: &Kdbx3ReadLimits<'_>,
+    ) -> Result<(Database, bool), DatabaseOpenError> {
+        if !matches!(DatabaseVersion::parse(data)?, DatabaseVersion::KDB3(0 | 1)) {
+            return Err(DatabaseOpenError::UnsupportedVersion);
+        }
+        parse_kdbx3_limited(data, &key, limits)
+    }
+
     /// Parse KDBX 4.0/4.1 with opt-in payload limits. Outer-header/KDF limits are caller-owned.
     pub fn parse_kdbx4_limited(
         data: &[u8],

@@ -103,7 +103,7 @@ impl Entry {
         target.override_url = self.override_url;
         target.tags = self.tags.as_deref().map(split_tags).unwrap_or_default();
 
-        target.times = self.times.map(|t| t.into()).unwrap_or_default();
+        target.times = self.times.unwrap_or_default().into();
 
         for mut field in self.string_fields {
             let fval = field.value.value.take().unwrap_or_default();
@@ -834,5 +834,22 @@ mod tests {
             !WATCH_ALL_ZERO.load(Ordering::Acquire),
             "StringValue::drop must not zeroize unprotected buffer bytes"
         );
+    }
+
+    #[test]
+    fn unprotected_string_value_preserves_padded_spaces_and_handles_empty_tags() {
+        let xml = r#"<KeePassFile><Meta/><Root><Group>
+            <UUID>AQAAAAAAAAAAAAAAAAAAAA==</UUID><Name>Root</Name>
+            <Entry>
+                <UUID>AgAAAAAAAAAAAAAAAAAAAA==</UUID>
+                <String><Key>Padded</Key><Value>  keep spaces  </Value></String>
+                <String><Key>Empty</Key><Value/></String>
+            </Entry>
+        </Group></Root></KeePassFile>"#;
+        let mut cipher = crate::config::InnerCipherConfig::Plain.get_cipher(&[]).unwrap();
+        let db = crate::format::xml_db::parse_xml(xml.as_bytes(), &[], &mut *cipher).unwrap();
+        let entry = db.entries.values().next().unwrap();
+        assert_eq!(entry.get("Padded"), Some("  keep spaces  "));
+        assert_eq!(entry.get("Empty"), Some(""));
     }
 }

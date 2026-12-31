@@ -39,7 +39,7 @@ impl Timestamp {
 
 impl Default for Timestamp {
     fn default() -> Self {
-        Timestamp::new_base64(NaiveDateTime::default())
+        Timestamp::new_base64(get_epoch_baseline())
     }
 }
 
