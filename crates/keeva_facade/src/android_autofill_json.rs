@@ -246,6 +246,8 @@ pub(crate) struct JsonCandidateItem {
     pub(crate) has_totp: bool,
     pub(crate) match_level: JsonMatchLevel,
     pub(crate) requires_confirmation: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) remember_app_id: Option<String>,
 }
 
 impl std::fmt::Debug for JsonCandidateItem {
@@ -258,6 +260,7 @@ impl std::fmt::Debug for JsonCandidateItem {
             .field("has_totp", &self.has_totp)
             .field("match_level", &self.match_level)
             .field("requires_confirmation", &self.requires_confirmation)
+            .field("has_remember_app", &self.remember_app_id.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -384,6 +387,8 @@ pub(crate) enum JsonReleaseResponse<'a> {
     NeedsConfirmation {
         target_label: String,
         entry_title: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        remember_app_id: Option<String>,
     },
     Locked,
     InvalidToken,

@@ -88,19 +88,20 @@ pub extern "system" fn Java_tech_taicheng_keeva_SystemAutofillNative_nativeQuery
         .resolve::<ThrowRuntimeExAndDefault>()
 }
 
-// SAFETY: Corresponds to `SystemAutofillNative.nativeConfirm(String, long)`.
+// SAFETY: Corresponds to `SystemAutofillNative.nativeConfirm(String, boolean, long)`.
 #[unsafe(no_mangle)]
 #[allow(non_snake_case)]
 pub extern "system" fn Java_tech_taicheng_keeva_SystemAutofillNative_nativeConfirm<'caller>(
     mut unowned_env: EnvUnowned<'caller>,
     _class: JClass<'caller>,
     entry_token: JString<'caller>,
+    remember_app: jboolean,
     now_ms: jlong,
 ) -> JString<'caller> {
     unowned_env
         .with_env(|env| -> jni::errors::Result<JString<'caller>> {
             let token = entry_token.try_to_string(env)?;
-            let reply = system_autofill_confirm_json(&token, clamp_now_ms(now_ms));
+            let reply = system_autofill_confirm_json(&token, remember_app, clamp_now_ms(now_ms));
             let j_reply = JString::from_str(env, reply.as_str())?;
             drop(reply);
             Ok(j_reply)

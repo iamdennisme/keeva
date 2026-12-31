@@ -5,7 +5,8 @@ use super::ui::{dispatch_reply_events, dispatch_reply_wait_events};
 use super::workspace_save::DraftSaveIssueView;
 
 pub enum AutofillIssueView {
-    SecureStore,
+    SecureStoreUnavailable,
+    IdentityUnreadable,
     Connection,
 }
 
@@ -39,6 +40,10 @@ pub fn autofill_view() -> AutofillView {
 
 pub fn autofill_set_enabled(enabled: bool) {
     dispatch_reply_wait_events(core().autofill_set_enabled(enabled));
+}
+
+pub fn autofill_reset_identity() {
+    dispatch_reply_wait_events(core().autofill_reset_identity());
 }
 
 pub fn autofill_decide_pairing(id: String, approved: bool) {
@@ -551,6 +556,7 @@ pub struct SystemAutofillCandidateView {
     pub has_totp: bool,
     pub match_level: SystemAutofillMatchLevelView,
     pub requires_confirmation: bool,
+    pub remember_app_id: Option<String>,
 }
 
 impl std::fmt::Debug for SystemAutofillCandidateView {
@@ -563,6 +569,7 @@ impl std::fmt::Debug for SystemAutofillCandidateView {
             .field("has_totp", &self.has_totp)
             .field("match_level", &self.match_level)
             .field("requires_confirmation", &self.requires_confirmation)
+            .field("has_remember_app", &self.remember_app_id.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -699,6 +706,7 @@ mod tests {
             has_totp: true,
             match_level: SystemFillMatchLevel::Host,
             requires_confirmation: false,
+            remember_app_id: None,
         });
         assert_eq!(
             candidate.primary_display.as_deref(),
@@ -722,6 +730,7 @@ mod tests {
                 has_totp: true,
                 match_level: SystemFillMatchLevel::Host,
                 requires_confirmation: false,
+                remember_app_id: None,
             }],
         });
         assert!(matches!(

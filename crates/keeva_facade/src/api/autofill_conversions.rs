@@ -9,7 +9,8 @@ use keeva_core::autofill::AutofillIssue;
 impl From<AutofillIssue> for AutofillIssueView {
     fn from(issue: AutofillIssue) -> Self {
         match issue {
-            AutofillIssue::SecureStore => Self::SecureStore,
+            AutofillIssue::SecureStoreUnavailable => Self::SecureStoreUnavailable,
+            AutofillIssue::IdentityUnreadable => Self::IdentityUnreadable,
             AutofillIssue::Connection => Self::Connection,
         }
     }
@@ -200,6 +201,7 @@ impl From<keeva_core::SystemFillCandidate> for SystemAutofillCandidateView {
             has_totp: value.has_totp,
             match_level: value.match_level.into(),
             requires_confirmation: value.requires_confirmation,
+            remember_app_id: value.remember_app_id,
         }
     }
 }

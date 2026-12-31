@@ -21,6 +21,9 @@ AutofillView autofillView() =>
 Future<void> autofillSetEnabled({required bool enabled}) =>
     RustLib.instance.api.crateApiAutofillAutofillSetEnabled(enabled: enabled);
 
+Future<void> autofillResetIdentity() =>
+    RustLib.instance.api.crateApiAutofillAutofillResetIdentity();
+
 Future<void> autofillDecidePairing({
   required String id,
   required bool approved,
@@ -288,7 +291,11 @@ class AutoTypeView {
           rememberPattern == other.rememberPattern;
 }
 
-enum AutofillIssueView { secureStore, connection }
+enum AutofillIssueView {
+  secureStoreUnavailable,
+  identityUnreadable,
+  connection,
+}
 
 class AutofillPairingView {
   final String id;
@@ -579,6 +586,7 @@ class SystemAutofillCandidateView {
   final bool hasTotp;
   final SystemAutofillMatchLevelView matchLevel;
   final bool requiresConfirmation;
+  final String? rememberAppId;
 
   const SystemAutofillCandidateView({
     required this.entryToken,
@@ -589,6 +597,7 @@ class SystemAutofillCandidateView {
     required this.hasTotp,
     required this.matchLevel,
     required this.requiresConfirmation,
+    this.rememberAppId,
   });
 
   @override
@@ -600,7 +609,8 @@ class SystemAutofillCandidateView {
       secondaryDisplay.hashCode ^
       hasTotp.hashCode ^
       matchLevel.hashCode ^
-      requiresConfirmation.hashCode;
+      requiresConfirmation.hashCode ^
+      rememberAppId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -614,7 +624,8 @@ class SystemAutofillCandidateView {
           secondaryDisplay == other.secondaryDisplay &&
           hasTotp == other.hasTotp &&
           matchLevel == other.matchLevel &&
-          requiresConfirmation == other.requiresConfirmation;
+          requiresConfirmation == other.requiresConfirmation &&
+          rememberAppId == other.rememberAppId;
 }
 
 enum SystemAutofillFieldSetView { username, password, usernamePassword, totp }

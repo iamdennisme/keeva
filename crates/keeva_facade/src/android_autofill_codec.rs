@@ -76,6 +76,7 @@ pub(crate) fn system_autofill_query_json_with(
                     has_totp: item.has_totp,
                     match_level: item.match_level.into(),
                     requires_confirmation: item.requires_confirmation,
+                    remember_app_id: item.remember_app_id,
                 })
                 .collect(),
         },
@@ -92,6 +93,7 @@ fn serialize_release_error(error: SystemFillReleaseError) -> serde_json::Result<
         } => serde_json::to_string(&JsonReleaseResponse::NeedsConfirmation {
             target_label,
             entry_title,
+            remember_app_id: None,
         }),
         SystemFillReleaseError::Locked => serde_json::to_string(&JsonReleaseResponse::Locked),
         SystemFillReleaseError::InvalidToken => {
@@ -115,31 +117,35 @@ fn serialize_released(released: &SystemFillRelease) -> serde_json::Result<String
 pub(crate) fn system_autofill_confirm_json_with(
     core_ref: &Core,
     entry_token: &str,
+    remember_app: bool,
     now_ms: u64,
 ) -> Zeroizing<String> {
-    let payload = match core_ref.system_autofill_confirm_candidate(entry_token, now_ms) {
-        Ok(confirmation_token) => {
-            serde_json::to_string(&JsonConfirmResponse::Confirmed { confirmation_token })
+    let payload =
+        match core_ref.system_autofill_confirm_candidate(entry_token, remember_app, now_ms) {
+            Ok(confirmation_token) => {
+                serde_json::to_string(&JsonConfirmResponse::Confirmed { confirmation_token })
+            }
+            Err(SystemFillReleaseError::NeedsConfirmation {
+                target_label,
+                entry_title,
+            }) => serde_json::to_string(&JsonConfirmResponse::NeedsConfirmation {
+                target_label,
+                entry_title,
+            }),
+            Err(SystemFillReleaseError::Locked) => {
+                serde_json::to_string(&JsonConfirmResponse::Locked)
+            }
+            Err(SystemFillReleaseError::InvalidToken) => {
+                serde_json::to_string(&JsonConfirmResponse::InvalidToken)
+            }
+            Err(SystemFillReleaseError::Expired) => {
+                serde_json::to_string(&JsonConfirmResponse::Expired)
+            }
+            Err(SystemFillReleaseError::Unavailable) => {
+                serde_json::to_string(&JsonConfirmResponse::Unavailable)
+            }
         }
-        Err(SystemFillReleaseError::NeedsConfirmation {
-            target_label,
-            entry_title,
-        }) => serde_json::to_string(&JsonConfirmResponse::NeedsConfirmation {
-            target_label,
-            entry_title,
-        }),
-        Err(SystemFillReleaseError::Locked) => serde_json::to_string(&JsonConfirmResponse::Locked),
-        Err(SystemFillReleaseError::InvalidToken) => {
-            serde_json::to_string(&JsonConfirmResponse::InvalidToken)
-        }
-        Err(SystemFillReleaseError::Expired) => {
-            serde_json::to_string(&JsonConfirmResponse::Expired)
-        }
-        Err(SystemFillReleaseError::Unavailable) => {
-            serde_json::to_string(&JsonConfirmResponse::Unavailable)
-        }
-    }
-    .unwrap_or_else(|_| String::from(r#"{"status":"unavailable"}"#));
+        .unwrap_or_else(|_| String::from(r#"{"status":"unavailable"}"#));
     Zeroizing::new(payload)
 }
 
@@ -148,24 +154,24 @@ pub(crate) fn system_autofill_release_json_with(
     entry_token: &str,
     confirmation_token: Option<&str>,
     now_ms: u64,
-) -> Zeroizing<String> {
-    let payload = match core_ref.system_autofill_release_with_confirmation(
-        entry_token,
-        confirmation_token,
-        now_ms,
-    ) {
+) -> (Zeroizing<String>, keeva_core::Reply) {
+    let (result, reply) =
+        core_ref.system_autofill_release_with_confirmation(entry_token, confirmation_token, now_ms);
+    let payload = match result {
         Ok(SystemFillConfirmedRelease::Released(released)) => serialize_released(&released),
         Ok(SystemFillConfirmedRelease::NeedsConfirmation {
             target_label,
             entry_title,
+            remember_app_id,
         }) => serde_json::to_string(&JsonReleaseResponse::NeedsConfirmation {
             target_label,
             entry_title,
+            remember_app_id,
         }),
         Err(error) => serialize_release_error(error),
     }
     .unwrap_or_else(|_| String::from(r#"{"status":"unavailable"}"#));
-    Zeroizing::new(payload)
+    (Zeroizing::new(payload), reply)
 }
 
 pub(crate) fn probe_luma_qr_presence_i32(
@@ -190,8 +196,12 @@ pub(crate) fn system_autofill_query_json(query_json: &str, now_ms: u64) -> Strin
 }
 
 #[cfg(target_os = "android")]
-pub(crate) fn system_autofill_confirm_json(entry_token: &str, now_ms: u64) -> Zeroizing<String> {
-    system_autofill_confirm_json_with(core(), entry_token, now_ms)
+pub(crate) fn system_autofill_confirm_json(
+    entry_token: &str,
+    remember_app: bool,
+    now_ms: u64,
+) -> Zeroizing<String> {
+    system_autofill_confirm_json_with(core(), entry_token, remember_app, now_ms)
 }
 
 #[cfg(target_os = "android")]
@@ -200,7 +210,12 @@ pub(crate) fn system_autofill_release_json(
     confirmation_token: Option<&str>,
     now_ms: u64,
 ) -> Zeroizing<String> {
-    system_autofill_release_json_with(core(), entry_token, confirmation_token, now_ms)
+    let (json, reply) =
+        system_autofill_release_json_with(core(), entry_token, confirmation_token, now_ms);
+    if !reply.effects.is_empty() || !reply.events.is_empty() {
+        crate::api::ui::dispatch_reply_events(reply);
+    }
+    json
 }
 
 #[cfg(target_os = "android")]
@@ -380,15 +395,17 @@ mod tests {
     #[test]
     fn system_autofill_confirm_and_release_json_report_locked_when_core_locked() {
         let test_core = Core::new();
-        let confirm = system_autofill_confirm_json_with(&test_core, "synthetic-token", 1_000);
+        let confirm =
+            system_autofill_confirm_json_with(&test_core, "synthetic-token", false, 1_000);
         let confirm_val: serde_json::Value = serde_json::from_str(confirm.as_str()).unwrap();
         assert_eq!(confirm_val["status"], "locked");
 
-        let reply = system_autofill_release_json_with(&test_core, "synthetic-token", None, 1_000);
+        let (reply, _) =
+            system_autofill_release_json_with(&test_core, "synthetic-token", None, 1_000);
         let value: serde_json::Value = serde_json::from_str(reply.as_str()).unwrap();
         assert_eq!(value["status"], "locked");
 
-        let with_token = system_autofill_release_json_with(
+        let (with_token, _) = system_autofill_release_json_with(
             &test_core,
             "synthetic-token",
             Some("synthetic-confirm-token"),
@@ -477,6 +494,7 @@ mod tests {
                 has_totp: true,
                 match_level: JsonMatchLevel::Host,
                 requires_confirmation: false,
+                remember_app_id: None,
             }],
         };
         let encoded: serde_json::Value =
