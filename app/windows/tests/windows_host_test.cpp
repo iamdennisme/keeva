@@ -945,7 +945,13 @@ void TestWebAuthValidationAndLifecycle() {
 
 struct FakeWrapperState {
   bool available = true;
+  bool fail_wrap = false;
   bool return_wrong_size = false;
+  uint8_t xor_mask = 0xA5;
+  std::optional<keeva::win::SystemError> unavailable_system_error;
+  std::optional<keeva::win::SystemError> fail_system_error;
+  std::string last_wrap_context;
+  std::string last_unwrap_context;
   int is_available_calls = 0;
   int wrap_calls = 0;
   int unwrap_calls = 0;
@@ -955,36 +961,52 @@ class FakeKeyWrapper final : public keeva::win::KeyWrappingBackend {
  public:
   explicit FakeKeyWrapper(FakeWrapperState* state) : state_(state) {}
 
-  bool IsAvailable() override {
+  keeva::win::FileResult<bool> CheckAvailability() override {
     ++state_->is_available_calls;
-    return state_->available;
+    if (!state_->available) {
+      return keeva::win::FileResult<bool>::Err(
+          "unavailable", state_->unavailable_system_error);
+    }
+    return keeva::win::FileResult<bool>::Ok(true);
   }
 
+  bool IsAvailable() override { return CheckAvailability().ok(); }
+
   keeva::win::FileResult<std::vector<uint8_t>> WrapKey(
-      const std::vector<uint8_t>& dek) override {
+      const std::vector<uint8_t>& dek,
+      std::string_view context = {}) override {
     if (!state_->available) {
-      return keeva::win::FileResult<std::vector<uint8_t>>::Err("unavailable");
+      return keeva::win::FileResult<std::vector<uint8_t>>::Err(
+          "unavailable", state_->unavailable_system_error);
+    }
+    if (state_->fail_wrap) {
+      return keeva::win::FileResult<std::vector<uint8_t>>::Err(
+          "failed", state_->fail_system_error);
     }
     ++state_->wrap_calls;
+    state_->last_wrap_context = std::string(context);
     std::vector<uint8_t> wrapped = dek;
     for (uint8_t& b : wrapped) {
-      b ^= 0xA5;
+      b ^= state_->xor_mask;
     }
     return keeva::win::FileResult<std::vector<uint8_t>>::Ok(std::move(wrapped));
   }
 
   keeva::win::FileResult<std::vector<uint8_t>> UnwrapKey(
-      const std::vector<uint8_t>& wrapped) override {
+      const std::vector<uint8_t>& wrapped,
+      std::string_view context = {}) override {
     if (!state_->available) {
-      return keeva::win::FileResult<std::vector<uint8_t>>::Err("unavailable");
+      return keeva::win::FileResult<std::vector<uint8_t>>::Err(
+          "unavailable", state_->unavailable_system_error);
     }
     ++state_->unwrap_calls;
+    state_->last_unwrap_context = std::string(context);
     if (state_->return_wrong_size) {
       return keeva::win::FileResult<std::vector<uint8_t>>::Ok(std::vector<uint8_t>(16, 0x11));
     }
     std::vector<uint8_t> dek = wrapped;
     for (uint8_t& b : dek) {
-      b ^= 0xA5;
+      b ^= state_->xor_mask;
     }
     return keeva::win::FileResult<std::vector<uint8_t>>::Ok(std::move(dek));
   }
@@ -1090,9 +1112,23 @@ void TestSecureStoreDekRecordsAndPolicies(const TempDir& dir) {
   store.CancelPendingAuth();
   CHECK(hello_state.cancel_calls == 1);
 
+  const auto tpm_not_ready =
+      keeva::win::HResultError(static_cast<HRESULT>(0x80090030));
   wrap_state.available = false;
+  wrap_state.unavailable_system_error = tpm_not_ready;
   auto no_tpm = store.Put(nullptr, "conn-no-tpm", dek1, "deviceUnlocked", "");
   CHECK(!no_tpm.ok() && no_tpm.error->code == "unavailable");
+  CHECK(no_tpm.error->system.has_value() &&
+        no_tpm.error->system->domain == "h_result" &&
+        no_tpm.error->system->code == static_cast<int32_t>(0x80090030));
+  const int verify_before_no_tpm_bio = hello_state.verify_calls;
+  auto no_tpm_bio =
+      store.Put(nullptr, "quick-no-tpm", dek1, "biometricProtected", "Enable Hello");
+  CHECK(!no_tpm_bio.ok() && no_tpm_bio.error->code == "unavailable");
+  CHECK(no_tpm_bio.error->system.has_value() &&
+        no_tpm_bio.error->system->domain == "h_result" &&
+        no_tpm_bio.error->system->code == static_cast<int32_t>(0x80090030));
+  CHECK(hello_state.verify_calls == verify_before_no_tpm_bio);
   wrap_state.available = true;
 
   auto bad_policy = store.Put(nullptr, "quick-bad", dek1, "unsupportedPolicy", "Unlock");
@@ -1181,6 +1217,9 @@ void TestSecureStoreDekRecordsAndPolicies(const TempDir& dir) {
   wrap_state.available = false;
   auto unavailable_tpm_get = store.Get(nullptr, "quick-1", "Unlock");
   CHECK(!unavailable_tpm_get.ok() && unavailable_tpm_get.error->code == "unavailable");
+  CHECK(unavailable_tpm_get.error->system.has_value() &&
+        unavailable_tpm_get.error->system->domain == "h_result" &&
+        unavailable_tpm_get.error->system->code == static_cast<int32_t>(0x80090030));
   wrap_state.available = true;
 
   // Verify thin record format (1-byte policy tag 0 for biometricProtected) and tamper rejection.
@@ -1230,6 +1269,313 @@ void TestSecureStoreDekRecordsAndPolicies(const TempDir& dir) {
         CHECK(!corrupt.ok() && corrupt.error->code == "failed");
       }
     }
+  }
+}
+
+std::vector<uint8_t> ReadRawFileBytes(const std::wstring& path) {
+  HANDLE fh = ::CreateFileW(
+      path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+      OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  CHECK(fh != INVALID_HANDLE_VALUE);
+  if (fh == INVALID_HANDLE_VALUE) {
+    return {};
+  }
+  const DWORD sz = ::GetFileSize(fh, nullptr);
+  CHECK(sz != INVALID_FILE_SIZE);
+  std::vector<uint8_t> raw(sz == INVALID_FILE_SIZE ? 0u : static_cast<size_t>(sz), 0);
+  if (!raw.empty()) {
+    DWORD nr = 0;
+    CHECK(::ReadFile(fh, raw.data(), sz, &nr, nullptr) != FALSE && nr == sz);
+  }
+  ::CloseHandle(fh);
+  return raw;
+}
+
+std::vector<std::wstring> ListDekFiles(const std::wstring& dir) {
+  std::vector<std::wstring> files;
+  WIN32_FIND_DATAW fd{};
+  HANDLE find_h = ::FindFirstFileW((dir + L"\\*.dek").c_str(), &fd);
+  if (find_h == INVALID_HANDLE_VALUE) {
+    return files;
+  }
+  do {
+    if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+      files.push_back(dir + L"\\" + fd.cFileName);
+    }
+  } while (::FindNextFileW(find_h, &fd) != FALSE);
+  ::FindClose(find_h);
+  return files;
+}
+
+void AppendLe32(std::vector<uint8_t>& out, uint32_t value) {
+  out.push_back(static_cast<uint8_t>(value & 0xFFu));
+  out.push_back(static_cast<uint8_t>((value >> 8) & 0xFFu));
+  out.push_back(static_cast<uint8_t>((value >> 16) & 0xFFu));
+  out.push_back(static_cast<uint8_t>((value >> 24) & 0xFFu));
+}
+
+std::vector<uint8_t> MakeV2DekRecord(
+    uint8_t policy_tag,
+    uint8_t backend_tag,
+    const std::vector<uint8_t>& wrapped,
+    const std::string& account) {
+  std::vector<uint8_t> out;
+  out.reserve(3 + 4 + wrapped.size() + 4 + account.size());
+  out.push_back(2);
+  out.push_back(policy_tag);
+  out.push_back(backend_tag);
+  AppendLe32(out, static_cast<uint32_t>(wrapped.size()));
+  out.insert(out.end(), wrapped.begin(), wrapped.end());
+  AppendLe32(out, static_cast<uint32_t>(account.size()));
+  out.insert(out.end(), account.begin(), account.end());
+  return out;
+}
+
+void TestSecureStoreDpapiFallbackAndCompat(const TempDir& dir) {
+  using keeva::win::WindowsSecureStore;
+
+  const std::vector<uint8_t> dek1(32, 0x33);
+  const std::vector<uint8_t> dek2(32, 0x6C);
+  const auto tpm_not_ready =
+      keeva::win::HResultError(static_cast<HRESULT>(0x80090030));
+
+  // 1. Fake TPM unavailable + Fake DPAPI fallback.
+  {
+    const std::wstring key_dir = dir.path + L"\\dpapi_fallback_1";
+    FakeWrapperState tpm_state;
+    tpm_state.available = false;
+    tpm_state.unavailable_system_error = tpm_not_ready;
+    FakeWrapperState dpapi_state;
+    dpapi_state.xor_mask = 0x5A;
+    FakeHelloState hello_state;
+    WindowsSecureStore store(
+        key_dir,
+        std::make_unique<FakeKeyWrapper>(&tpm_state),
+        std::make_unique<FakeHelloVerifier>(&hello_state),
+        std::make_unique<FakeKeyWrapper>(&dpapi_state));
+
+    CHECK(store.BiometricCapability().empty());
+    auto bio_put =
+        store.Put(nullptr, "quick-no-tpm", dek1, "biometricProtected", "Enable Hello");
+    CHECK(!bio_put.ok() && bio_put.error->code == "unavailable");
+    CHECK(bio_put.error->system.has_value() &&
+          bio_put.error->system->domain == "h_result" &&
+          bio_put.error->system->code == static_cast<int32_t>(0x80090030));
+    CHECK(hello_state.verify_calls == 0);
+    CHECK(dpapi_state.wrap_calls == 0);
+
+    CHECK(store.Put(nullptr, "conn-dpapi", dek1, "deviceUnlocked", "").ok());
+    CHECK(tpm_state.wrap_calls == 0);
+    CHECK(dpapi_state.wrap_calls == 1);
+
+    const auto dpapi_files = ListDekFiles(key_dir);
+    CHECK(dpapi_files.size() == 1);
+    if (dpapi_files.size() == 1) {
+      const auto raw = ReadRawFileBytes(dpapi_files[0]);
+      CHECK(raw.size() > 3 + 4 + 32 + 4);
+      if (raw.size() > 3) {
+        CHECK(raw[0] == 2 && raw[1] == 1 && raw[2] == 1);
+      }
+    }
+
+    auto listed = store.List();
+    CHECK(listed.ok() && listed.value->size() == 1 && (*listed.value)[0] == "conn-dpapi");
+    CHECK(tpm_state.unwrap_calls == 0 && dpapi_state.unwrap_calls == 0);
+
+    auto got = store.Get(nullptr, "conn-dpapi", "");
+    CHECK(got.ok() && *got.value == dek1);
+    CHECK(dpapi_state.unwrap_calls == 1 && tpm_state.unwrap_calls == 0);
+    CHECK(!dpapi_state.last_wrap_context.empty() &&
+          dpapi_state.last_wrap_context == dpapi_state.last_unwrap_context);
+
+    CHECK(store.Put(nullptr, "conn-dpapi", dek2, "deviceUnlocked", "").ok());
+    auto got2 = store.Get(nullptr, "conn-dpapi", "");
+    CHECK(got2.ok() && *got2.value == dek2);
+
+    // 2. TPM re-enabled after DPAPI write.
+    tpm_state.available = true;
+    CHECK(store.BiometricCapability() == "windowsHello");
+
+    const int dpapi_unwraps_before = dpapi_state.unwrap_calls;
+    const int tpm_unwraps_before = tpm_state.unwrap_calls;
+    auto dpapi_after_tpm_on = store.Get(nullptr, "conn-dpapi", "");
+    CHECK(dpapi_after_tpm_on.ok() && *dpapi_after_tpm_on.value == dek2);
+    CHECK(dpapi_state.unwrap_calls == dpapi_unwraps_before + 1);
+    CHECK(tpm_state.unwrap_calls == tpm_unwraps_before);
+
+    const int dpapi_wraps_before_tpm_put = dpapi_state.wrap_calls;
+    CHECK(store.Put(nullptr, "conn-tpm", dek1, "deviceUnlocked", "").ok());
+    CHECK(tpm_state.wrap_calls == 1);
+    CHECK(dpapi_state.wrap_calls == dpapi_wraps_before_tpm_put);
+
+    const auto both_files = ListDekFiles(key_dir);
+    CHECK(both_files.size() == 2);
+    if (both_files.size() == 2 && dpapi_files.size() == 1) {
+      const std::wstring tpm_file =
+          (both_files[0] == dpapi_files[0]) ? both_files[1] : both_files[0];
+      const auto tpm_raw = ReadRawFileBytes(tpm_file);
+      CHECK(!tpm_raw.empty() && tpm_raw[0] == 1);
+    }
+
+    auto listed_both = store.List();
+    CHECK(listed_both.ok() && listed_both.value->size() == 2);
+    auto got_tpm = store.Get(nullptr, "conn-tpm", "");
+    CHECK(got_tpm.ok() && *got_tpm.value == dek1);
+    CHECK(tpm_state.unwrap_calls == tpm_unwraps_before + 1);
+
+    // Re-putting DPAPI account with TPM available upgrades it to TPM.
+    CHECK(store.Put(nullptr, "conn-dpapi", dek1, "deviceUnlocked", "").ok());
+    CHECK(tpm_state.wrap_calls == 2);
+    CHECK(dpapi_state.wrap_calls == dpapi_wraps_before_tpm_put);
+    const int dpapi_unwraps_before_upgraded = dpapi_state.unwrap_calls;
+    const int tpm_unwraps_before_upgraded = tpm_state.unwrap_calls;
+    auto got_upgraded = store.Get(nullptr, "conn-dpapi", "");
+    CHECK(got_upgraded.ok() && *got_upgraded.value == dek1);
+    CHECK(tpm_state.unwrap_calls == tpm_unwraps_before_upgraded + 1);
+    CHECK(dpapi_state.unwrap_calls == dpapi_unwraps_before_upgraded);
+
+    // 3. TPM disabled after TPM write.
+    tpm_state.available = false;
+    const int dpapi_unwraps_before_tpm_off = dpapi_state.unwrap_calls;
+    auto blocked_tpm = store.Get(nullptr, "conn-tpm", "");
+    CHECK(!blocked_tpm.ok() && blocked_tpm.error->code == "unavailable");
+    CHECK(blocked_tpm.error->system.has_value() &&
+          blocked_tpm.error->system->domain == "h_result" &&
+          blocked_tpm.error->system->code == static_cast<int32_t>(0x80090030));
+    CHECK(dpapi_state.unwrap_calls == dpapi_unwraps_before_tpm_off);
+
+    const int dpapi_wraps_before_fallback = dpapi_state.wrap_calls;
+    CHECK(store.Put(nullptr, "conn-tpm", dek2, "deviceUnlocked", "").ok());
+    CHECK(dpapi_state.wrap_calls == dpapi_wraps_before_fallback + 1);
+    auto recovered_tpm = store.Get(nullptr, "conn-tpm", "");
+    CHECK(recovered_tpm.ok() && *recovered_tpm.value == dek2);
+  }
+
+  // 4. v2 tamper / illegal policy+backend rejection.
+  {
+    const std::wstring key_dir = dir.path + L"\\dpapi_crafted_v2";
+    FakeWrapperState tpm_state;
+    tpm_state.available = false;
+    FakeWrapperState dpapi_state;
+    FakeHelloState hello_state;
+    WindowsSecureStore store(
+        key_dir,
+        std::make_unique<FakeKeyWrapper>(&tpm_state),
+        std::make_unique<FakeHelloVerifier>(&hello_state),
+        std::make_unique<FakeKeyWrapper>(&dpapi_state));
+
+    CHECK(store.Put(nullptr, "crafted-bio-dpapi", dek1, "deviceUnlocked", "").ok());
+    const auto files = ListDekFiles(key_dir);
+    CHECK(files.size() == 1);
+    if (files.size() == 1) {
+      const std::wstring path = files[0];
+
+      // Illegal policy=0 (biometricProtected) with backend=1 (dpapi).
+      WriteRawFile(path, MakeV2DekRecord(0, 1, dek1, "crafted-bio-dpapi"));
+      auto list_bad = store.List();
+      CHECK(list_bad.ok() && list_bad.value->empty());
+      auto get_bad = store.Get(nullptr, "crafted-bio-dpapi", "Unlock");
+      CHECK(!get_bad.ok() && get_bad.error->code == "failed");
+      CHECK(hello_state.verify_calls == 0);
+      CHECK(dpapi_state.unwrap_calls == 0);
+
+      // Invalid policy tag (2).
+      WriteRawFile(path, MakeV2DekRecord(2, 1, dek1, "crafted-bio-dpapi"));
+      auto list_bad_pol = store.List();
+      CHECK(list_bad_pol.ok() && list_bad_pol.value->empty());
+      auto get_bad_pol = store.Get(nullptr, "crafted-bio-dpapi", "");
+      CHECK(!get_bad_pol.ok() && get_bad_pol.error->code == "failed");
+
+      // Invalid backend tag (2).
+      WriteRawFile(path, MakeV2DekRecord(1, 2, dek1, "crafted-bio-dpapi"));
+      auto list_bad_be = store.List();
+      CHECK(list_bad_be.ok() && list_bad_be.value->empty());
+      auto get_bad_be = store.Get(nullptr, "crafted-bio-dpapi", "");
+      CHECK(!get_bad_be.ok() && get_bad_be.error->code == "failed");
+
+      // Truncated v2 header.
+      WriteRawFile(path, {2, 1, 1, 0, 0});
+      auto list_trunc = store.List();
+      CHECK(list_trunc.ok() && list_trunc.value->empty());
+      auto get_trunc = store.Get(nullptr, "crafted-bio-dpapi", "");
+      CHECK(!get_trunc.ok() && get_trunc.error->code == "failed");
+    }
+  }
+
+  // 5. Both backends failing.
+  {
+    const std::wstring key_dir = dir.path + L"\\dpapi_both_fail";
+    FakeWrapperState tpm_state;
+    tpm_state.available = false;
+    tpm_state.unavailable_system_error = tpm_not_ready;
+    FakeWrapperState dpapi_state;
+    dpapi_state.fail_wrap = true;
+    dpapi_state.fail_system_error = keeva::win::Win32Error(ERROR_ACCESS_DENIED);
+    FakeHelloState hello_state;
+    WindowsSecureStore store(
+        key_dir,
+        std::make_unique<FakeKeyWrapper>(&tpm_state),
+        std::make_unique<FakeHelloVerifier>(&hello_state),
+        std::make_unique<FakeKeyWrapper>(&dpapi_state));
+
+    auto both_err = store.Put(nullptr, "both-fail-1", dek1, "deviceUnlocked", "");
+    CHECK(!both_err.ok() && both_err.error->code == "failed");
+    CHECK(both_err.error->system.has_value() &&
+          both_err.error->system->domain == "win32" &&
+          both_err.error->system->code == static_cast<int32_t>(ERROR_ACCESS_DENIED));
+
+    dpapi_state.fail_wrap = false;
+    dpapi_state.available = false;
+    dpapi_state.unavailable_system_error = std::nullopt;
+    auto unavail_err = store.Put(nullptr, "both-fail-2", dek1, "deviceUnlocked", "");
+    CHECK(!unavail_err.ok() && unavail_err.error->code == "unavailable");
+    CHECK(unavail_err.error->system.has_value() &&
+          unavail_err.error->system->domain == "h_result" &&
+          unavail_err.error->system->code == static_cast<int32_t>(0x80090030));
+  }
+
+  // 6. Real DPAPI (CreateDpapiKeyWrapper()) end-to-end test.
+  {
+    auto real_dpapi = keeva::win::CreateDpapiKeyWrapper();
+    CHECK(real_dpapi && real_dpapi->IsAvailable());
+    if (real_dpapi && real_dpapi->IsAvailable()) {
+      auto wrapped = real_dpapi->WrapKey(dek1, "ctx-a");
+      CHECK(wrapped.ok() && !wrapped.value->empty() && *wrapped.value != dek1);
+      if (wrapped.ok()) {
+        auto unwrapped = real_dpapi->UnwrapKey(*wrapped.value, "ctx-a");
+        CHECK(unwrapped.ok() && *unwrapped.value == dek1);
+
+        auto wrong_ctx = real_dpapi->UnwrapKey(*wrapped.value, "ctx-b");
+        CHECK(!wrong_ctx.ok() && wrong_ctx.error->code == "failed" &&
+              wrong_ctx.error->system.has_value());
+
+        std::vector<uint8_t> tampered = *wrapped.value;
+        tampered.back() ^= 0xFF;
+        auto bad_ct = real_dpapi->UnwrapKey(tampered, "ctx-a");
+        CHECK(!bad_ct.ok() && bad_ct.error->code == "failed" &&
+              bad_ct.error->system.has_value());
+      }
+    }
+
+    const std::wstring key_dir = dir.path + L"\\dpapi_real_e2e";
+    FakeWrapperState tpm_state;
+    tpm_state.available = false;
+    tpm_state.unavailable_system_error = tpm_not_ready;
+    FakeHelloState hello_state;
+    WindowsSecureStore store(
+        key_dir,
+        std::make_unique<FakeKeyWrapper>(&tpm_state),
+        std::make_unique<FakeHelloVerifier>(&hello_state),
+        keeva::win::CreateDpapiKeyWrapper());
+
+    CHECK(store.Put(nullptr, "real-conn", dek1, "deviceUnlocked", "").ok());
+    auto listed = store.List();
+    CHECK(listed.ok() && listed.value->size() == 1 && (*listed.value)[0] == "real-conn");
+    auto got = store.Get(nullptr, "real-conn", "");
+    CHECK(got.ok() && *got.value == dek1);
+    CHECK(store.Delete("real-conn").ok());
+    auto missing = store.Get(nullptr, "real-conn", "");
+    CHECK(!missing.ok() && missing.error->code == "notFound");
   }
 }
 
@@ -1705,6 +2051,7 @@ int main() {
   TestScreenCaptureEncoderAndDisplaySelection();
   TestWebAuthValidationAndLifecycle();
   TestSecureStoreDekRecordsAndPolicies(dir);
+  TestSecureStoreDpapiFallbackAndCompat(dir);
   // IPC framing, launch protocol, and peer verification tests moved to crates/keeva_native_host.
   TestWindowBoundsHooksAndWorkAreaClamping();
   TestInstallPackageValidationAndCommandLine();

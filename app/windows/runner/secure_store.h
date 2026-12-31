@@ -29,8 +29,16 @@ class KeyWrappingBackend {
  public:
   virtual ~KeyWrappingBackend() = default;
   virtual bool IsAvailable() = 0;
-  virtual FileResult<std::vector<uint8_t>> WrapKey(const std::vector<uint8_t>& dek) = 0;
-  virtual FileResult<std::vector<uint8_t>> UnwrapKey(const std::vector<uint8_t>& wrapped) = 0;
+  virtual FileResult<bool> CheckAvailability() {
+    return IsAvailable() ? FileResult<bool>::Ok(true)
+                         : FileResult<bool>::Err("unavailable");
+  }
+  virtual FileResult<std::vector<uint8_t>> WrapKey(
+      const std::vector<uint8_t>& dek,
+      std::string_view context = {}) = 0;
+  virtual FileResult<std::vector<uint8_t>> UnwrapKey(
+      const std::vector<uint8_t>& wrapped,
+      std::string_view context = {}) = 0;
 };
 
 class HelloVerifier {
@@ -66,6 +74,7 @@ bool CanPresentHelloPrompt(HWND root, HWND fg, DWORD current_pid);
 bool ShouldRestoreHelloOwner(HWND root, HelloVerifyStatus status);
 
 std::unique_ptr<KeyWrappingBackend> CreateTpmKeyWrapper();
+std::unique_ptr<KeyWrappingBackend> CreateDpapiKeyWrapper();
 std::unique_ptr<HelloVerifier> CreateWinRtHelloVerifier(
     UiThreadPostFn post_to_ui = nullptr,
     OwnerHwndResolverFn resolve_owner = nullptr);
@@ -75,7 +84,8 @@ class WindowsSecureStore {
   WindowsSecureStore(
       std::wstring directory,
       std::unique_ptr<KeyWrappingBackend> wrapper,
-      std::unique_ptr<HelloVerifier> hello);
+      std::unique_ptr<HelloVerifier> hello,
+      std::unique_ptr<KeyWrappingBackend> fallback_wrapper = nullptr);
 
   static std::shared_ptr<WindowsSecureStore> CreateDefault(
       UiThreadPostFn post_to_ui = nullptr,
@@ -105,6 +115,7 @@ class WindowsSecureStore {
 
   std::wstring directory_;
   std::unique_ptr<KeyWrappingBackend> wrapper_;
+  std::unique_ptr<KeyWrappingBackend> fallback_wrapper_;
   std::unique_ptr<HelloVerifier> hello_;
   std::mutex io_mutex_;
   std::atomic<uint64_t> auth_generation_{0};
