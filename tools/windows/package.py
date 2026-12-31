@@ -6,6 +6,7 @@ import shlex
 import struct
 import subprocess
 import sys
+import zipfile
 
 TOOLS = Path(__file__).resolve().parents[1]
 if str(TOOLS) not in sys.path:
@@ -18,6 +19,11 @@ from windows.payload import pack_payload_onto_stub
 
 PREVIEW_HELPER = r'C:\Users\合成用户\AppData\Local\Programs\Keeva\KeevaNativeMessagingHost.exe'
 PE_MACHINES = {'x64': 0x8664, 'arm64': 0xAA64}
+PORTABLE_MARKER_FILENAME = '.portable'
+PORTABLE_MARKER_CONTENT = (
+    b'Keeva Windows portable release marker. '
+    b'In-app updates open GitHub Releases instead of running the installer.\n'
+)
 
 
 def read_pe_machine(path: Path) -> int:
@@ -135,11 +141,15 @@ def render(bundle: Path, output: Path, arch: str, spec, *, crt_dir: Path | None 
 def collect_bundle_files(bundle: Path, crt_dir: Path | None, arch: str, spec) -> list[tuple[str, bytes]]:
     files: list[tuple[str, bytes]] = []
     crt_names = set(spec.windows.crt_dlls)
+    skip_names = {
+        spec.windows.chrome_manifest_filename.lower(),
+        PORTABLE_MARKER_FILENAME.lower(),
+    }
     for path in sorted(bundle.rglob('*')):
         if not path.is_file():
             continue
         rel = path.relative_to(bundle).as_posix()
-        if rel == spec.windows.chrome_manifest_filename:
+        if rel.lower() in skip_names:
             continue
         files.append((rel, path.read_bytes()))
     if crt_dir is not None:
@@ -148,6 +158,27 @@ def collect_bundle_files(bundle: Path, crt_dir: Path | None, arch: str, spec) ->
             if name.lower() not in present and name in crt_names:
                 files.append((name, data))
     return files
+
+
+def build_portable_zip(bundle_files: list[tuple[str, bytes]], dest: Path, spec) -> None:
+    """Write a deterministic unpacked Windows portable ZIP containing the `.portable` marker."""
+    root = f'{spec.app_name}-{spec.version_short}'
+    entries = sorted(
+        [*bundle_files, (PORTABLE_MARKER_FILENAME, PORTABLE_MARKER_CONTENT)],
+        key=lambda item: item[0],
+    )
+    seen: set[str] = set()
+    with zipfile.ZipFile(dest, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for rel, data in entries:
+            if not rel or rel.startswith('/') or '\\' in rel or '..' in rel.split('/'):
+                raise ValueError(f'Invalid portable ZIP entry path: {rel!r}')
+            if rel in seen:
+                raise ValueError(f'Duplicate portable ZIP entry path: {rel!r}')
+            seen.add(rel)
+            info = zipfile.ZipInfo(f'{root}/{rel}', date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            zf.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
 
 
 def main(argv=None) -> int:
@@ -165,9 +196,10 @@ def main(argv=None) -> int:
     try:
         bundle, output = args.bundle_dir.resolve(), args.output_dir.resolve()
         crt_dir = args.crt_dir.resolve() if args.crt_dir else None
-        artifact = output / f'{spec.app_name}-{spec.version_short}-windows-{args.arch}-setup.exe'
-        if not args.render_only and artifact.exists():
-            raise ValueError('Installer output already exists; use a fresh output directory')
+        installer_artifact = output / f'{spec.app_name}-{spec.version_short}-windows-{args.arch}-setup.exe'
+        portable_artifact = output / f'{spec.app_name}-{spec.version_short}-windows-{args.arch}-portable.zip'
+        if not args.render_only and (installer_artifact.exists() or portable_artifact.exists()):
+            raise ValueError('Release output already exists; use a fresh output directory')
         if not args.render_only and args.stub_exe is None:
             raise ValueError('Missing --stub-exe; build installer/windows/shell or pass --render-only')
         render(bundle, output, args.arch, spec, crt_dir=crt_dir)
@@ -184,7 +216,7 @@ def main(argv=None) -> int:
             bundle_files = collect_bundle_files(bundle, crt_dir, args.arch, spec)
             pack_payload_onto_stub(
                 stub,
-                artifact,
+                installer_artifact,
                 app_name=spec.app_name,
                 app_id=spec.windows.app_id,
                 version=spec.version_short,
@@ -192,13 +224,16 @@ def main(argv=None) -> int:
                 arch=args.arch,
                 bundle_files=bundle_files,
             )
-            if not artifact.is_file() or artifact.stat().st_size == 0:
+            if not installer_artifact.is_file() or installer_artifact.stat().st_size == 0:
                 raise ValueError('Packer did not produce the expected installer')
+            build_portable_zip(bundle_files, portable_artifact, spec)
+            if not portable_artifact.is_file() or portable_artifact.stat().st_size == 0:
+                raise ValueError('Packer did not produce the expected portable ZIP')
             if args.sign_command:
-                sign_file(artifact, args.sign_command)
+                sign_file(installer_artifact, args.sign_command)
                 if os.name == 'nt' and not args.skip_signature_verify:
-                    verify_matching_signatures([*signed_targets, artifact])
-            write_sha256sums([artifact], output / 'SHA256SUMS.txt')
+                    verify_matching_signatures([*signed_targets, installer_artifact])
+            write_sha256sums([installer_artifact, portable_artifact], output / 'SHA256SUMS.txt')
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f'Windows packaging failed: {error}', file=sys.stderr)
         return 1

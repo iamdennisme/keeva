@@ -1,17 +1,19 @@
 """Isolated CLI tests for the native Win32/Direct2D Rust Windows single-file installer build contract."""
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 TOOLS = Path(__file__).resolve().parents[1]
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
 
 from installer.spec import load_spec
-from windows.package import PE_MACHINES, verify_matching_signatures
+from windows.package import PE_MACHINES, PORTABLE_MARKER_FILENAME, verify_matching_signatures
 from windows.payload import pack_payload_onto_stub, read_payload
 from windows.test_package import check_package
 
@@ -89,6 +91,7 @@ class WindowsInstallerTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertFalse((output / 'staging/installer.html').exists())
                 self.assertFalse(list(output.glob('*.exe')))
+                self.assertFalse(list(output.glob('*.zip')))
                 self.assertFalse((output / 'SHA256SUMS.txt').exists())
                 check_package(output / 'staging', arch)
                 checked = subprocess.run([
@@ -114,10 +117,30 @@ class WindowsInstallerTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 check_package(output / 'staging', arch, output)
                 artifact = output / f'{spec.app_name}-{spec.version_short}-windows-{arch}-setup.exe'
+                portable = output / f'{spec.app_name}-{spec.version_short}-windows-{arch}-portable.zip'
+                self.assertTrue(portable.is_file())
                 manifest, files = read_payload(artifact.read_bytes())
                 self.assertEqual(manifest['arch'], arch)
+                self.assertNotIn(PORTABLE_MARKER_FILENAME, files)
                 for dll in spec.windows.crt_dlls:
                     self.assertIn(dll, files)
+
+                root_prefix = f'{spec.app_name}-{spec.version_short}/'
+                with zipfile.ZipFile(portable, 'r') as zf:
+                    zip_names = set(zf.namelist())
+                    self.assertIn(f'{root_prefix}{PORTABLE_MARKER_FILENAME}', zip_names)
+                    for dll in spec.windows.crt_dlls:
+                        self.assertIn(f'{root_prefix}{dll}', zip_names)
+
+                output_repeat = root / 'output-repeat'
+                repeat = self.run_package(
+                    bundle, output_repeat, arch,
+                    '--stub-exe', str(stub),
+                    '--crt-dir', str(crt),
+                )
+                self.assertEqual(repeat.returncode, 0, repeat.stderr)
+                portable_repeat = output_repeat / f'{spec.app_name}-{spec.version_short}-windows-{arch}-portable.zip'
+                self.assertEqual(portable.read_bytes(), portable_repeat.read_bytes())
 
                 # Simulate Authenticode signature with 3 bytes alignment padding.
                 signed = bytearray(artifact.read_bytes())
@@ -217,10 +240,20 @@ class WindowsInstallerTest(unittest.TestCase):
             signed_names = log.read_text(encoding='utf-8').splitlines()
             spec = load_spec()
             installer_name = f'{spec.app_name}-{spec.version_short}-windows-x64-setup.exe'
+            portable_name = f'{spec.app_name}-{spec.version_short}-windows-x64-portable.zip'
             self.assertEqual(
                 signed_names,
                 [spec.windows.app_exe, spec.windows.helper_exe, spec.windows.facade_dll, installer_name],
             )
+            installer_bytes = (output / installer_name).read_bytes()
+            self.assertTrue(installer_bytes.endswith(b'SIGNED'))
+            _, setup_files = read_payload(installer_bytes.removesuffix(b'SIGNED'))
+            root_prefix = f'{spec.app_name}-{spec.version_short}/'
+            with zipfile.ZipFile(output / portable_name, 'r') as zf:
+                for name in (spec.windows.app_exe, spec.windows.helper_exe, spec.windows.facade_dll):
+                    data = zf.read(f'{root_prefix}{name}')
+                    self.assertTrue(data.endswith(b'SIGNED'), f'{name} in portable ZIP was not signed')
+                    self.assertEqual(data, setup_files[name])
             self.assertEqual(
                 verify_matching_signatures(
                     [bundle / spec.windows.app_exe, bundle / spec.windows.helper_exe],
@@ -233,6 +266,35 @@ class WindowsInstallerTest(unittest.TestCase):
                     [bundle / spec.windows.app_exe, bundle / spec.windows.helper_exe],
                     query_fn=lambda p: 'AAA' if p.name == spec.windows.app_exe else 'BBB',
                 )
+
+    def test_stray_portable_marker_is_excluded_from_setup_and_matches_rust_constant(self):
+        spec = load_spec()
+        update_rs = (TOOLS.parent / 'crates/keeva_facade/src/runtime/update.rs').read_text(encoding='utf-8')
+        match = re.search(
+            r'pub\(crate\)\s+const\s+WINDOWS_PORTABLE_MARKER_FILENAME:\s*&str\s*=\s*"([^"]+)";',
+            update_rs,
+        )
+        self.assertIsNotNone(match, 'Missing WINDOWS_PORTABLE_MARKER_FILENAME in update.rs')
+        self.assertEqual(match.group(1), PORTABLE_MARKER_FILENAME)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            bundle = self.bundle(root, arch='x64')
+            (bundle / PORTABLE_MARKER_FILENAME).write_bytes(b'stray marker')
+            stub = root / 'stub.exe'
+            stub.write_bytes(synthetic_pe('x64'))
+            output = root / 'output'
+            result = self.run_package(bundle, output, 'x64', '--stub-exe', str(stub))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            check_package(output / 'staging', 'x64', output)
+            setup = output / f'{spec.app_name}-{spec.version_short}-windows-x64-setup.exe'
+            _, setup_files = read_payload(setup.read_bytes())
+            self.assertNotIn(PORTABLE_MARKER_FILENAME, setup_files)
+            portable = output / f'{spec.app_name}-{spec.version_short}-windows-x64-portable.zip'
+            with zipfile.ZipFile(portable, 'r') as zf:
+                marker_entry = f'{spec.app_name}-{spec.version_short}/{PORTABLE_MARKER_FILENAME}'
+                self.assertIn(marker_entry, zf.namelist())
+                self.assertNotEqual(zf.read(marker_entry), b'stray marker')
 
     def test_windows_dev_chrome_host_register_and_unregister(self):
         from windows import chrome_host

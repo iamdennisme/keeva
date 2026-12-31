@@ -471,7 +471,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-windows-x64
-          path: target/package/windows/x64/Keeva-${{ needs.prepare.outputs.version }}-windows-x64-setup.exe
+          path: |
+            target/package/windows/x64/Keeva-${{ needs.prepare.outputs.version }}-windows-x64-setup.exe
+            target/package/windows/x64/Keeva-${{ needs.prepare.outputs.version }}-windows-x64-portable.zip
           if-no-files-found: error
 
       - name: Clean up compile-time environment
@@ -770,6 +772,7 @@ jobs:
           expected = sorted([
               f'Keeva-{version}-macos-arm64.dmg',
               f'Keeva-{version}-windows-x64-setup.exe',
+              f'Keeva-{version}-windows-x64-portable.zip',
               f'Keeva-{version}-linux-x64.deb',
               f'Keeva-{version}-linux-x64.tar.gz',
               f'Keeva-{version}-android-arm64.apk',
