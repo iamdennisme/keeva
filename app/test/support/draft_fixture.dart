@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:keeva/src/rust/api/access.dart';
+import 'package:keeva/src/rust/api/fill_policy.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
@@ -554,6 +555,11 @@ DraftView draftModel({
     defaultSequence: '',
     associations: [],
   ),
+  InheritedFillPolicyView inheritedFillPolicy = const InheritedFillPolicyView(
+    effectiveAutotypeEnabled: true,
+    effectiveSequence: '{USERNAME}{TAB}{PASSWORD}{ENTER}',
+    effectiveUrlMatchMode: UrlMatchModeView.domain,
+  ),
   bool dirty = false,
   bool canUndo = false,
   bool canRedo = false,
@@ -578,6 +584,7 @@ DraftView draftModel({
           hasTotp),
   attachments: attachments,
   autotype: autotype,
+  inheritedFillPolicy: inheritedFillPolicy,
   dirty: dirty,
   canUndo: canUndo,
   canRedo: canRedo,
@@ -604,6 +611,7 @@ DraftView draftProjection(
   List<String>? tags,
   List<DraftAttachmentView>? attachments,
   DraftAutoTypeView? autotype,
+  InheritedFillPolicyView? inheritedFillPolicy,
   String? lastAddedField,
   bool clearLastAddedField = false,
 }) {
@@ -638,6 +646,7 @@ DraftView draftProjection(
             : draft.supportsTotp),
     attachments: attachments ?? draft.attachments,
     autotype: autotype ?? draft.autotype,
+    inheritedFillPolicy: inheritedFillPolicy ?? draft.inheritedFillPolicy,
     dirty: dirty ?? draft.dirty,
     canUndo: canUndo ?? draft.canUndo,
     canRedo: canRedo ?? draft.canRedo,

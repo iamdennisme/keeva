@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../src/rust/api/fill_policy.dart';
 import '../src/rust/api/vault.dart';
 import '../src/rust/api/workspace_draft.dart';
 import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'draft_editor_controller.dart';
+import 'fill_policy_ui.dart';
 import 'shared/core_labels.dart';
 import 'shared/entry_visuals.dart';
 import 'workspace_draft_panels.dart';
@@ -745,16 +749,8 @@ class WorkspaceDraftFieldsSection extends StatelessWidget {
   }
 }
 
-const _defaultAutoTypeSequenceHint = '{USERNAME}{TAB}{PASSWORD}{ENTER}';
-const _autoTypePlaceholders = <String>[
-  '{USERNAME}',
-  '{PASSWORD}',
-  '{TOTP}',
-  '{TAB}',
-  '{ENTER}',
-  '{CLEARFIELD}',
-  '{DELAY 200}',
-];
+const _defaultAutoTypeSequenceHint = kDefaultAutoTypeSequenceHint;
+const _autoTypePlaceholders = kStandardAutoTypePlaceholders;
 
 class WorkspaceDraftAutoTypeSection extends StatefulWidget {
   const WorkspaceDraftAutoTypeSection({
@@ -763,17 +759,29 @@ class WorkspaceDraftAutoTypeSection extends StatefulWidget {
     required this.autotype,
     required this.readOnly,
     required this.onChanged,
+    this.policies = const [],
+    this.inherited,
+    this.customFieldNames = const [],
+    this.showAutoTypeControls = true,
+    this.onSaveAsPolicy,
   });
 
   final String draftId;
   final DraftAutoTypeView autotype;
   final bool readOnly;
   final ValueChanged<DraftAutoTypeView> onChanged;
+  final List<FillPolicyView> policies;
+  final InheritedFillPolicyView? inherited;
+  final List<String> customFieldNames;
+  final bool showAutoTypeControls;
+  final Future<void> Function()? onSaveAsPolicy;
 
   @override
   State<WorkspaceDraftAutoTypeSection> createState() =>
       _WorkspaceDraftAutoTypeSectionState();
 }
+
+enum _DraftPolicyMode { inherit, policy, custom }
 
 class _WorkspaceDraftAutoTypeSectionState
     extends State<WorkspaceDraftAutoTypeSection> {
@@ -782,12 +790,29 @@ class _WorkspaceDraftAutoTypeSectionState
   );
   final List<({TextEditingController window, TextEditingController sequence})>
   _assocControllers = [];
+  late bool _editingCustom = _isCustomOverride(widget.autotype);
   late bool _expanded = _isCustomized(widget.autotype);
 
+  static bool _isCustomOverride(DraftAutoTypeView autotype) =>
+      autotype.policyId == null &&
+      (autotype.urlMatchMode != null ||
+          !autotype.enabled ||
+          autotype.defaultSequence.trim().isNotEmpty);
+
   static bool _isCustomized(DraftAutoTypeView autotype) =>
+      autotype.policyId != null ||
+      autotype.urlMatchMode != null ||
       !autotype.enabled ||
       autotype.defaultSequence.trim().isNotEmpty ||
       autotype.associations.isNotEmpty;
+
+  _DraftPolicyMode get _mode {
+    if (widget.autotype.policyId != null) return _DraftPolicyMode.policy;
+    if (_editingCustom || _isCustomOverride(widget.autotype)) {
+      return _DraftPolicyMode.custom;
+    }
+    return _DraftPolicyMode.inherit;
+  }
 
   @override
   void initState() {
@@ -800,7 +825,10 @@ class _WorkspaceDraftAutoTypeSectionState
     super.didUpdateWidget(oldWidget);
     final scopeChanged = oldWidget.draftId != widget.draftId;
     if (scopeChanged) {
+      _editingCustom = _isCustomOverride(widget.autotype);
       _expanded = _isCustomized(widget.autotype);
+    } else if (widget.autotype.policyId != null) {
+      _editingCustom = false;
     }
     if (scopeChanged ||
         _sequenceController.text != widget.autotype.defaultSequence) {
@@ -859,14 +887,49 @@ class _WorkspaceDraftAutoTypeSectionState
     bool? enabled,
     String? defaultSequence,
     List<DraftAutoTypeAssociationView>? associations,
+    String? policyId,
+    bool clearPolicyId = false,
+    UrlMatchModeView? urlMatchMode,
+    bool clearUrlMatchMode = false,
   }) {
     widget.onChanged(
       DraftAutoTypeView(
         enabled: enabled ?? widget.autotype.enabled,
         defaultSequence: defaultSequence ?? widget.autotype.defaultSequence,
         associations: associations ?? widget.autotype.associations,
+        policyId: clearPolicyId ? null : (policyId ?? widget.autotype.policyId),
+        urlMatchMode: clearUrlMatchMode
+            ? null
+            : (urlMatchMode ?? widget.autotype.urlMatchMode),
       ),
     );
+  }
+
+  void _selectInherit() {
+    setState(() => _editingCustom = false);
+    _emit(
+      enabled: true,
+      defaultSequence: '',
+      clearPolicyId: true,
+      clearUrlMatchMode: true,
+    );
+  }
+
+  void _selectPolicy(FillPolicyView policy) {
+    setState(() => _editingCustom = false);
+    _emit(
+      enabled: policy.autotypeEnabled,
+      defaultSequence: policy.autotypeSequence,
+      policyId: policy.id,
+      urlMatchMode: policy.urlMatchMode,
+    );
+  }
+
+  void _selectCustom() {
+    setState(() => _editingCustom = true);
+    if (widget.autotype.policyId != null) {
+      _emit(clearPolicyId: true);
+    }
   }
 
   void _insertPlaceholder(String token) {
@@ -882,7 +945,7 @@ class _WorkspaceDraftAutoTypeSectionState
       text: nextText,
       selection: TextSelection.collapsed(offset: nextOffset),
     );
-    _emit(defaultSequence: nextText);
+    _emit(defaultSequence: nextText, clearPolicyId: true);
   }
 
   void _addAssociation() {
@@ -920,168 +983,463 @@ class _WorkspaceDraftAutoTypeSectionState
     _emit(associations: next);
   }
 
+  FillPolicyView? get _selectedPolicy {
+    final id = widget.autotype.policyId;
+    if (id == null) return null;
+    for (final policy in widget.policies) {
+      if (policy.id == id) return policy;
+    }
+    return null;
+  }
+
+  Widget _buildPreviewRule(AppLocalizations l, KUi ui) {
+    final autotype = widget.autotype;
+    final inherited = widget.inherited;
+    final selected = _selectedPolicy;
+    final mode = _mode;
+    final effectiveUrlMode = selected != null
+        ? selected.urlMatchMode
+        : mode == _DraftPolicyMode.inherit
+        ? (inherited?.effectiveUrlMatchMode ?? UrlMatchModeView.domain)
+        : (autotype.urlMatchMode ??
+              inherited?.effectiveUrlMatchMode ??
+              UrlMatchModeView.domain);
+    final ancestorDisabled = inherited?.disabledByGroupName != null;
+    final effectiveAutoTypeEnabled = selected != null
+        ? (!ancestorDisabled && selected.autotypeEnabled)
+        : mode == _DraftPolicyMode.inherit
+        ? (inherited?.effectiveAutotypeEnabled ?? true)
+        : (!ancestorDisabled && autotype.enabled);
+    final effectiveSequence = selected != null
+        ? selected.autotypeSequence
+        : mode == _DraftPolicyMode.inherit
+        ? (inherited?.effectiveSequence ?? _defaultAutoTypeSequenceHint)
+        : (autotype.defaultSequence.trim().isNotEmpty
+              ? autotype.defaultSequence.trim()
+              : (inherited?.effectiveSequence ?? _defaultAutoTypeSequenceHint));
+    return FillPolicyRuleSummary(
+      urlMatchMode: effectiveUrlMode,
+      autotypeEnabled: effectiveAutoTypeEnabled,
+      autotypeSequence: effectiveSequence,
+      showAutoType: widget.showAutoTypeControls,
+    );
+  }
+
+  Widget? _buildCollapsedSubtitle(AppLocalizations l, KUi ui) {
+    final inherited = widget.inherited;
+    final mode = _mode;
+    if (mode == _DraftPolicyMode.inherit && inherited != null) {
+      if (inherited.sourcePolicyId case final id?) {
+        final name = fillPolicyDisplayNameById(id, widget.policies, l);
+        final label = inherited.sourceGroupName != null
+            ? '${l.fillPolicyInheritFromGroupLabel(inherited.sourceGroupName!)} · $name'
+            : name;
+        return Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
+        );
+      }
+    }
+    return _buildPreviewRule(l, ui);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final ui = KUi.of(context);
     final autotype = widget.autotype;
     final associations = autotype.associations;
-    final summary = !autotype.enabled
-        ? l.autotypeDraftSummaryDisabled
-        : _isCustomized(autotype)
-        ? l.autotypeDraftSummaryCustom
-        : l.autotypeDraftSummaryDefault;
+    final mode = _mode;
+    final disabledBy = widget.inherited?.disabledByGroupName;
+    final showPolicyPicker =
+        widget.policies.isNotEmpty || widget.inherited != null;
+    final selectionLabel = switch (mode) {
+      _DraftPolicyMode.inherit => l.fillPolicyInheritGroup,
+      _DraftPolicyMode.policy => fillPolicyDisplayNameById(
+        autotype.policyId ?? '',
+        widget.policies,
+        l,
+      ),
+      _DraftPolicyMode.custom => l.fillPolicyCustomOption,
+    };
+    final headerTitle = _expanded
+        ? (showPolicyPicker ? l.fillPolicyGroupAssignmentLabel : selectionLabel)
+        : selectionLabel;
+    final customFieldChips = widget.customFieldNames
+        .where((name) => name.trim().isNotEmpty)
+        .toList(growable: false);
+
     final rows = <Widget>[
       _AutoTypeDisclosureHeader(
         key: const Key('draft-autotype-toggle'),
-        title: l.autotypeDraftSectionTitle,
-        summary: summary,
+        title: headerTitle,
+        subtitle: _expanded ? null : _buildCollapsedSubtitle(l, ui),
         expanded: _expanded,
         onToggle: () => setState(() => _expanded = !_expanded),
       ),
       if (_expanded) ...[
-        KSwitchRow(
-          key: const Key('draft-autotype-enabled'),
-          fill: Colors.transparent,
-          compact: true,
-          padding: EdgeInsets.symmetric(
-            vertical: workspaceFieldRowInset(context),
+        if (widget.showAutoTypeControls && disabledBy != null)
+          Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: workspaceFieldRowInset(context),
+            ),
+            child: KNotice(
+              key: const Key('draft-autotype-ancestor-disabled-notice'),
+              tone: KNoticeTone.warning,
+              body: l.fillPolicyAncestorDisabledNotice(disabledBy),
+            ),
           ),
-          title: l.autotypeDraftEnableTitle,
-          value: autotype.enabled,
-          onChanged: widget.readOnly ? null : (value) => _emit(enabled: value),
-        ),
-        Padding(
-          padding: EdgeInsets.symmetric(
-            vertical: workspaceFieldRowInset(context),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: KSpace.sm,
-            children: [
-              Text(
-                l.autotypeDraftSequenceLabel,
-                style: ui.style(
-                  ui.type.fieldLabel,
-                  color: ui.colors.onSurfaceVariant,
+        if (showPolicyPicker)
+          Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: workspaceFieldRowInset(context),
+            ),
+            child: Row(
+              spacing: KSpace.sm,
+              children: [
+                Expanded(
+                  child: Text(
+                    l.fillPolicyGroupAssignmentLabel,
+                    style: ui.style(ui.type.rowTitle),
+                  ),
                 ),
-              ),
-              KInputSurface(
-                key: const Key('draft-autotype-sequence'),
-                controller: _sequenceController,
-                enabled: !widget.readOnly,
-                hint: _defaultAutoTypeSequenceHint,
-                semanticLabel: l.autotypeDraftSequenceLabel,
-                onChanged: (value) => _emit(defaultSequence: value),
-              ),
-              Wrap(
-                spacing: KSpace.xs,
-                runSpacing: KSpace.xs,
-                children: [
-                  for (final token in _autoTypePlaceholders)
-                    KButton(
-                      token,
-                      key: ValueKey('draft-autotype-chip-$token'),
-                      kind: KButtonKind.neutral,
-                      layout: KButtonLayout.compact,
-                      capsule: true,
-                      onPressed: widget.readOnly
-                          ? null
-                          : () => _insertPlaceholder(token),
+                KMenuAnchor(
+                  alignEnd: true,
+                  adaptiveSheet: true,
+                  sheetTitle: l.fillPolicyGroupAssignmentLabel,
+                  menuChildren: [
+                    KMenuRow(
+                      key: const Key('draft-fill-policy-inherit'),
+                      label: l.fillPolicyInheritGroup,
+                      selected: mode == _DraftPolicyMode.inherit,
+                      onPressed: _selectInherit,
                     ),
-                ],
+                    for (final policy in widget.policies)
+                      KMenuRow(
+                        key: ValueKey('draft-fill-policy-${policy.id}'),
+                        label: fillPolicyDisplayName(policy, l),
+                        status: Text(
+                          fillPolicyMenuStatus(
+                            policy,
+                            l,
+                            showAutoType: widget.showAutoTypeControls,
+                          ),
+                        ),
+                        selected:
+                            mode == _DraftPolicyMode.policy &&
+                            autotype.policyId == policy.id,
+                        onPressed: () => _selectPolicy(policy),
+                      ),
+                    KMenuRow(
+                      key: const Key('draft-fill-policy-custom'),
+                      label: l.fillPolicyCustomOption,
+                      selected: mode == _DraftPolicyMode.custom,
+                      onPressed: _selectCustom,
+                    ),
+                  ],
+                  builder: (_, menu) => KButton(
+                    selectionLabel,
+                    key: const Key('draft-fill-policy-picker'),
+                    kind: KButtonKind.secondary,
+                    layout: KButtonLayout.compact,
+                    capsule: true,
+                    trailingGlyph: Glyph.chevron,
+                    onPressed: widget.readOnly ? null : menu.open,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (mode != _DraftPolicyMode.custom)
+          Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: workspaceFieldRowInset(context),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: KSpace.xs,
+              children: [
+                Text(
+                  l.fillPolicyPolicyPreviewLabel,
+                  style: ui.style(
+                    ui.type.fieldLabel,
+                    color: ui.colors.onSurfaceVariant,
+                  ),
+                ),
+                KeyedSubtree(
+                  key: const Key('draft-fill-policy-preview'),
+                  child: _buildPreviewRule(l, ui),
+                ),
+              ],
+            ),
+          ),
+        if (mode == _DraftPolicyMode.custom || !showPolicyPicker) ...[
+          Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: workspaceFieldRowInset(context),
+            ),
+            child: Row(
+              spacing: KSpace.sm,
+              children: [
+                Expanded(
+                  child: Text(
+                    l.fillPolicyUrlModeLabel,
+                    style: ui.style(ui.type.rowTitle),
+                  ),
+                ),
+                FillPolicyUrlModePicker(
+                  buttonKey: const Key('draft-fill-policy-url-mode'),
+                  value: autotype.urlMatchMode,
+                  allowInherit: true,
+                  enabled: !widget.readOnly,
+                  onChanged: (next) => _emit(
+                    urlMatchMode: next,
+                    clearUrlMatchMode: next == null,
+                    clearPolicyId: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (widget.showAutoTypeControls) ...[
+            KSwitchRow(
+              key: const Key('draft-autotype-enabled'),
+              fill: Colors.transparent,
+              compact: true,
+              padding: EdgeInsets.symmetric(
+                vertical: workspaceFieldRowInset(context),
               ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: EdgeInsets.symmetric(
-            vertical: workspaceFieldRowInset(context),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: KSpace.sm,
-            children: [
-              Row(
+              title: l.autotypeDraftEnableTitle,
+              value: autotype.enabled,
+              onChanged: widget.readOnly
+                  ? null
+                  : (value) => _emit(enabled: value, clearPolicyId: true),
+            ),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                vertical: workspaceFieldRowInset(context),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: KSpace.sm,
                 children: [
-                  Expanded(
-                    child: Text(
-                      l.autotypeDraftAssociationsTitle,
+                  Text(
+                    l.autotypeDraftSequenceLabel,
+                    style: ui.style(
+                      ui.type.fieldLabel,
+                      color: ui.colors.onSurfaceVariant,
+                    ),
+                  ),
+                  KInputSurface(
+                    key: const Key('draft-autotype-sequence'),
+                    controller: _sequenceController,
+                    enabled: !widget.readOnly,
+                    hint: _defaultAutoTypeSequenceHint,
+                    semanticLabel: l.autotypeDraftSequenceLabel,
+                    onChanged: (value) =>
+                        _emit(defaultSequence: value, clearPolicyId: true),
+                  ),
+                  Wrap(
+                    spacing: KSpace.xs,
+                    runSpacing: KSpace.xs,
+                    children: [
+                      for (final token in _autoTypePlaceholders)
+                        KButton(
+                          token,
+                          key: ValueKey('draft-autotype-chip-$token'),
+                          kind: KButtonKind.neutral,
+                          layout: KButtonLayout.compact,
+                          capsule: true,
+                          onPressed: widget.readOnly
+                              ? null
+                              : () => _insertPlaceholder(token),
+                        ),
+                    ],
+                  ),
+                  if (customFieldChips.isNotEmpty) ...[
+                    Text(
+                      l.fillPolicyCustomFieldChipsLabel,
                       style: ui.style(
-                        ui.type.fieldLabel,
+                        ui.type.caption,
                         color: ui.colors.onSurfaceVariant,
                       ),
                     ),
-                  ),
-                  KButton(
-                    l.autotypeDraftAddAssociation,
-                    key: const Key('draft-autotype-add-association'),
-                    kind: KButtonKind.tonal,
-                    layout: KButtonLayout.compact,
-                    glyph: Glyph.plus,
-                    onPressed: widget.readOnly ? null : _addAssociation,
-                  ),
+                    Wrap(
+                      spacing: KSpace.xs,
+                      runSpacing: KSpace.xs,
+                      children: [
+                        for (final fieldName in customFieldChips)
+                          KButton(
+                            '{S:$fieldName}',
+                            key: ValueKey('draft-autotype-chip-S:$fieldName'),
+                            kind: KButtonKind.tonal,
+                            layout: KButtonLayout.compact,
+                            capsule: true,
+                            onPressed: widget.readOnly
+                                ? null
+                                : () => _insertPlaceholder('{S:$fieldName}'),
+                          ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
-              if (associations.isEmpty)
-                Text(
-                  l.autotypeDraftNoAssociations,
-                  key: const Key('draft-autotype-no-associations'),
-                  style: ui.style(
-                    ui.type.caption,
-                    color: ui.colors.onSurfaceVariant,
-                  ),
-                )
-              else
-                for (var i = 0; i < associations.length; i++)
-                  Row(
-                    key: ValueKey('draft-autotype-assoc-row-$i'),
-                    crossAxisAlignment: CrossAxisAlignment.center,
+            ),
+          ],
+          if (mode == _DraftPolicyMode.custom &&
+              widget.onSaveAsPolicy != null &&
+              !widget.readOnly)
+            Padding(
+              padding: EdgeInsets.symmetric(
+                vertical: workspaceFieldRowInset(context),
+              ),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: KButton(
+                  l.fillPolicySaveAsPolicyAction,
+                  key: const Key('draft-fill-policy-save-as'),
+                  kind: KButtonKind.secondary,
+                  layout: KButtonLayout.compact,
+                  capsule: true,
+                  glyph: Glyph.plus,
+                  onPressed: () => unawaited(widget.onSaveAsPolicy!()),
+                ),
+              ),
+            ),
+        ],
+        if (widget.showAutoTypeControls)
+          Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: workspaceFieldRowInset(context),
+            ),
+            child: associations.isEmpty
+                ? Row(
                     spacing: KSpace.sm,
                     children: [
                       Expanded(
-                        child: KInputSurface(
-                          key: ValueKey('draft-autotype-assoc-window-$i'),
-                          controller: _assocControllers[i].window,
-                          enabled: !widget.readOnly,
-                          compact: true,
-                          hint: l.autotypeDraftWindowHint,
-                          semanticLabel: l.autotypeDraftWindowLabel,
-                          onChanged: (value) =>
-                              _updateAssociation(i, window: value),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 2,
+                          children: [
+                            Text(
+                              l.autotypeDraftAssociationsTitle,
+                              style: ui.style(
+                                ui.type.fieldLabel,
+                                color: ui.colors.onSurfaceVariant,
+                              ),
+                            ),
+                            Text(
+                              l.autotypeDraftNoAssociations,
+                              key: const Key('draft-autotype-no-associations'),
+                              style: ui.style(
+                                ui.type.caption,
+                                color: ui.colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      Expanded(
-                        child: KInputSurface(
-                          key: ValueKey('draft-autotype-assoc-sequence-$i'),
-                          controller: _assocControllers[i].sequence,
-                          enabled: !widget.readOnly,
-                          compact: true,
-                          hint: l.autotypeDraftUseDefaultSequence,
-                          semanticLabel: l.autotypeDraftOverrideSequenceLabel,
-                          onChanged: (value) =>
-                              _updateAssociation(i, sequence: value),
-                        ),
-                      ),
-                      KIconAction(
-                        key: ValueKey('draft-autotype-assoc-remove-$i'),
-                        glyph: Glyph.removeItem,
-                        style: KIconActionStyle.round,
-                        label: l.autotypeDraftRemoveAssociationA11y,
-                        onPressed: widget.readOnly
-                            ? null
-                            : () => _removeAssociation(i),
+                      KButton(
+                        l.autotypeDraftAddAssociation,
+                        key: const Key('draft-autotype-add-association'),
+                        kind: KButtonKind.secondary,
+                        layout: KButtonLayout.compact,
+                        capsule: true,
+                        glyph: Glyph.plus,
+                        onPressed: widget.readOnly ? null : _addAssociation,
                       ),
                     ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: KSpace.sm,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l.autotypeDraftAssociationsTitle,
+                              style: ui.style(
+                                ui.type.fieldLabel,
+                                color: ui.colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          KButton(
+                            l.autotypeDraftAddAssociation,
+                            key: const Key('draft-autotype-add-association'),
+                            kind: KButtonKind.secondary,
+                            layout: KButtonLayout.compact,
+                            capsule: true,
+                            glyph: Glyph.plus,
+                            onPressed: widget.readOnly ? null : _addAssociation,
+                          ),
+                        ],
+                      ),
+                      for (var i = 0; i < associations.length; i++)
+                        Row(
+                          key: ValueKey('draft-autotype-assoc-row-$i'),
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          spacing: KSpace.sm,
+                          children: [
+                            Expanded(
+                              child: KInputSurface(
+                                key: ValueKey('draft-autotype-assoc-window-$i'),
+                                controller: _assocControllers[i].window,
+                                enabled: !widget.readOnly,
+                                compact: true,
+                                hint: l.autotypeDraftWindowHint,
+                                semanticLabel: l.autotypeDraftWindowLabel,
+                                onChanged: (value) =>
+                                    _updateAssociation(i, window: value),
+                              ),
+                            ),
+                            Expanded(
+                              child: KInputSurface(
+                                key: ValueKey(
+                                  'draft-autotype-assoc-sequence-$i',
+                                ),
+                                controller: _assocControllers[i].sequence,
+                                enabled: !widget.readOnly,
+                                compact: true,
+                                hint: l.autotypeDraftUseDefaultSequence,
+                                semanticLabel:
+                                    l.autotypeDraftOverrideSequenceLabel,
+                                onChanged: (value) =>
+                                    _updateAssociation(i, sequence: value),
+                              ),
+                            ),
+                            KIconAction(
+                              key: ValueKey('draft-autotype-assoc-remove-$i'),
+                              glyph: Glyph.removeItem,
+                              style: KIconActionStyle.round,
+                              label: l.autotypeDraftRemoveAssociationA11y,
+                              onPressed: widget.readOnly
+                                  ? null
+                                  : () => _removeAssociation(i),
+                            ),
+                          ],
+                        ),
+                    ],
                   ),
-            ],
           ),
-        ),
       ],
     ];
-    return KeyedSubtree(
-      key: const Key('workspace-draft-autotype'),
-      child: workspaceGlassRows(ui, rows),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: KSpace.sm,
+      children: [
+        WorkspaceFieldsHeading(
+          title: l.fillPolicySingleTitle,
+          reserveTrailingHeight: false,
+        ),
+        KeyedSubtree(
+          key: const Key('workspace-draft-autotype'),
+          child: workspaceGlassRows(ui, rows),
+        ),
+      ],
     );
   }
 }
@@ -1090,13 +1448,13 @@ class _AutoTypeDisclosureHeader extends StatefulWidget {
   const _AutoTypeDisclosureHeader({
     super.key,
     required this.title,
-    required this.summary,
+    this.subtitle,
     required this.expanded,
     required this.onToggle,
   });
 
   final String title;
-  final String summary;
+  final Widget? subtitle;
   final bool expanded;
   final VoidCallback onToggle;
 
@@ -1143,39 +1501,52 @@ class _AutoTypeDisclosureHeaderState extends State<_AutoTypeDisclosureHeader> {
             onTapUp: (_) => setState(() => _pressed = false),
             onTapCancel: () => setState(() => _pressed = false),
             onTap: widget.onToggle,
-            child: KActionSurface(
-              fill: Colors.transparent,
-              foreground: ui.colors.onSurface,
-              hovered: _hovered,
-              pressed: _pressed,
-              focusRing: showRing,
-              cornerRadius: KRadius.control,
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  vertical: workspaceFieldRowInset(context),
-                ),
-                child: Row(
-                  spacing: KSpace.sm,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        widget.title,
-                        style: ui.style(ui.type.rowTitle),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: KSpace.xs),
+              child: KActionSurface(
+                fill: Colors.transparent,
+                foreground: ui.colors.onSurface,
+                hovered: _hovered,
+                pressed: _pressed,
+                focusRing: showRing,
+                cornerRadius: KRadius.row,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: KSpace.xs,
+                    vertical: KSpace.xs,
+                  ),
+                  child: Row(
+                    spacing: KSpace.lg,
+                    children: [
+                      workspaceFieldBadge(
+                        context,
+                        const GlyphIcon(Glyph.settings),
+                        ui.colors.containerHigh,
+                        ui.colors.onSurfaceVariant,
                       ),
-                    ),
-                    Text(
-                      widget.summary,
-                      style: ui.style(
-                        ui.type.caption,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: KSpace.xs,
+                          children: [
+                            Text(
+                              widget.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: ui.style(ui.type.rowTitle),
+                            ),
+                            ?widget.subtitle,
+                          ],
+                        ),
+                      ),
+                      GlyphIcon(
+                        widget.expanded ? Glyph.chevron : Glyph.chevronRight,
+                        size: ui.metrics.buttonIcon,
                         color: ui.colors.onSurfaceVariant,
                       ),
-                    ),
-                    GlyphIcon(
-                      widget.expanded ? Glyph.chevron : Glyph.chevronRight,
-                      size: ui.metrics.buttonIcon,
-                      color: ui.colors.onSurfaceVariant,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

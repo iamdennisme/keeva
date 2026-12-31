@@ -266,6 +266,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
             inRecycle: inRecycle,
             refreshToken: model.refreshToken,
             onOpenStructure: actions.onOpenStructure,
+            onOpenPolicy: actions.onOpenGroupPolicy,
             onTap: () => actions.onNavigateScope(
               BrowseScopeView(kind: ScopeKindView.group, value: group.id),
               drill: true,

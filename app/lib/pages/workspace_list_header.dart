@@ -236,6 +236,7 @@ class WorkspaceListHeader extends StatelessWidget {
         recycled: inRecycle,
         removeMenu: page.removeMenu,
         onOpen: actions.onOpenStructure,
+        onOpenPolicy: actions.onOpenGroupPolicy,
       );
     }
     return null;

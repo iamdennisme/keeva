@@ -49,6 +49,7 @@ class WorkspaceListGroupRow extends StatelessWidget {
     required this.refreshToken,
     required this.onTap,
     required this.onOpenStructure,
+    this.onOpenPolicy,
   });
 
   final GroupNodeView group;
@@ -57,6 +58,7 @@ class WorkspaceListGroupRow extends StatelessWidget {
   final Object? refreshToken;
   final VoidCallback onTap;
   final ValueChanged<StructureRequest> onOpenStructure;
+  final ValueChanged<String>? onOpenPolicy;
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +91,7 @@ class WorkspaceListGroupRow extends StatelessWidget {
       recycled: inRecycle,
       removeMenu: group.removeMenu,
       onOpen: onOpenStructure,
+      onOpenPolicy: onOpenPolicy,
       child: row,
     );
   }

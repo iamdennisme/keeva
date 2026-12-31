@@ -89,6 +89,7 @@ class WorkspaceListActions {
     this.onBeginNewTotp,
     this.onCopyTotp,
     required this.onOpenStructure,
+    this.onOpenGroupPolicy,
     required this.onSubmitUndo,
     required this.onRetry,
     this.onReloadLatest,
@@ -107,6 +108,7 @@ class WorkspaceListActions {
   final VoidCallback? onBeginNewTotp;
   final Future<ClipboardCopyOutcomeView> Function(String entryId)? onCopyTotp;
   final ValueChanged<StructureRequest> onOpenStructure;
+  final ValueChanged<String>? onOpenGroupPolicy;
   final void Function(BigInt reference, StructureUndoDirectionView direction)
   onSubmitUndo;
   final VoidCallback onRetry;

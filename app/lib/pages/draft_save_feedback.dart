@@ -68,6 +68,13 @@ String draftSaveIssueText(DraftSaveIssueView issue, {AppLocalizations? l10n}) {
     DraftSaveIssueView.credentialKeyFileFailed =>
       l.draftSaveIssueCredentialKeyFileFailed,
     DraftSaveIssueView.credentialSameFile => l.draftSaveIssueCredentialSameFile,
+    DraftSaveIssueView.policyInvalidName => l.fillPolicyErrorInvalidName,
+    DraftSaveIssueView.policyDuplicateName => l.fillPolicyErrorDuplicateName,
+    DraftSaveIssueView.policyInvalidSequence =>
+      l.fillPolicyErrorInvalidSequence,
+    DraftSaveIssueView.policyNotFound => l.fillPolicyErrorNotFound,
+    DraftSaveIssueView.policyBuiltinImmutable =>
+      l.fillPolicyErrorBuiltinImmutable,
   };
 }
 

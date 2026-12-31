@@ -19,6 +19,7 @@ import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'app_settings_detail_pane.dart' show SettingsNote;
 import 'autotype_picker.dart' show autoTypeErrorText;
+import 'fill_policy_ui.dart' show FillPoliciesSettingsSection;
 
 export '../platform/android_fill_bridge.dart' show AndroidFillStatus;
 
@@ -229,6 +230,8 @@ class AutofillSettings extends StatefulWidget {
     super.key,
     required this.host,
     required this.onBusyChanged,
+    this.session,
+    this.writable = false,
     this.androidBridge = const AndroidFillBridge(),
     this.onAndroidStatusChanged,
     this.readAutoTypeSettings,
@@ -238,6 +241,8 @@ class AutofillSettings extends StatefulWidget {
   });
 
   final EffectHost host;
+  final String? session;
+  final bool writable;
   final ValueChanged<bool> onBusyChanged;
   final AndroidFillBridge androidBridge;
   final ValueChanged<AndroidFillStatus?>? onAndroidStatusChanged;
@@ -428,9 +433,22 @@ class _AutofillSettingsState extends State<AutofillSettings>
   @override
   Widget build(BuildContext context) {
     if (Theme.of(context).platform == TargetPlatform.android) {
-      return _AndroidAutofillSettings(
-        bridge: widget.androidBridge,
-        onStatusChanged: widget.onAndroidStatusChanged,
+      final ui = KUi.of(context);
+      final sectionGap = SizedBox(height: ui.touch ? KSpace.xl : KSpace.lg);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _AndroidAutofillSettings(
+            bridge: widget.androidBridge,
+            onStatusChanged: widget.onAndroidStatusChanged,
+          ),
+          sectionGap,
+          FillPoliciesSettingsSection(
+            session: widget.session,
+            writable: widget.writable,
+            host: widget.host,
+          ),
+        ],
       );
     }
     final ui = KUi.of(context);
@@ -454,6 +472,12 @@ class _AutofillSettingsState extends State<AutofillSettings>
           sectionGap,
           _buildAutoTypeSection(autoType, visualBusy),
         ],
+        sectionGap,
+        FillPoliciesSettingsSection(
+          session: widget.session,
+          writable: widget.writable,
+          host: widget.host,
+        ),
       ],
     );
   }

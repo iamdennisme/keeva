@@ -3,6 +3,7 @@ import 'package:keeva/pages/passkey_flow_views.dart';
 import 'package:keeva/pages/workspace_draft_panels.dart';
 import 'package:keeva/pages/workspace_list_rows.dart';
 import 'package:keeva/pages/workspace_navigation_items.dart';
+import 'package:keeva/src/rust/api/fill_policy.dart';
 import 'package:keeva/src/rust/api/vault.dart';
 import 'package:keeva/src/rust/api/workspace_draft.dart';
 import 'package:keeva/theme/theme.dart';
@@ -35,6 +36,11 @@ DraftView _draftWithPasskey(PasskeySummaryView? passkey) => DraftView(
     enabled: true,
     defaultSequence: '',
     associations: [],
+  ),
+  inheritedFillPolicy: const InheritedFillPolicyView(
+    effectiveAutotypeEnabled: true,
+    effectiveSequence: '{USERNAME}{TAB}{PASSWORD}{ENTER}',
+    effectiveUrlMatchMode: UrlMatchModeView.domain,
   ),
   dirty: false,
   canUndo: false,

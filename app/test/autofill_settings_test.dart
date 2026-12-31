@@ -255,11 +255,25 @@ void main() {
       expect(find.text('浏览器'), findsOneWidget);
       expect(find.text('启用扩展'), findsOneWidget);
       expect(find.text('已授权'), findsNothing);
-      expect(find.byType(SettingsNote), findsNothing);
+      final policiesNote = find.descendant(
+        of: find.byKey(const Key('fill-policies-settings-section')),
+        matching: find.byType(SettingsNote),
+      );
+      expect(policiesNote, findsOneWidget);
+      expect(find.byType(SettingsNote), findsOneWidget);
       api.replyView = _view(enabled: true, listening: true);
       await tapSettings(tester, 'autofill-enabled');
       expect(find.text('已授权'), findsOneWidget);
-      expect(find.byType(SettingsNote), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('已授权'),
+            matching: find.byType(SettingsSection),
+          ),
+          matching: find.byType(SettingsNote),
+        ),
+        findsOneWidget,
+      );
     },
     variant: TargetPlatformVariant({
       TargetPlatform.macOS,

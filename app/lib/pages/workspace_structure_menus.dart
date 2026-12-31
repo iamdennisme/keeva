@@ -185,6 +185,7 @@ class GroupStructureMenu extends StatelessWidget {
     required this.recycled,
     required this.removeMenu,
     required this.onOpen,
+    this.onOpenPolicy,
     this.child,
   });
 
@@ -192,6 +193,7 @@ class GroupStructureMenu extends StatelessWidget {
   final bool recycled;
   final RemoveMenuKindView removeMenu;
   final ValueChanged<StructureRequest> onOpen;
+  final ValueChanged<String>? onOpenPolicy;
   final Widget? child;
 
   @override
@@ -250,6 +252,14 @@ class GroupStructureMenu extends StatelessWidget {
             leading: const GlyphIcon(Glyph.move),
             onPressed: () => open(StructureIntentKindView.move),
           ),
+          if (onOpenPolicy case final openPolicy?)
+            KMenuRow(
+              minHeight: KPopover.contextRow,
+              key: const Key('workspace-group-fill-policy'),
+              label: l.fillPolicyGroupMenuAction,
+              leading: const GlyphIcon(Glyph.settings),
+              onPressed: () => openPolicy(group),
+            ),
         ],
         _removeMenuRow(
           l,

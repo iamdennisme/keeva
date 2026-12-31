@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../host/effect_host.dart';
+import '../host/effect_host.dart' show EffectHost, usesDesktopWindows;
 import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../ui/ui.dart';
+import 'fill_policy_ui.dart' show showGroupFillPolicyDialog;
 import 'workspace_controller.dart';
 import 'workspace_draft_editor.dart';
 import 'workspace_list.dart';
@@ -130,6 +131,27 @@ Widget buildWorkspaceListPane({
     onBeginNewTotp: () => unawaited(controller.beginTotpAdd()),
     onCopyTotp: controller.copyTotp,
     onOpenStructure: (request) => unawaited(controller.openStructure(request)),
+    onOpenGroupPolicy: controller.activeSession == null
+        ? null
+        : (groupId) => unawaited(() async {
+            final context = scaffoldKey.currentContext;
+            final session = controller.activeSession;
+            if (context == null || session == null) return;
+            final saved = await showGroupFillPolicyDialog(
+              context,
+              session: session,
+              groupId: groupId,
+              showAutoTypeControls: usesDesktopWindows(
+                Theme.of(context).platform,
+              ),
+            );
+            if (saved == true && context.mounted) {
+              KStatusToast.show(
+                context,
+                context.l10n.fillPolicyGroupSavedToast,
+              );
+            }
+          }()),
     onSubmitUndo: (reference, direction) =>
         unawaited(controller.submitUndo(reference, direction)),
     onRetry: controller.retry,

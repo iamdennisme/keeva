@@ -407,6 +407,8 @@ Widget buildApplicationSettingsSection({
   ),
   SettingsCategory.autofill => AutofillSettings(
     host: host,
+    session: snapshot.session,
+    writable: snapshot.writable,
     onBusyChanged: onApplicationBusyChanged,
     androidBridge: androidBridge,
     onAndroidStatusChanged: onAndroidFillStatusChanged,

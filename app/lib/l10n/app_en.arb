@@ -2216,7 +2216,6 @@
   "autotypeOpenAccessibilityAction": "Open System Settings",
   "autotypeOpenAccessibilityHint": "Open System Settings → Privacy & Security → Accessibility to grant permission.",
   "autotypeUnsupportedBody": "Global Auto-Type is unavailable in this environment (for example, Wayland sessions do not permit global key injection).",
-  "autotypeDraftSectionTitle": "Auto-Type",
   "autotypeDraftEnableTitle": "Enable Auto-Type for this entry",
   "autotypeDraftSequenceLabel": "Default sequence",
   "autotypeDraftAssociationsTitle": "Window title associations",
@@ -2227,8 +2226,6 @@
   "autotypeDraftOverrideSequenceLabel": "Custom sequence (optional)",
   "autotypeDraftUseDefaultSequence": "Uses default sequence",
   "autotypeDraftRemoveAssociationA11y": "Remove association rule",
-  "autotypeDraftSummaryDefault": "Uses default sequence",
-  "autotypeDraftSummaryCustom": "Custom",
   "autotypeDraftSummaryDisabled": "Disabled",
   "autotypeRememberWindowTitle": "Remember this window",
   "autotypeRememberWindowSubtitle": "Match this entry automatically next time ({pattern})",
@@ -2298,5 +2295,149 @@
   "vaultBackupErrStorageFailed": "Failed to save backup settings.",
   "vaultBackupErrReadFailed": "Failed to read primary vault file.",
   "vaultRelocateBackupConflict": "Cannot move the vault onto its backup file.",
-  "remoteDeleteConfirmBackupAffected": "Backups for these vaults will stop (the vaults and existing backup files stay untouched):"
+  "remoteDeleteConfirmBackupAffected": "Backups for these vaults will stop (the vaults and existing backup files stay untouched):",
+  "fillPolicySectionTitle": "Fill policies",
+  "fillPolicySingleTitle": "Fill policy",
+  "fillPolicyAddAction": "New policy",
+  "fillPolicyEditAction": "Edit",
+  "fillPolicyDeleteAction": "Delete",
+  "fillPolicyDuplicateAction": "Duplicate as custom",
+  "fillPolicyDuplicateName": "{name} copy",
+  "@fillPolicyDuplicateName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fillPolicySaveAsPolicyAction": "Save as policy",
+  "fillPolicyGroupMenuAction": "Fill policy…",
+  "fillPolicyBuiltinGroupTitle": "Built-in presets",
+  "fillPolicyBuiltinCount": "{count} presets",
+  "@fillPolicyBuiltinCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fillPolicyCustomGroupTitle": "Custom policies",
+  "fillPolicyEmptyCustomTitle": "No custom policies",
+  "fillPolicyEmptyCustom": "Share URL match modes and Auto-Type rules across groups and entries.",
+  "fillPolicyLockedNote": "Unlock a vault to manage its fill policies.",
+  "fillPolicyReadOnlyNote": "This vault is read-only. Policies cannot be edited.",
+  "fillPolicyBuiltinStandard": "Standard login",
+  "fillPolicyBuiltinTwoStep": "Two-step login",
+  "fillPolicyBuiltinWithTotp": "Login with TOTP",
+  "fillPolicyBuiltinExactHost": "Exact host",
+  "fillPolicyBuiltinFullUrl": "Full URL",
+  "fillPolicyBuiltinAutoTypeDisabled": "Auto-Type disabled",
+  "fillPolicyDefaultSequenceLabel": "Default sequence",
+  "fillPolicyUrlModeLabel": "URL match mode",
+  "fillPolicyUrlModeInherit": "Inherit group",
+  "fillPolicyUrlModeDomain": "Domain",
+  "fillPolicyUrlModeHost": "Exact host",
+  "fillPolicyUrlModeUrl": "Full URL",
+  "fillPolicyUrlModeDomainHint": "Matches the same registrable domain and subdomains",
+  "fillPolicyUrlModeHostHint": "Matches only the exact host/subdomain",
+  "fillPolicyUrlModeUrlHint": "Matches exact host and path prefix",
+  "fillPolicyUrlModeDomainShort": "Domain & subdomains",
+  "fillPolicyUrlModeHostShort": "Exact host",
+  "fillPolicyUrlModeUrlShort": "Host & path",
+  "fillPolicyCreateTitle": "New fill policy",
+  "fillPolicyEditTitle": "Edit fill policy",
+  "fillPolicyNameLabel": "Policy name",
+  "fillPolicyNameHint": "e.g. Corp SSO",
+  "fillPolicyAutoTypeToggle": "Enable Auto-Type",
+  "fillPolicySequenceLabel": "Auto-Type sequence",
+  "fillPolicyImpactNotice": "Saving updates this policy in place and syncs {groups} group(s) and {entries} entry(ies).",
+  "@fillPolicyImpactNotice": {
+    "placeholders": {
+      "groups": {
+        "type": "int"
+      },
+      "entries": {
+        "type": "int"
+      }
+    }
+  },
+  "fillPolicyDeleteTitle": "Delete policy?",
+  "fillPolicyDeleteBody": "This policy is bound to {groups} group(s) and {entries} entry(ies). Deleting it keeps their current rules as custom overrides.",
+  "@fillPolicyDeleteBody": {
+    "placeholders": {
+      "groups": {
+        "type": "int"
+      },
+      "entries": {
+        "type": "int"
+      }
+    }
+  },
+  "fillPolicySavedToast": "Policy saved",
+  "fillPolicyDeletedToast": "Policy deleted",
+  "fillPolicyGroupDialogTitle": "Group fill policy",
+  "fillPolicyGroupAssignmentLabel": "Policy",
+  "fillPolicyInheritGroup": "Inherit group",
+  "fillPolicyInheritParent": "Inherit parent group",
+  "fillPolicyCustomOption": "Custom",
+  "fillPolicyInheritNoneLabel": "Default rule",
+  "fillPolicyInheritFromGroupLabel": "Inherited from {group}",
+  "@fillPolicyInheritFromGroupLabel": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "fillPolicyPolicyPreviewLabel": "Selected rule",
+  "fillPolicyGroupScopeNote": "{inheriting} entry(ies) inherit this group. {overridden} entry(ies) have custom overrides.",
+  "@fillPolicyGroupScopeNote": {
+    "placeholders": {
+      "inheriting": {
+        "type": "int"
+      },
+      "overridden": {
+        "type": "int"
+      }
+    }
+  },
+  "fillPolicyGroupScopeInheritingOnly": "{inheriting} entry(ies) inherit this group.",
+  "@fillPolicyGroupScopeInheritingOnly": {
+    "placeholders": {
+      "inheriting": {
+        "type": "int"
+      }
+    }
+  },
+  "fillPolicyGroupScopeOverriddenOnly": "{overridden} entry(ies) have custom overrides.",
+  "@fillPolicyGroupScopeOverriddenOnly": {
+    "placeholders": {
+      "overridden": {
+        "type": "int"
+      }
+    }
+  },
+  "fillPolicyResetOverriddenTitle": "Reset {count} overridden entry(ies) to inherit",
+  "@fillPolicyResetOverriddenTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fillPolicyGroupSavedToast": "Group policy updated",
+  "fillPolicyAncestorDisabledNotice": "Auto-Type is disabled by parent group \"{group}\". Change the parent group policy to re-enable it for this entry.",
+  "@fillPolicyAncestorDisabledNotice": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "fillPolicyCustomFieldChipsLabel": "Custom fields",
+  "fillPolicyErrorInvalidName": "Enter a valid policy name.",
+  "fillPolicyErrorDuplicateName": "A policy with this name already exists.",
+  "fillPolicyErrorInvalidSequence": "Auto-Type sequence is too long or contains invalid characters.",
+  "fillPolicyErrorNotFound": "Policy or target was not found.",
+  "fillPolicyErrorBuiltinImmutable": "Built-in presets cannot be edited or deleted."
 }

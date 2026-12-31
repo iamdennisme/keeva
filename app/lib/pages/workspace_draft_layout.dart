@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../host/effect_host.dart';
 import '../l10n/l10n.dart';
+import '../src/rust/api/fill_policy.dart';
 import '../src/rust/api/workspace.dart';
 import '../src/rust/api/workspace_draft.dart';
 import '../src/rust/api/workspace_save.dart';
@@ -10,6 +11,8 @@ import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'draft_editor_controller.dart';
+import 'fill_policy_ui.dart'
+    show safeReadFillPolicies, showFillPolicyEditorDialog;
 import 'native_menu.dart';
 import 'shared/entry_visuals.dart';
 import 'workspace_draft_fields.dart';
@@ -212,20 +215,80 @@ class WorkspaceDraftShell extends StatelessWidget {
               _buildFieldsSection(),
               const SizedBox(height: KSpace.lg),
               _buildDetailsPanel(),
-              if (usesDesktopWindows(Theme.of(context).platform)) ...[
-                const SizedBox(height: KSpace.lg),
-                WorkspaceDraftAutoTypeSection(
-                  draftId: controller.draft.draftId,
-                  autotype: controller.draft.autotype,
-                  readOnly: controller.isBusy,
-                  onChanged: controller.updateAutoType,
+              const SizedBox(height: KSpace.lg),
+              WorkspaceDraftAutoTypeSection(
+                draftId: controller.draft.draftId,
+                autotype: controller.draft.autotype,
+                readOnly: controller.isBusy,
+                onChanged: controller.updateAutoType,
+                policies: safeReadFillPolicies(session),
+                inherited: controller.draft.inheritedFillPolicy,
+                customFieldNames: [
+                  for (final field in controller.draft.orderedFields)
+                    if (!field.isRemoved && !field.fixedName) field.name,
+                ],
+                showAutoTypeControls: usesDesktopWindows(
+                  Theme.of(context).platform,
                 ),
-              ],
+                onSaveAsPolicy: controller.isBusy
+                    ? null
+                    : () => _saveDraftAsPolicy(context, session),
+              ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _saveDraftAsPolicy(
+    BuildContext context,
+    String activeSession,
+  ) async {
+    final autotype = controller.draft.autotype;
+    final inherited = controller.draft.inheritedFillPolicy;
+    final showAutoType = usesDesktopWindows(Theme.of(context).platform);
+    String? savedName;
+    final template = FillPolicyView(
+      id: '',
+      name: '',
+      builtin: false,
+      autotypeEnabled: autotype.enabled,
+      autotypeSequence: autotype.defaultSequence,
+      urlMatchMode: autotype.urlMatchMode ?? inherited.effectiveUrlMatchMode,
+    );
+    final saved = await showFillPolicyEditorDialog(
+      context,
+      template: template,
+      showAutoTypeControls: showAutoType,
+      onSubmit: (input) async {
+        final result = await saveFillPolicy(
+          session: activeSession,
+          input: input,
+        );
+        savedName = input.name.trim();
+        return result;
+      },
+    );
+    if (saved != true || !context.mounted) return;
+    final refreshed = safeReadFillPolicies(activeSession);
+    if (savedName case final name? when name.isNotEmpty) {
+      for (final policy in refreshed) {
+        if (!policy.builtin && policy.name.trim() == name) {
+          controller.updateAutoType(
+            DraftAutoTypeView(
+              enabled: policy.autotypeEnabled,
+              defaultSequence: policy.autotypeSequence,
+              associations: controller.draft.autotype.associations,
+              policyId: policy.id,
+              urlMatchMode: policy.urlMatchMode,
+            ),
+          );
+          break;
+        }
+      }
+    }
+    KStatusToast.show(context, context.l10n.fillPolicySavedToast);
   }
 
   Widget _buildCompactToolbar(AppLocalizations l10n) => WorkspaceEntryToolbar(

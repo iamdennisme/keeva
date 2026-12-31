@@ -11,6 +11,7 @@ import 'package:keeva/pages/workspace_controller.dart';
 import 'package:keeva/pages/workspace_models.dart';
 import 'package:keeva/pages/workspace_totp_list.dart';
 import 'package:keeva/platform/platform_channel.dart';
+import 'package:keeva/src/rust/api/fill_policy.dart';
 import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/totp.dart';
 import 'package:keeva/src/rust/api/ui.dart';
@@ -224,6 +225,11 @@ DraftView _newTotpDraft({required String title, required String username}) =>
         enabled: true,
         defaultSequence: '',
         associations: [],
+      ),
+      inheritedFillPolicy: const InheritedFillPolicyView(
+        effectiveAutotypeEnabled: true,
+        effectiveSequence: '{USERNAME}{TAB}{PASSWORD}{ENTER}',
+        effectiveUrlMatchMode: UrlMatchModeView.domain,
       ),
       dirty: true,
       canUndo: false,

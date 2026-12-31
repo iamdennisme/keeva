@@ -786,7 +786,7 @@ void main() {
     });
 
     testWidgets(
-      'WorkspaceDraftShell hides Auto-Type on Android and shows collapsed on macOS',
+      'WorkspaceDraftShell shows Fill policy on Android without Auto-Type controls and full section on macOS',
       (tester) async {
         final callbacks = DraftFieldCallbacks(
           onApply: (_) => true,
@@ -796,7 +796,7 @@ void main() {
           onRemove: (_) {},
         );
 
-        for (final (platform, shouldShow) in [
+        for (final (platform, isDesktop) in [
           (TargetPlatform.android, false),
           (TargetPlatform.macOS, true),
         ]) {
@@ -855,18 +855,31 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          if (shouldShow) {
-            expect(
-              find.byKey(const Key('workspace-draft-autotype')),
-              findsOneWidget,
-            );
+          expect(
+            find.byKey(const Key('workspace-draft-autotype')),
+            findsOneWidget,
+          );
+          final toggle = find.byKey(const Key('draft-autotype-toggle'));
+          await tester.ensureVisible(toggle);
+          await tester.pumpAndSettle();
+          await tester.tap(toggle);
+          await tester.pumpAndSettle();
+          final picker = find.byKey(const Key('draft-fill-policy-picker'));
+          expect(picker, findsOneWidget);
+          await tester.ensureVisible(picker);
+          await tester.pumpAndSettle();
+          await tester.tap(picker);
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('draft-fill-policy-custom')));
+          await tester.pumpAndSettle();
+          if (isDesktop) {
             expect(
               find.byKey(const Key('draft-autotype-enabled')),
-              findsNothing,
+              findsOneWidget,
             );
           } else {
             expect(
-              find.byKey(const Key('workspace-draft-autotype')),
+              find.byKey(const Key('draft-autotype-enabled')),
               findsNothing,
             );
           }
