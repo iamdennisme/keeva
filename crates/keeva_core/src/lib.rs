@@ -86,8 +86,13 @@ pub use diagnostics::{
 pub use kdbx::writer::vault_settings::{
     format_history_count, format_history_size_mib, parse_history_count, parse_history_size_mib,
 };
-pub use kdbx::{KdfKind, inspect_kdf};
-pub use kdbx::{MAX_DATABASE_BYTES, MAX_PASSWORD_BYTES, ReadError, inspect_header, read};
+pub use kdbx::{
+    InnerCipherKind, KdbxVersion, KdfKind, KdfUpgradePolicy, MAX_DATABASE_BYTES,
+    MAX_PASSWORD_BYTES, MIGRATION_STEPS, MigratedVault, MigrationError, MigrationOptions,
+    MigrationReport, MigrationStepRecord, MigrationStepSpec, ReadError, VersionCapability,
+    classify_version, inspect_header, inspect_kdf, inspect_version, migrate_with_password,
+    plan_steps, plan_steps_in, read,
+};
 pub use keeva_platform::{
     BiometricMethod, ClipboardClearResult, CloseScope, CreatedFile, Effect, FileError,
     FileIdentity, FileRead, FileSelection, GlobalHotkey, HOTKEY_MOD_ALT, HOTKEY_MOD_CTRL,
@@ -127,10 +132,11 @@ pub use session::{
     AUTO_QUICK_POST_BUSY_COOLDOWN_MS, ClipboardCopyInfo, ClipboardField, ClipboardSource, Core,
     CreateDestination, CreateKeyFileMode, CreateValidationError, CreatedKeyFileState,
     DEFAULT_CLIPBOARD_MS, DROPBOX_WEB_AUTH_TIMEOUT_MS, DropboxAppKeyBlockReason, Event,
-    HttpTaskSpec, LockReason, OAUTH_WEB_AUTH_TIMEOUT_MS, OAuthClientIdBlockReason, OpenError,
-    QuickUnlockError, RelocateError, RelocateOutcome, RelocateTransaction, RemoteSubmitError,
-    RemoteSubmitKind, RemoteSubmitNavigation, RemoteSubmitOutcome, Reply, SettingsProjection,
-    UnlockPresentation, WindowVisibility, app_data_dir_from_support, remote_error_for_unavailable,
+    HttpTaskSpec, LockReason, MigrationOffer, OAUTH_WEB_AUTH_TIMEOUT_MS, OAuthClientIdBlockReason,
+    OpenError, PreparedMigration, QuickUnlockError, RelocateError, RelocateOutcome,
+    RelocateTransaction, RemoteSubmitError, RemoteSubmitKind, RemoteSubmitNavigation,
+    RemoteSubmitOutcome, Reply, SettingsProjection, UnlockPresentation, WindowVisibility,
+    app_data_dir_from_support, remote_error_for_unavailable, suggested_migrated_file_name,
     validate_create_vault_input,
 };
 pub use session::{DropboxRedirectKind, OAuthRedirectKind};

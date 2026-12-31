@@ -129,6 +129,7 @@ impl Core {
             s.backups.cancel_all(&mut s.tokens, &mut reply);
             s.close.pending = None;
             s.close.termination.reset();
+            self.clear_pending_migration_in(s, &mut reply);
             let refs = self.take_selection(s);
             s.clear_inspected_remote();
             self.release_access_refs(s, refs, &mut reply);

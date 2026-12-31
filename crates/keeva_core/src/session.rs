@@ -27,6 +27,8 @@ pub mod generator;
 mod host;
 mod http;
 pub mod menu;
+mod migrate;
+pub use migrate::{MigrationOffer, PreparedMigration, suggested_migrated_file_name};
 mod oauth_auth;
 pub use oauth_auth::{
     DROPBOX_WEB_AUTH_TIMEOUT_MS, DropboxRedirectKind, OAUTH_WEB_AUTH_TIMEOUT_MS, OAuthRedirectKind,

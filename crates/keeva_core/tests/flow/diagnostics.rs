@@ -52,9 +52,9 @@ fn read_retained_raw(app_dir: &Path) -> String {
     raw
 }
 
-fn kdbx_31_bytes() -> Vec<u8> {
+fn kdbx_unsupported_version_bytes() -> Vec<u8> {
     let mut bytes = synthetic_vault();
-    bytes[8..12].copy_from_slice(&[1, 0, 3, 0]);
+    bytes[8..12].copy_from_slice(&[0, 0, 5, 0]);
     bytes
 }
 
@@ -228,12 +228,13 @@ fn failure_stages_and_retry_correlation_distinguish_all_causes() {
         )))
     );
 
-    // 5. KDBX preflight failures: size, header (not kdbx), version (3.1), KDF params.
-    f.platform.add_file("/syn/v31.kdbx", &kdbx_31_bytes(), true);
+    // 5. KDBX preflight failures: size, header (not kdbx), unsupported version (5.0), KDF params.
+    f.platform
+        .add_file("/syn/v50.kdbx", &kdbx_unsupported_version_bytes(), true);
     f.platform
         .add_file("/syn/kdf.kdbx", &kdbx_excessive_aes_bytes(), true);
     f.select("/syn/not.kdbx");
-    f.select("/syn/v31.kdbx");
+    f.select("/syn/v50.kdbx");
     f.select("/syn/kdf.kdbx");
 
     // Size > MAX_DATABASE_BYTES via injected oversized FileRead.

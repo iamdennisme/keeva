@@ -10,6 +10,6 @@ mod record;
 mod tests;
 mod unlock;
 
-use decode::{AuthenticatedRead, Decoded, take_matching_inspected_remote};
-pub(in crate::session) use decode::{CheckedHeader, CreatedMetadata};
+pub(in crate::session) use decode::{AuthenticatedRead, CheckedHeader, CreatedMetadata};
+use decode::{Decoded, take_matching_inspected_remote};
 use offline::stored_selection;

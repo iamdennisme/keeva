@@ -35,9 +35,15 @@ enum Node {
     Leaf,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AuditMode {
+    Kdbx4,
+    Kdbx3,
+}
+
 /// Returns `(child_node, unique_bit)` where `None` marks repeatable children
 /// and `Some(bit)` assigns a unique bit (0..32) per non-repeatable child tag under `parent`.
-fn child(parent: Node, tag: &[u8]) -> Result<(Node, Option<u8>), CoreError> {
+fn child(parent: Node, tag: &[u8], mode: AuditMode) -> Result<(Node, Option<u8>), CoreError> {
     use Node::*;
     let mapped = match (parent, tag) {
         (Document, b"Meta") => (Meta, Some(0)),
@@ -69,6 +75,7 @@ fn child(parent: Node, tag: &[u8]) -> Result<(Node, Option<u8>), CoreError> {
         (Meta, b"LastSelectedGroup") => (Leaf, Some(24)),
         (Meta, b"LastTopVisibleGroup") => (Leaf, Some(25)),
         (Meta, b"SettingsChanged") => (Leaf, Some(26)),
+        (Meta, b"HeaderHash") if mode == AuditMode::Kdbx3 => (Leaf, Some(27)),
         (Root, b"Group") => (Group, Some(0)),
         (Root, b"DeletedObjects") => (Deleted, Some(1)),
         (Group, b"Group") => (Group, None),
@@ -162,6 +169,7 @@ struct Frame {
     history_id: Option<Id>,
     historical: bool,
     has_ref: bool,
+    has_pool_id: bool,
 }
 
 impl Frame {
@@ -178,6 +186,7 @@ impl Frame {
             history_id: None,
             historical,
             has_ref: false,
+            has_pool_id: false,
         }
     }
 }
@@ -190,12 +199,15 @@ struct Index {
     deleted: HashSet<Id>,
     group_refs: HashSet<Id>,
     icon_refs: HashSet<Id>,
+    pool_binaries: HashSet<usize>,
+    binary_refs: HashSet<usize>,
 }
 
 pub(in crate::kdbx) struct Audit {
     stack: Vec<Frame>,
     index: Index,
     binary_count: usize,
+    mode: AuditMode,
     restriction: Option<WriteRestriction>,
 }
 
@@ -205,6 +217,17 @@ impl Audit {
             stack: Vec::new(),
             index: Index::default(),
             binary_count,
+            mode: AuditMode::Kdbx4,
+            restriction: None,
+        }
+    }
+
+    pub(in crate::kdbx) fn new_kdbx3() -> Self {
+        Self {
+            stack: Vec::new(),
+            index: Index::default(),
+            binary_count: 0,
+            mode: AuditMode::Kdbx3,
             restriction: None,
         }
     }
@@ -225,7 +248,7 @@ impl Audit {
             return;
         }
         let (node, historical) = if let Some(parent) = self.stack.last_mut() {
-            let Ok((node, unique_bit)) = child(parent.node, tag) else {
+            let Ok((node, unique_bit)) = child(parent.node, tag, self.mode) else {
                 self.restriction(UNMODELED);
                 return;
             };
@@ -261,7 +284,9 @@ impl Audit {
             _ => Capture::None,
         };
         self.stack.push(Frame::new(node, capture, historical));
-        if (node == Node::History && historical) || node == Node::PoolBinary {
+        if (node == Node::History && historical)
+            || (node == Node::PoolBinary && self.mode == AuditMode::Kdbx4)
+        {
             self.restriction(REFERENCES);
         }
     }
@@ -274,14 +299,35 @@ impl Audit {
             return;
         };
         match (frame.node, attribute.key.as_ref().as_bytes()) {
-            (Node::StringValue, b"Protected")
-            | (Node::PoolBinary, b"ID" | b"Compressed" | b"Protected") => {}
-            (Node::BinaryValue, b"Ref") => {
-                frame.has_ref = attribute
+            (Node::StringValue, b"Protected") => {}
+            (Node::PoolBinary, b"ID") if self.mode == AuditMode::Kdbx3 => {
+                match attribute
                     .normalized_value(XmlVersion::Implicit1_0)
                     .ok()
                     .and_then(|value| value.parse::<usize>().ok())
-                    .is_some_and(|value| value < self.binary_count);
+                {
+                    Some(id) if self.index.pool_binaries.insert(id) => {
+                        frame.has_pool_id = true;
+                    }
+                    _ => self.restriction(REFERENCES),
+                }
+            }
+            (Node::PoolBinary, b"ID" | b"Compressed" | b"Protected") => {}
+            (Node::BinaryValue, b"Ref") => {
+                let parsed = attribute
+                    .normalized_value(XmlVersion::Implicit1_0)
+                    .ok()
+                    .and_then(|value| value.parse::<usize>().ok());
+                match (self.mode, parsed) {
+                    (AuditMode::Kdbx4, Some(value)) => {
+                        frame.has_ref = value < self.binary_count;
+                    }
+                    (AuditMode::Kdbx3, Some(value)) => {
+                        self.index.binary_refs.insert(value);
+                        frame.has_ref = true;
+                    }
+                    (_, None) => frame.has_ref = false,
+                }
             }
             _ => self.restriction(UNMODELED),
         }
@@ -429,12 +475,17 @@ impl Audit {
         if frame.node == Node::BinaryValue && !frame.has_ref {
             return Err(REFERENCES);
         }
+        if frame.node == Node::PoolBinary && self.mode == AuditMode::Kdbx3 && !frame.has_pool_id {
+            return Err(REFERENCES);
+        }
         Ok(())
     }
 
     pub(in crate::kdbx) fn finish(mut self) -> Option<WriteRestriction> {
         if !self.index.group_refs.is_subset(&self.index.groups)
             || !self.index.icon_refs.is_subset(&self.index.icons)
+            || (self.mode == AuditMode::Kdbx3
+                && !self.index.binary_refs.is_subset(&self.index.pool_binaries))
         {
             self.restriction(REFERENCES);
         }

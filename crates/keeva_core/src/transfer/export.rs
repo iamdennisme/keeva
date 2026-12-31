@@ -6,7 +6,9 @@ use keepass::{
 use zeroize::Zeroizing;
 
 use crate::kdbx::{
-    check_database_limits, save_kdbx4_limited_bytes,
+    KdbxVersion, KdfUpgradePolicy, MigrationError, MigrationOptions, check_database_limits,
+    migrate::migrate_with_factors,
+    save_kdbx4_limited_bytes,
     writer::{WriteError, WriteRestriction},
 };
 
@@ -293,6 +295,30 @@ pub fn export_kdbx4_with_certified_source(
     if let Some(raw) = certified_ciphertext {
         if db.config.version == DatabaseVersion::KDB4(1) && is_kdbx_magic(raw) {
             return Ok(Zeroizing::new(raw.to_vec()));
+        }
+        if db.config.version == DatabaseVersion::KDB4(0) {
+            let options = MigrationOptions {
+                target: KdbxVersion::LATEST,
+                kdf_policy: KdfUpgradePolicy::KeepExisting,
+            };
+            let migrated = migrate_with_factors(raw, digest, canonical_keyfile, None, &options)
+                .map_err(|err| match err {
+                    MigrationError::TooLarge => TransferError::TooLarge,
+                    MigrationError::WrongPassword => TransferError::WrongPassword,
+                    MigrationError::InvalidKeyFile => TransferError::InvalidKeyFile,
+                    MigrationError::ResourceLimit => TransferError::ResourceLimit,
+                    MigrationError::Corrupted | MigrationError::NotKdbx => TransferError::Corrupted,
+                    MigrationError::UnsupportedSource(_)
+                    | MigrationError::UnsupportedTarget(_)
+                    | MigrationError::AlreadyAtOrAboveTarget { .. }
+                    | MigrationError::UnmodeledData
+                    | MigrationError::AmbiguousKeys
+                    | MigrationError::UnresolvedReferences => TransferError::UnsupportedVersion,
+                    MigrationError::PasswordTooLong
+                    | MigrationError::Encode
+                    | MigrationError::Verification => TransferError::EncodeFailed,
+                })?;
+            return Ok(migrated.bytes);
         }
         crate::kdbx::writer::CertifiedSource::open_cached(raw, digest, canonical_keyfile, None)
             .map_err(|err| match err {

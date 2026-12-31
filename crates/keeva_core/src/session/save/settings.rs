@@ -12,6 +12,9 @@ pub struct LibrarySettings {
     pub history_max_items: Option<i64>,
     pub history_max_size: Option<i64>,
     pub recycle_enabled: bool,
+    pub kdbx_version: crate::KdbxVersion,
+    pub upgrade_target: Option<crate::KdbxVersion>,
+    pub kdf_kind: crate::KdfKind,
     pub pending_settings_readback: Option<Token>,
     pub pending_credentials_readback: Option<Token>,
 }
@@ -128,6 +131,16 @@ impl Core {
                 _ => (None, None),
             };
             let meta = &vault.database.meta;
+            let capability = crate::classify_version(&vault.database.config.version);
+            let kdbx_version = capability
+                .source_version()
+                .unwrap_or(crate::KdbxVersion::LATEST);
+            let upgrade_target = capability.upgrade_target();
+            let kdf_kind = match vault.database.config.kdf_config {
+                keepass::config::KdfConfig::Aes { .. } => crate::KdfKind::AesKdf,
+                keepass::config::KdfConfig::Argon2 { .. } => crate::KdfKind::Argon2d,
+                _ => crate::KdfKind::Argon2id,
+            };
             Ok(LibrarySettings {
                 name: meta.database_name.clone(),
                 history_enabled: meta.history_max_items != Some(0)
@@ -135,6 +148,9 @@ impl Core {
                 history_max_items: meta.history_max_items.map(|value| value as i64),
                 history_max_size: meta.history_max_size.map(|value| value as i64),
                 recycle_enabled: meta.recyclebin_enabled != Some(false),
+                kdbx_version,
+                upgrade_target,
+                kdf_kind,
                 pending_settings_readback,
                 pending_credentials_readback,
             })

@@ -104,7 +104,7 @@ impl Core {
             .is_some_and(|v| self.quick_unlock_enabled_for_target(s, v, true))
     }
 
-    pub(super) fn project_access(&self, s: &State) -> AccessView {
+    pub(in crate::session) fn project_access(&self, s: &State) -> AccessView {
         let visible_target = self.visible_target(s);
         let mut target = visible_target.map(|v| self.vault_summary(v));
         if let Some(t) = &mut target {
@@ -153,6 +153,7 @@ impl Core {
             actions,
             recovery,
             issue: s.access.issue.clone(),
+            pending_migration: s.access.pending_migration.as_ref().map(|m| m.to_offer()),
             auto_quick_unlock_ready,
         }
     }

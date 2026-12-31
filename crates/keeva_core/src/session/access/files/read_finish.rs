@@ -436,6 +436,29 @@ impl Core {
                     }
                 }
                 Ok(Decoded::Header { .. }) => unreachable!("header handled off-lock"),
+                Ok(Decoded::Migratable {
+                    source_version,
+                    target_version,
+                    identity,
+                    bytes,
+                }) => {
+                    self.clear_pending_migration_in(s, reply);
+                    let id = s.token();
+                    s.access.pending_migration =
+                        Some(super::super::super::migrate::PendingMigration {
+                            id,
+                            file_name: selected.display_name.clone(),
+                            source_identity: identity,
+                            source_version,
+                            target_version,
+                            source_kdf: Some(crate::KdfKind::AesKdf),
+                            source_bytes: bytes,
+                            key_file: None,
+                            key_file_canonical: None,
+                        });
+                    s.access.issue = None;
+                    reply.events.push(Event::AccessChanged);
+                }
                 Ok(Decoded::NeedKey { file, task }) => {
                     self.queue_unlock_key_file(s, &job, file, task, reply);
                 }

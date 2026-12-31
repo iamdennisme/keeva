@@ -45,6 +45,12 @@ pub(super) enum Decoded {
         remote_version: Option<RemoteVersion>,
         remote_bytes: Option<(Option<bool>, Zeroizing<Vec<u8>>)>,
     },
+    Migratable {
+        source_version: crate::KdbxVersion,
+        target_version: crate::KdbxVersion,
+        identity: Option<FileIdentity>,
+        bytes: Zeroizing<Vec<u8>>,
+    },
     NeedKey {
         file: FileSelection,
         task: Task,
@@ -52,16 +58,16 @@ pub(super) enum Decoded {
     Unlocked(AuthenticatedRead),
 }
 
-pub(super) struct AuthenticatedRead {
-    pub(super) ciphertext: Zeroizing<Vec<u8>>,
-    pub(super) database: Box<Database>,
-    pub(super) digest: Zeroizing<[u8; 32]>,
-    pub(super) key_file: Option<Zeroizing<String>>,
-    pub(super) quick: bool,
-    pub(super) draft_auth: Option<draft::Authenticated>,
-    pub(super) writable: Option<bool>,
-    pub(super) remote_version: Option<RemoteVersion>,
-    pub(super) mode: SourceMode,
+pub(in crate::session) struct AuthenticatedRead {
+    pub(in crate::session) ciphertext: Zeroizing<Vec<u8>>,
+    pub(in crate::session) database: Box<Database>,
+    pub(in crate::session) digest: Zeroizing<[u8; 32]>,
+    pub(in crate::session) key_file: Option<Zeroizing<String>>,
+    pub(in crate::session) quick: bool,
+    pub(in crate::session) draft_auth: Option<draft::Authenticated>,
+    pub(in crate::session) writable: Option<bool>,
+    pub(in crate::session) remote_version: Option<RemoteVersion>,
+    pub(in crate::session) mode: SourceMode,
 }
 
 impl Task {
@@ -246,7 +252,7 @@ fn inspect_preflight(
     remote_version: Option<RemoteVersion>,
     mode: SourceMode,
 ) -> Result<Decoded, OpenError> {
-    let minor = kdbx::inspect_header(&bytes).map_err(|err| {
+    let capability = kdbx::inspect_version(&bytes).map_err(|err| {
         let stage = if err == ReadError::UnsupportedVersion {
             DiagnosticStage::PreflightVersion
         } else {
@@ -254,6 +260,37 @@ fn inspect_preflight(
         };
         record_preflight_error(ctx, stage, None, err)
     })?;
+    let minor = match capability {
+        kdbx::VersionCapability::Native { version, .. } => version.minor,
+        kdbx::VersionCapability::MigrateOnly { version, target }
+            if mode_inspect == Inspect::Open =>
+        {
+            kdbx::preflight_kdbx3(&bytes).map_err(|err| {
+                let stage = if err == ReadError::ResourceLimit {
+                    DiagnosticStage::PreflightKdf
+                } else {
+                    DiagnosticStage::PreflightHeader
+                };
+                record_preflight_error(ctx, stage, None, err)
+            })?;
+            return Ok(Decoded::Migratable {
+                source_version: version,
+                target_version: target,
+                identity,
+                bytes,
+            });
+        }
+        kdbx::VersionCapability::MigrateOnly { .. }
+        | kdbx::VersionCapability::TooOld(_)
+        | kdbx::VersionCapability::TooNew(_) => {
+            return Err(record_preflight_error(
+                ctx,
+                DiagnosticStage::PreflightVersion,
+                None,
+                ReadError::UnsupportedVersion,
+            ));
+        }
+    };
     let kdf = kdbx::inspect_kdf(&bytes).map_err(|err| {
         record_preflight_error(ctx, DiagnosticStage::PreflightKdf, Some(minor), err)
     })?;

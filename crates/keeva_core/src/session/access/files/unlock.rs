@@ -343,7 +343,7 @@ impl Core {
         self.apply_unlock_recent_and_enrollment(s, quick, mode, recent_outcome, reply);
     }
 
-    fn build_unlocked_session(
+    pub(in crate::session) fn build_unlocked_session(
         s: &mut State,
         unlocked: AuthenticatedRead,
         workspace: String,

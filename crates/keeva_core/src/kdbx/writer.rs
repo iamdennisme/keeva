@@ -174,7 +174,7 @@ fn read_certified(
     read_certified_cached(encrypted, key, cached).map(|(database, _)| database)
 }
 
-fn read_certified_cached(
+pub(super) fn read_certified_cached(
     encrypted: &[u8],
     key: DatabaseKey,
     cached: Option<&Kdbx4TransformedKey>,

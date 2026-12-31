@@ -40,6 +40,15 @@ pub(super) fn assess(data: &[u8], certify: bool) -> Result<Assessment, CoreError
     })
 }
 
+pub(super) fn assess_xml_kdbx3(xml: &[u8]) -> Result<Assessment, CoreError> {
+    let xml = xml.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(xml);
+    let mut audit = Audit::new_kdbx3();
+    xml_stats(xml, Some(&mut audit))?;
+    Ok(Assessment {
+        restriction: audit.finish(),
+    })
+}
+
 fn inner_parts(data: &[u8]) -> Result<(&[u8], usize, usize), CoreError> {
     if data.len() > MAX_PAYLOAD_BYTES {
         return Err(CoreError::ResourceLimit);

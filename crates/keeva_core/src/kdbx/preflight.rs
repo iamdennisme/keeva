@@ -43,6 +43,14 @@ impl<'a> Cursor<'a> {
         Ok(self.take(1)?[0])
     }
 
+    fn u16(&mut self) -> Result<u16, CoreError> {
+        Ok(u16::from_le_bytes(
+            self.take(2)?
+                .try_into()
+                .map_err(|_| CoreError::InvalidDatabase)?,
+        ))
+    }
+
     fn u32(&mut self) -> Result<u32, CoreError> {
         Ok(u32::from_le_bytes(
             self.take(4)?
@@ -181,6 +189,83 @@ fn kdf_kind(data: &[u8]) -> Result<KdfKind, CoreError> {
         return Err(CoreError::UnsupportedFormat);
     }
     Ok(kind)
+}
+
+/// Called only after the KDBX 3.0/3.1 signature/version check. All slices are borrowed.
+pub(super) fn check_kdbx3(data: &[u8]) -> Result<(), CoreError> {
+    let mut cursor = Cursor(data.get(12..).ok_or(CoreError::InvalidDatabase)?);
+    let mut seen = [false; 256];
+    for _ in 0..MAX_HEADER_FIELDS {
+        let kind = cursor.byte()?;
+        let length = usize::from(cursor.u16()?);
+        let consumed = data.len() - cursor.0.len();
+        if consumed > MAX_HEADER_BYTES || length > MAX_HEADER_BYTES - consumed {
+            return Err(CoreError::ResourceLimit);
+        }
+        let value = cursor.take(length)?;
+        if kind != 1 && seen[kind as usize] {
+            return Err(CoreError::InvalidDatabase);
+        }
+        seen[kind as usize] = true;
+        match kind {
+            0 => {
+                if ![2, 3, 4, 5, 6, 7, 8, 9, 10].iter().all(|id| seen[*id]) {
+                    return Err(CoreError::InvalidDatabase);
+                }
+                return Ok(());
+            }
+            1 => {} // bounded comment; strict lossless check rejects it separately
+            2 if value.len() == 16 => {}
+            3 if value.len() == 4 => {
+                let comp =
+                    u32::from_le_bytes(value.try_into().map_err(|_| CoreError::InvalidDatabase)?);
+                if !matches!(comp, 0 | 1) {
+                    return Err(CoreError::UnsupportedFormat);
+                }
+            }
+            4 if value.len() == 32 => {}
+            5 if value.len() == 32 => {}
+            6 if value.len() == 8 => {
+                let rounds =
+                    u64::from_le_bytes(value.try_into().map_err(|_| CoreError::InvalidDatabase)?);
+                if rounds == 0 {
+                    return Err(CoreError::InvalidDatabase);
+                }
+                if rounds > MAX_AES_ROUNDS {
+                    return Err(CoreError::ResourceLimit);
+                }
+            }
+            7 if matches!(value.len(), 12 | 16) => {}
+            8 if value.len() <= 64 => {}
+            9 if value.len() == 32 => {}
+            10 if value.len() == 4 => {
+                let stream_id =
+                    u32::from_le_bytes(value.try_into().map_err(|_| CoreError::InvalidDatabase)?);
+                if !matches!(stream_id, 0 | 2 | 3) {
+                    return Err(CoreError::UnsupportedFormat);
+                }
+            }
+            2..=10 => return Err(CoreError::InvalidDatabase),
+            _ => return Err(CoreError::UnsupportedFormat),
+        }
+    }
+    Err(CoreError::ResourceLimit)
+}
+
+/// Checks KDBX 3.x outer header fields for strict lossless migration (rejects unmodeled comments).
+pub(super) fn check_kdbx3_header_lossless(data: &[u8]) -> Result<(), CoreError> {
+    let mut cursor = Cursor(data.get(12..).ok_or(CoreError::InvalidDatabase)?);
+    for _ in 0..MAX_HEADER_FIELDS {
+        let kind = cursor.byte()?;
+        let length = usize::from(cursor.u16()?);
+        let _ = cursor.take(length)?;
+        match kind {
+            0 => return Ok(()),
+            1 => return Err(CoreError::UnsupportedFormat),
+            _ => {}
+        }
+    }
+    Err(CoreError::ResourceLimit)
 }
 
 /// Called only after the KDBX 4.0/4.1 signature/version check. All slices are borrowed.

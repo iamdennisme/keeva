@@ -3,9 +3,18 @@
 
 mod keyfile;
 pub(crate) use keyfile::{GeneratedKeyFile, MAX_KEYFILE_BYTES};
+pub(crate) mod migrate;
 mod payload;
 mod preflight;
+pub(crate) mod version;
 pub(crate) mod writer;
+
+pub use migrate::{
+    InnerCipherKind, KdfUpgradePolicy, MIGRATION_STEPS, MigratedVault, MigrationError,
+    MigrationOptions, MigrationReport, MigrationStepRecord, MigrationStepSpec,
+    migrate_with_password, plan_steps, plan_steps_in,
+};
+pub use version::{KdbxVersion, VersionCapability, classify_version, inspect_version};
 
 use std::sync::Mutex;
 
@@ -302,6 +311,11 @@ pub enum KdfKind {
 pub fn inspect_kdf(bytes: &[u8]) -> Result<KdfKind, ReadError> {
     inspect_header(bytes)?;
     preflight::inspect_kind(bytes).map_err(Into::into)
+}
+
+/// Preflight-checks KDBX 3.0/3.1 outer header bounds before accepting a migration offer.
+pub(crate) fn preflight_kdbx3(bytes: &[u8]) -> Result<(), ReadError> {
+    preflight::check_kdbx3(bytes).map_err(Into::into)
 }
 
 /// 只检查格式头（不解密），返回 KDBX 4 的次版本号（0 或 1）。

@@ -139,5 +139,6 @@ pub struct AccessView {
     pub actions: Vec<AccessAction>,
     pub recovery: Option<AccessRecovery>,
     pub issue: Option<AccessIssue>,
+    pub pending_migration: Option<crate::session::MigrationOffer>,
     pub auto_quick_unlock_ready: bool,
 }

@@ -2,7 +2,7 @@
 use super::*;
 use crate::remote::{RemoteVersion, SourceMode, SourceRead, SourceSelection, VaultSource};
 mod files;
-pub(super) use files::{CheckedHeader, CreatedMetadata};
+pub(super) use files::{AuthenticatedRead, CheckedHeader, CreatedMetadata};
 mod lifecycle;
 mod selection;
 mod state;
