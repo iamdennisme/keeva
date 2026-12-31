@@ -22,9 +22,9 @@ use support::{FakePlatform, Fixture, PASSWORD, SENTINEL, drive, entries, run_eff
 #[test]
 fn extension_pairs_unlocks_and_releases_one_field_once() {
     let mut fixture = Fixture::new();
-    let library = fixture.open("/syn/a.kdbx");
     fixture.run(fixture.core.autofill_set_enabled(true));
     assert!(fixture.core.autofill_view().listening);
+    let mut library: Option<String> = None;
     let connection = fixture.platform.connect("ipc.sock").unwrap();
     fixture.run(fixture.core.autofill_local_event(
         LocalIpcEvent::Connected {
@@ -46,7 +46,9 @@ fn extension_pairs_unlocks_and_releases_one_field_once() {
     let mut completed = false;
     for line in BufReader::new(child.stdout.take().unwrap()).lines() {
         let message: Value = serde_json::from_str(&line.unwrap()).unwrap();
-        let reply = match message["op"].as_str().unwrap() {
+        let op = message["op"].as_str().unwrap();
+        let is_approve = op == "approve";
+        let reply = match op {
             "packet" => fixture.core.autofill_local_event(
                 LocalIpcEvent::Message {
                     connection_id: connection.clone(),
@@ -73,9 +75,13 @@ fn extension_pairs_unlocks_and_releases_one_field_once() {
             .iter()
             .any(|effect| matches!(effect, Effect::ActivateWindow));
         fixture.run(reply);
+        if is_approve {
+            library = Some(fixture.open("/syn/a.kdbx"));
+            assert!(fixture.core.autofill_view().listening);
+        }
         if activate && fixture.core.autofill_view().pairing.is_none() {
             assert_eq!(fixture.core.access_view().phase, AccessPhase::Locked);
-            fixture.unlock(&library, PASSWORD);
+            fixture.unlock(library.as_deref().expect("opened vault"), PASSWORD);
             assert_eq!(fixture.core.access_view().phase, AccessPhase::Unlocked);
         }
         let frames: Vec<Value> = fixture

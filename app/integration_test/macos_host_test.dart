@@ -62,7 +62,7 @@ void main() {
     final initial = vault.settingsProjection();
     addTearDown(() async {
       await vault.setColorStyle(style: initial.colorStyle);
-      await vault.setIdleTimeout(timeout: initial.idleTimeout);
+      await vault.setAppearanceMode(mode: initial.appearanceMode);
     });
 
     final host = EffectHost(
@@ -104,11 +104,11 @@ void main() {
     final nextStyle = initial.colorStyle == vault.ColorStyleView.violet
         ? vault.ColorStyleView.ocean
         : vault.ColorStyleView.violet;
-    final nextTimeout = initial.idleTimeout == vault.IdleTimeoutView.oneMinute
-        ? vault.IdleTimeoutView.fiveMinutes
-        : vault.IdleTimeoutView.oneMinute;
+    final nextMode = initial.appearanceMode == vault.AppearanceModeView.dark
+        ? vault.AppearanceModeView.light
+        : vault.AppearanceModeView.dark;
     expect(await vault.setColorStyle(style: nextStyle), isTrue);
-    expect(await vault.setIdleTimeout(timeout: nextTimeout), isTrue);
+    expect(await vault.setAppearanceMode(mode: nextMode), isTrue);
     await settle(t);
 
     expect(settingsCount, greaterThanOrEqualTo(2));

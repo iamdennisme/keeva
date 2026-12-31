@@ -53,6 +53,7 @@ void main() {
     final initialSettings = vault.settingsProjection();
     addTearDown(() async {
       await vault.setColorStyle(style: initialSettings.colorStyle);
+      await vault.setAppearanceMode(mode: initialSettings.appearanceMode);
       await vault.setIdleTimeout(timeout: initialSettings.idleTimeout);
     });
 
@@ -132,16 +133,44 @@ void main() {
     final nextStyle = initialSettings.colorStyle == vault.ColorStyleView.emerald
         ? vault.ColorStyleView.violet
         : vault.ColorStyleView.emerald;
+    final nextMode =
+        initialSettings.appearanceMode == vault.AppearanceModeView.dark
+        ? vault.AppearanceModeView.light
+        : vault.AppearanceModeView.dark;
     final nextTimeout =
         initialSettings.idleTimeout == vault.IdleTimeoutView.fifteenMinutes
         ? vault.IdleTimeoutView.fiveMinutes
         : vault.IdleTimeoutView.fifteenMinutes;
     expect(await vault.setColorStyle(style: nextStyle), isTrue);
-    expect(await vault.setIdleTimeout(timeout: nextTimeout), isTrue);
+    expect(await vault.setAppearanceMode(mode: nextMode), isTrue);
     await settle(t);
     final updated = vault.settingsProjection();
     expect(updated.colorStyle, nextStyle);
-    expect(updated.idleTimeout, nextTimeout);
+    expect(updated.appearanceMode, nextMode);
+
+    final view = access.accessView();
+    final sensitiveLocked =
+        view.phase != access.AccessPhase.unlocked &&
+        (view.phase == access.AccessPhase.locked ||
+            view.phase == access.AccessPhase.unlocking ||
+            view.phase == access.AccessPhase.checking ||
+            view.phase == access.AccessPhase.restoring ||
+            view.target != null ||
+            view.recent.isNotEmpty);
+    final idleUpdated = await vault.setIdleTimeout(timeout: nextTimeout);
+    expect(idleUpdated, !sensitiveLocked);
+    if (!sensitiveLocked) {
+      expect(vault.settingsProjection().idleTimeout, nextTimeout);
+      expect(
+        await vault.setIdleTimeout(timeout: initialSettings.idleTimeout),
+        isTrue,
+      );
+    } else {
+      expect(
+        vault.settingsProjection().idleTimeout,
+        initialSettings.idleTimeout,
+      );
+    }
 
     // 7. Restore initial preferences and confirm idempotent lock call when not unlocked.
     expect(
@@ -149,7 +178,7 @@ void main() {
       isTrue,
     );
     expect(
-      await vault.setIdleTimeout(timeout: initialSettings.idleTimeout),
+      await vault.setAppearanceMode(mode: initialSettings.appearanceMode),
       isTrue,
     );
     if (access.accessView().phase == access.AccessPhase.unlocked) {
