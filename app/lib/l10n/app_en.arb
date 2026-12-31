@@ -2199,17 +2199,15 @@
   "autotypeErrUnsupported": "Global Auto-Type is not supported in this desktop session.",
   "autotypeErrFailed": "Auto-Type failed. Please try again.",
   "autotypeSectionTitle": "Global Auto-Type",
-  "autotypeEnableTitle": "Enable global Auto-Type",
-  "autotypeEnableSubtitle": "Press the hotkey while unlocked to type credentials into the active window",
+  "autotypeEnableTitle": "Enable Auto-Type",
   "autotypeRecordHotkeyRequired": "Record a global hotkey before enabling Auto-Type.",
-  "autotypeHotkeyTitle": "Global hotkey",
+  "autotypeHotkeyTitle": "Shortcut",
   "autotypeHotkeyUnset": "Not set",
   "autotypeHotkeyRecording": "Press a key combination with a modifier (Esc to cancel)",
   "autotypeHotkeyInvalid": "Use at least one modifier key (Ctrl, Alt, Shift, or Command/Super) with a letter, digit, space, backquote, or F1–F12.",
   "autotypeHotkeyRecordAction": "Record",
   "autotypeHotkeyClearAction": "Clear",
-  "autotypeAlwaysConfirmTitle": "Always ask before typing",
-  "autotypeAlwaysConfirmSubtitle": "Show the target window and entry preview before sending keystrokes",
+  "autotypeAlwaysConfirmTitle": "Ask before typing",
   "autotypePermissionRequiredBody": "Grant Accessibility permission in System Settings so Keeva can type into other apps.",
   "autotypePermissionRequiredBodyMac": "Grant Accessibility permission in System Settings → Privacy & Security → Accessibility. If Keeva is already enabled after an update, select it, click \"-\" to remove it, then click \"+\" to add it again.",
   "autotypeRefreshCapabilityAction": "Refresh",
@@ -2219,14 +2217,15 @@
   "autotypeDraftEnableTitle": "Enable Auto-Type for this entry",
   "autotypeDraftSequenceLabel": "Default sequence",
   "autotypeDraftAssociationsTitle": "Window title associations",
-  "autotypeDraftAddAssociation": "Add rule",
-  "autotypeDraftNoAssociations": "No window associations configured",
-  "autotypeDraftWindowLabel": "Window title pattern",
+  "autotypeDraftAddAssociation": "Add",
+  "autotypeDraftNoAssociations": "Not set",
+  "autotypeDraftWindowLabel": "Window title",
   "autotypeDraftWindowHint": "e.g. *GitHub* or *Sign in*",
-  "autotypeDraftOverrideSequenceLabel": "Custom sequence (optional)",
+  "autotypeDraftOverrideSequenceLabel": "Sequence (optional)",
   "autotypeDraftUseDefaultSequence": "Uses default sequence",
   "autotypeDraftRemoveAssociationA11y": "Remove association rule",
-  "autotypeDraftSummaryDisabled": "Disabled",
+  "autotypeClearSequenceAction": "Clear sequence",
+  "autotypeDraftSummaryDisabled": "Auto-Type off",
   "autotypeRememberWindowTitle": "Remember this window",
   "autotypeRememberWindowSubtitle": "Match this entry automatically next time ({pattern})",
   "@autotypeRememberWindowSubtitle": {
@@ -2298,18 +2297,8 @@
   "remoteDeleteConfirmBackupAffected": "Backups for these vaults will stop (the vaults and existing backup files stay untouched):",
   "fillPolicySectionTitle": "Fill policies",
   "fillPolicySingleTitle": "Fill policy",
-  "fillPolicyAddAction": "New policy",
-  "fillPolicyEditAction": "Edit",
+  "fillPolicyAddAction": "New",
   "fillPolicyDeleteAction": "Delete",
-  "fillPolicyDuplicateAction": "Duplicate as custom",
-  "fillPolicyDuplicateName": "{name} copy",
-  "@fillPolicyDuplicateName": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "fillPolicySaveAsPolicyAction": "Save as policy",
   "fillPolicyGroupMenuAction": "Fill policy…",
   "fillPolicyBuiltinGroupTitle": "Built-in presets",
@@ -2322,8 +2311,7 @@
     }
   },
   "fillPolicyCustomGroupTitle": "Custom policies",
-  "fillPolicyEmptyCustomTitle": "No custom policies",
-  "fillPolicyEmptyCustom": "Share URL match modes and Auto-Type rules across groups and entries.",
+  "fillPolicyEmptyCustom": "Reuse across groups and entries",
   "fillPolicyLockedNote": "Unlock a vault to manage its fill policies.",
   "fillPolicyReadOnlyNote": "This vault is read-only. Policies cannot be edited.",
   "fillPolicyBuiltinStandard": "Standard login",
@@ -2332,7 +2320,14 @@
   "fillPolicyBuiltinExactHost": "Exact host",
   "fillPolicyBuiltinFullUrl": "Full URL",
   "fillPolicyBuiltinAutoTypeDisabled": "Auto-Type disabled",
-  "fillPolicyDefaultSequenceLabel": "Default sequence",
+  "fillPolicyUrlMatchTag": "URL: {mode}",
+  "@fillPolicyUrlMatchTag": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
   "fillPolicyUrlModeLabel": "URL match mode",
   "fillPolicyUrlModeInherit": "Inherit group",
   "fillPolicyUrlModeDomain": "Domain",
@@ -2350,20 +2345,49 @@
   "fillPolicyNameHint": "e.g. Corp SSO",
   "fillPolicyAutoTypeToggle": "Enable Auto-Type",
   "fillPolicySequenceLabel": "Auto-Type sequence",
-  "fillPolicyImpactNotice": "Saving updates this policy in place and syncs {groups} group(s) and {entries} entry(ies).",
+  "fillPolicyImpactNotice": "Saving will update {target}.",
   "@fillPolicyImpactNotice": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "fillPolicyDeleteNamedTitle": "Delete \"{name}\"?",
+  "@fillPolicyDeleteNamedTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fillPolicyDeleteBodyUnused": "This cannot be undone.",
+  "fillPolicyDeleteBodyBound": "Used by {target}. Their current rules will be kept as custom settings.",
+  "@fillPolicyDeleteBodyBound": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "fillPolicyTargetGroupsOnly": "{groups} group(s)",
+  "@fillPolicyTargetGroupsOnly": {
     "placeholders": {
       "groups": {
         "type": "int"
-      },
+      }
+    }
+  },
+  "fillPolicyTargetEntriesOnly": "{entries} entry(ies)",
+  "@fillPolicyTargetEntriesOnly": {
+    "placeholders": {
       "entries": {
         "type": "int"
       }
     }
   },
-  "fillPolicyDeleteTitle": "Delete policy?",
-  "fillPolicyDeleteBody": "This policy is bound to {groups} group(s) and {entries} entry(ies). Deleting it keeps their current rules as custom overrides.",
-  "@fillPolicyDeleteBody": {
+  "fillPolicyTargetGroupsAndEntries": "{groups} group(s) and {entries} entry(ies)",
+  "@fillPolicyTargetGroupsAndEntries": {
     "placeholders": {
       "groups": {
         "type": "int"
@@ -2379,8 +2403,8 @@
   "fillPolicyGroupAssignmentLabel": "Policy",
   "fillPolicyInheritGroup": "Inherit group",
   "fillPolicyInheritParent": "Inherit parent group",
+  "fillPolicyFollowDefault": "Default",
   "fillPolicyCustomOption": "Custom",
-  "fillPolicyInheritNoneLabel": "Default rule",
   "fillPolicyInheritFromGroupLabel": "Inherited from {group}",
   "@fillPolicyInheritFromGroupLabel": {
     "placeholders": {
@@ -2389,7 +2413,16 @@
       }
     }
   },
-  "fillPolicyPolicyPreviewLabel": "Selected rule",
+  "fillPolicyPolicyPreviewLabel": "Effective rule",
+  "fillPolicyMenuStatusTwoStep": "Two-step",
+  "fillPolicyMenuStatusWithTotp": "With TOTP",
+  "fillPolicyTokenUsername": "Username",
+  "fillPolicyTokenPassword": "Password",
+  "fillPolicyTokenTotp": "TOTP",
+  "fillPolicyTokenTab": "Tab",
+  "fillPolicyTokenEnter": "Enter",
+  "fillPolicyTokenClearField": "Clear",
+  "fillPolicyTokenDelay": "Delay",
   "fillPolicyGroupScopeNote": "{inheriting} entry(ies) inherit this group. {overridden} entry(ies) have custom overrides.",
   "@fillPolicyGroupScopeNote": {
     "placeholders": {

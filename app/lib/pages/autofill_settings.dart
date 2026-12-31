@@ -669,6 +669,7 @@ class _AutofillSettingsState extends State<AutofillSettings>
         ? formatAutoTypeHotkey(hotkey, platform)
         : l10n.autotypeHotkeyUnset;
 
+    final showHotkeyRow = settings.enabled || _recordingHotkey;
     return SettingsSection(
       title: l10n.autotypeSectionTitle,
       child: SettingsRows(
@@ -726,7 +727,6 @@ class _AutofillSettingsState extends State<AutofillSettings>
             key: const Key('autotype-enabled'),
             fill: Colors.transparent,
             title: l10n.autotypeEnableTitle,
-            subtitle: l10n.autotypeEnableSubtitle,
             value: settings.enabled,
             onChanged: busy
                 ? null
@@ -747,71 +747,73 @@ class _AutofillSettingsState extends State<AutofillSettings>
                     );
                   },
           ),
-          SettingsActionRow(
-            key: const Key('autotype-hotkey-row'),
-            title: l10n.autotypeHotkeyTitle,
-            subtitle: hotkeyText,
-            actions: [
-              if (hotkey != null && !_recordingHotkey)
+          if (showHotkeyRow) ...[
+            SettingsActionRow(
+              key: const Key('autotype-hotkey-row'),
+              title: l10n.autotypeHotkeyTitle,
+              subtitle: hotkeyText,
+              actions: [
+                if (hotkey != null && !_recordingHotkey)
+                  KButton(
+                    l10n.autotypeHotkeyClearAction,
+                    key: const Key('autotype-clear-hotkey'),
+                    kind: KButtonKind.secondary,
+                    layout: KButtonLayout.compact,
+                    capsule: true,
+                    onPressed: busy
+                        ? null
+                        : () => unawaited(
+                            _saveAutoType(
+                              enabled: false,
+                              hotkey: null,
+                              alwaysConfirm: settings.alwaysConfirm,
+                            ),
+                          ),
+                  ),
                 KButton(
-                  l10n.autotypeHotkeyClearAction,
-                  key: const Key('autotype-clear-hotkey'),
-                  kind: KButtonKind.secondary,
+                  _recordingHotkey
+                      ? l10n.commonCancel
+                      : l10n.autotypeHotkeyRecordAction,
+                  key: const Key('autotype-record-hotkey'),
+                  kind: _recordingHotkey
+                      ? KButtonKind.secondary
+                      : KButtonKind.tonal,
                   layout: KButtonLayout.compact,
                   capsule: true,
                   onPressed: busy
                       ? null
-                      : () => unawaited(
-                          _saveAutoType(
-                            enabled: false,
-                            hotkey: null,
-                            alwaysConfirm: settings.alwaysConfirm,
-                          ),
-                        ),
+                      : _recordingHotkey
+                      ? _stopRecordingHotkey
+                      : _startRecordingHotkey,
                 ),
-              KButton(
-                _recordingHotkey
-                    ? l10n.commonCancel
-                    : l10n.autotypeHotkeyRecordAction,
-                key: const Key('autotype-record-hotkey'),
-                kind: _recordingHotkey
-                    ? KButtonKind.secondary
-                    : KButtonKind.tonal,
-                layout: KButtonLayout.compact,
-                capsule: true,
-                onPressed: busy
-                    ? null
-                    : _recordingHotkey
-                    ? _stopRecordingHotkey
-                    : _startRecordingHotkey,
-              ),
-            ],
-          ),
-          if (_hotkeyNotice case final notice?)
-            Padding(
-              padding: ui.settingsRowPadding,
-              child: KNotice(
-                key: const Key('autotype-hotkey-notice'),
-                tone: KNoticeTone.warning,
-                body: notice,
-              ),
+              ],
             ),
-          KSwitchRow(
-            key: const Key('autotype-always-confirm'),
-            fill: Colors.transparent,
-            title: l10n.autotypeAlwaysConfirmTitle,
-            subtitle: l10n.autotypeAlwaysConfirmSubtitle,
-            value: settings.alwaysConfirm,
-            onChanged: busy
-                ? null
-                : (alwaysConfirm) => unawaited(
-                    _saveAutoType(
-                      enabled: settings.enabled,
-                      hotkey: settings.hotkey,
-                      alwaysConfirm: alwaysConfirm,
+            if (_hotkeyNotice case final notice?)
+              Padding(
+                padding: ui.settingsRowPadding,
+                child: KNotice(
+                  key: const Key('autotype-hotkey-notice'),
+                  tone: KNoticeTone.warning,
+                  body: notice,
+                ),
+              ),
+          ],
+          if (settings.enabled)
+            KSwitchRow(
+              key: const Key('autotype-always-confirm'),
+              fill: Colors.transparent,
+              title: l10n.autotypeAlwaysConfirmTitle,
+              value: settings.alwaysConfirm,
+              onChanged: busy
+                  ? null
+                  : (alwaysConfirm) => unawaited(
+                      _saveAutoType(
+                        enabled: settings.enabled,
+                        hotkey: settings.hotkey,
+                        alwaysConfirm: alwaysConfirm,
+                      ),
                     ),
-                  ),
-          ),
+            ),
         ],
       ),
     );

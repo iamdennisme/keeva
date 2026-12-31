@@ -74,16 +74,260 @@ String urlMatchModeShortHint(UrlMatchModeView mode, AppLocalizations l10n) =>
       UrlMatchModeView.url => l10n.fillPolicyUrlModeUrlShort,
     };
 
-String fillPolicyMenuStatus(
+String? fillPolicyMenuStatus(
   FillPolicyView policy,
   AppLocalizations l10n, {
   required bool showAutoType,
 }) {
+  switch (policy.id) {
+    case 'builtin:standard':
+    case 'builtin:exact_host':
+    case 'builtin:full_url':
+    case 'builtin:autotype_disabled':
+      return null;
+    case 'builtin:two_step':
+      return showAutoType ? l10n.fillPolicyMenuStatusTwoStep : null;
+    case 'builtin:with_totp':
+      return showAutoType ? l10n.fillPolicyMenuStatusWithTotp : null;
+  }
   final mode = urlMatchModeLabel(policy.urlMatchMode, l10n);
   if (showAutoType && !policy.autotypeEnabled) {
     return '$mode · ${l10n.autotypeDraftSummaryDisabled}';
   }
   return mode;
+}
+
+List<Widget> buildFillPolicyMenuItems({
+  required BuildContext context,
+  required List<FillPolicyView> policies,
+  required bool showAutoType,
+  required String inheritLabel,
+  required Key inheritKey,
+  required bool inheritSelected,
+  required VoidCallback onSelectInherit,
+  required String Function(String policyId) policyKeyPrefix,
+  required bool Function(FillPolicyView policy) isPolicySelected,
+  required ValueChanged<FillPolicyView> onSelectPolicy,
+  required Key customKey,
+  required bool customSelected,
+  required VoidCallback onSelectCustom,
+}) {
+  final l10n = context.l10n;
+  final ui = KUi.of(context);
+  final builtins = policies.where((p) => p.builtin).toList(growable: false);
+  final customs = policies.where((p) => !p.builtin).toList(growable: false);
+  Widget divider() => Padding(
+    padding: const EdgeInsets.symmetric(vertical: KSpace.xs),
+    child: Divider(
+      height: KStroke.border,
+      thickness: KStroke.border,
+      color: ui.colors.outline,
+    ),
+  );
+  Widget policyRow(FillPolicyView policy) {
+    final statusText = fillPolicyMenuStatus(
+      policy,
+      l10n,
+      showAutoType: showAutoType,
+    );
+    return KMenuRow(
+      key: ValueKey(policyKeyPrefix(policy.id)),
+      label: fillPolicyDisplayName(policy, l10n),
+      status: statusText != null ? Text(statusText) : null,
+      selected: isPolicySelected(policy),
+      onPressed: () => onSelectPolicy(policy),
+    );
+  }
+
+  return [
+    KMenuRow(
+      key: inheritKey,
+      label: inheritLabel,
+      selected: inheritSelected,
+      onPressed: onSelectInherit,
+    ),
+    if (builtins.isNotEmpty) ...[
+      divider(),
+      for (final policy in builtins) policyRow(policy),
+    ],
+    if (customs.isNotEmpty) ...[
+      divider(),
+      for (final policy in customs) policyRow(policy),
+    ],
+    divider(),
+    KMenuRow(
+      key: customKey,
+      label: l10n.fillPolicyCustomOption,
+      selected: customSelected,
+      onPressed: onSelectCustom,
+    ),
+  ];
+}
+
+String autoTypeTokenLabel(String token, AppLocalizations l10n) =>
+    switch (token) {
+      '{USERNAME}' => l10n.fillPolicyTokenUsername,
+      '{PASSWORD}' => l10n.fillPolicyTokenPassword,
+      '{TOTP}' => l10n.fillPolicyTokenTotp,
+      '{TAB}' => l10n.fillPolicyTokenTab,
+      '{ENTER}' => l10n.fillPolicyTokenEnter,
+      '{CLEARFIELD}' => l10n.fillPolicyTokenClearField,
+      '{DELAY 200}' => l10n.fillPolicyTokenDelay,
+      _ => token,
+    };
+
+typedef AutoTypeTokenChipItem = ({
+  String keySuffix,
+  String token,
+  String label,
+});
+
+class AutoTypeTokenChips extends StatelessWidget {
+  const AutoTypeTokenChips({
+    super.key,
+    required this.items,
+    required this.keyPrefix,
+    required this.enabled,
+    required this.onInsert,
+  });
+
+  factory AutoTypeTokenChips.standard({
+    Key? key,
+    required AppLocalizations l10n,
+    required List<String> tokens,
+    required String keyPrefix,
+    required bool enabled,
+    required ValueChanged<String> onInsert,
+  }) => AutoTypeTokenChips(
+    key: key,
+    keyPrefix: keyPrefix,
+    enabled: enabled,
+    onInsert: onInsert,
+    items: [
+      for (final token in tokens)
+        (
+          keySuffix: token,
+          token: token,
+          label: autoTypeTokenLabel(token, l10n),
+        ),
+    ],
+  );
+
+  final List<AutoTypeTokenChipItem> items;
+  final String keyPrefix;
+  final bool enabled;
+  final ValueChanged<String> onInsert;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: KSpace.xs,
+    runSpacing: KSpace.xs,
+    children: [
+      for (final item in items)
+        _AutoTypeTokenChip(
+          key: ValueKey('$keyPrefix-${item.keySuffix}'),
+          token: item.token,
+          label: item.label,
+          onPressed: enabled ? () => onInsert(item.token) : null,
+        ),
+    ],
+  );
+}
+
+class _AutoTypeTokenChip extends StatefulWidget {
+  const _AutoTypeTokenChip({
+    super.key,
+    required this.token,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String token;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  State<_AutoTypeTokenChip> createState() => _AutoTypeTokenChipState();
+}
+
+class _AutoTypeTokenChipState extends State<_AutoTypeTokenChip> {
+  bool _hovered = false;
+  bool _pressed = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = KUi.of(context);
+    final enabled = widget.onPressed != null;
+    final showRing = KFocusVisibility.keyboardOf(context) && _focused;
+    final foreground = enabled
+        ? ui.colors.onSurface
+        : ui.colors.onSurfaceVariant;
+    final chip = Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.label == widget.token
+          ? widget.token
+          : '${widget.label} (${widget.token})',
+      child: FocusableActionDetector(
+        enabled: enabled,
+        mouseCursor: enabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
+        onFocusChange: (focused) {
+          if (_focused != focused) setState(() => _focused = focused);
+        },
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onPressed?.call();
+              return null;
+            },
+          ),
+        },
+        child: MouseRegion(
+          onEnter: (_) {
+            if (!_hovered && enabled) setState(() => _hovered = true);
+          },
+          onExit: (_) {
+            if (_hovered) setState(() => _hovered = false);
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+            onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+            onTapCancel: enabled
+                ? () => setState(() => _pressed = false)
+                : null,
+            onTap: widget.onPressed,
+            child: KActionSurface(
+              fill: ui.colors.containerHigh,
+              foreground: foreground,
+              hovered: _hovered && enabled,
+              pressed: _pressed && enabled,
+              focusRing: showRing,
+              cornerRadius: KRadius.tag,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: KSpace.sm,
+                  vertical: KSpace.xs,
+                ),
+                child: Text(
+                  widget.label,
+                  style: ui.style(ui.type.caption, color: foreground),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return KTooltip(
+      message: widget.token,
+      excludeFromSemantics: true,
+      child: chip,
+    );
+  }
 }
 
 List<FillPolicyView> safeReadFillPolicies(String? session) {
@@ -115,11 +359,10 @@ class FillPolicyRuleSummary extends StatelessWidget {
     final ui = KUi.of(context);
     final c = ui.colors;
     final trimmed = autotypeSequence.trim();
-    final isDefaultSeq =
-        trimmed.isEmpty || trimmed == kDefaultAutoTypeSequenceHint;
+    final seq = trimmed.isEmpty ? kDefaultAutoTypeSequenceHint : trimmed;
 
     return Wrap(
-      spacing: KSpace.xs,
+      spacing: KSpace.sm,
       runSpacing: KSpace.xs,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
@@ -134,7 +377,7 @@ class FillPolicyRuleSummary extends StatelessWidget {
               vertical: 2,
             ),
             child: Text(
-              urlMatchModeLabel(urlMatchMode, l10n),
+              l10n.fillPolicyUrlMatchTag(urlMatchModeLabel(urlMatchMode, l10n)),
               style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
             ),
           ),
@@ -145,30 +388,12 @@ class FillPolicyRuleSummary extends StatelessWidget {
               l10n.autotypeDraftSummaryDisabled,
               style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
             )
-          else if (isDefaultSeq)
-            Text(
-              l10n.fillPolicyDefaultSequenceLabel,
-              style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
-            )
           else
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: c.container,
-                borderRadius: BorderRadius.circular(KRadius.tag),
-                border: Border.all(color: c.outline, width: KStroke.border),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: KSpace.xs,
-                  vertical: 2,
-                ),
-                child: Text(
-                  trimmed,
-                  style: ui
-                      .monospace(ui.type.caption)
-                      .copyWith(color: c.onSurfaceVariant),
-                ),
-              ),
+            Text(
+              seq,
+              style: ui
+                  .monospace(ui.type.caption)
+                  .copyWith(color: c.onSurfaceVariant),
             ),
       ],
     );
@@ -229,6 +454,24 @@ class FillPolicyUrlModePicker extends StatelessWidget {
       ),
     );
   }
+}
+
+String? fillPolicyImpactTarget(
+  FillPolicyImpactView impact,
+  AppLocalizations l10n,
+) {
+  final groups = impact.affectedGroups.toInt();
+  final entries = impact.affectedEntries.toInt();
+  if (groups > 0 && entries > 0) {
+    return l10n.fillPolicyTargetGroupsAndEntries(groups, entries);
+  }
+  if (groups > 0) {
+    return l10n.fillPolicyTargetGroupsOnly(groups);
+  }
+  if (entries > 0) {
+    return l10n.fillPolicyTargetEntriesOnly(entries);
+  }
+  return null;
 }
 
 class FillPoliciesSettingsSection extends StatefulWidget {
@@ -338,10 +581,7 @@ class _FillPoliciesSettingsSectionState
     return deleter(session, policyId);
   }
 
-  Future<void> _openEditor(
-    FillPolicyView? existing, {
-    FillPolicyView? template,
-  }) async {
+  Future<void> _openEditor(FillPolicyView? existing) async {
     final session = widget.session;
     if (session == null || !widget.writable) return;
     final impact = existing != null ? _readImpact(session, existing.id) : null;
@@ -349,7 +589,6 @@ class _FillPoliciesSettingsSectionState
     final saved = await showFillPolicyEditorDialog(
       context,
       existing: existing,
-      template: template,
       impact: impact,
       showAutoTypeControls: showAutoType,
       onSubmit: (input) => _save(session, input),
@@ -376,52 +615,107 @@ class _FillPoliciesSettingsSectionState
     }
   }
 
-  Widget _buildPolicyRow(
+  Widget _buildBuiltinPolicyRow(
     BuildContext context,
     FillPolicyView policy,
     AppLocalizations l10n,
     KUi ui, {
     required bool showAutoType,
-    required List<Widget> actions,
   }) => ConstrainedBox(
     key: ValueKey('fill-policy-row-${policy.id}'),
     constraints: BoxConstraints(minHeight: ui.metrics.settingsRow),
     child: Padding(
       padding: ui.settingsRowPadding,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        spacing: KSpace.md,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: KSpace.xs,
         children: [
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: KSpace.xs,
-              children: [
-                Text(
-                  fillPolicyDisplayName(policy, l10n),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: ui.style(ui.settingsRowTitle),
-                ),
-                FillPolicyRuleSummary(
-                  urlMatchMode: policy.urlMatchMode,
-                  autotypeEnabled: policy.autotypeEnabled,
-                  autotypeSequence: policy.autotypeSequence,
-                  showAutoType: showAutoType,
-                ),
-              ],
-            ),
+          Text(
+            fillPolicyDisplayName(policy, l10n),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: ui.style(ui.settingsRowTitle),
           ),
-          if (actions.isNotEmpty)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: KSpace.xs,
-              children: actions,
-            ),
+          FillPolicyRuleSummary(
+            urlMatchMode: policy.urlMatchMode,
+            autotypeEnabled: policy.autotypeEnabled,
+            autotypeSequence: policy.autotypeSequence,
+            showAutoType: showAutoType,
+          ),
         ],
       ),
     ),
+  );
+
+  Widget _buildCustomPolicyRow(
+    BuildContext context,
+    FillPolicyView policy,
+    AppLocalizations l10n,
+    KUi ui, {
+    required bool showAutoType,
+  }) => Row(
+    key: ValueKey('fill-policy-row-${policy.id}'),
+    crossAxisAlignment: CrossAxisAlignment.center,
+    children: [
+      Expanded(
+        child: KListAction(
+          key: ValueKey('fill-policy-edit-${policy.id}'),
+          label: fillPolicyDisplayName(policy, l10n),
+          cornerRadius: 0,
+          minHeight: ui.metrics.settingsRow,
+          onPressed: widget.writable
+              ? () => unawaited(_openEditor(policy))
+              : null,
+          child: Padding(
+            padding: ui.settingsRowPadding,
+            child: Row(
+              spacing: KSpace.sm,
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: KSpace.xs,
+                    children: [
+                      Text(
+                        fillPolicyDisplayName(policy, l10n),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ui.style(ui.settingsRowTitle),
+                      ),
+                      FillPolicyRuleSummary(
+                        urlMatchMode: policy.urlMatchMode,
+                        autotypeEnabled: policy.autotypeEnabled,
+                        autotypeSequence: policy.autotypeSequence,
+                        showAutoType: showAutoType,
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.writable)
+                  GlyphIcon(
+                    Glyph.chevronRight,
+                    size: ui.metrics.buttonIcon,
+                    color: ui.colors.onSurfaceVariant,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      if (widget.writable)
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: KSpace.md),
+          child: KIconAction(
+            key: ValueKey('fill-policy-delete-${policy.id}'),
+            glyph: Glyph.trash,
+            style: KIconActionStyle.round,
+            label: l10n.fillPolicyDeleteAction,
+            onPressed: () => unawaited(_confirmDelete(policy)),
+          ),
+        ),
+    ],
   );
 
   @override
@@ -448,127 +742,77 @@ class _FillPoliciesSettingsSectionState
       key: const Key('fill-policy-add-button'),
       kind: KButtonKind.tonal,
       layout: KButtonLayout.compact,
-      glyph: Glyph.plus,
       capsule: true,
       onPressed: widget.writable ? () => unawaited(_openEditor(null)) : null,
     );
 
     return KeyedSubtree(
       key: const Key('fill-policies-settings-section'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: KSpace.md,
-        children: [
-          SettingsSection(
-            title: l10n.fillPolicySectionTitle,
-            child: SettingsRows(
-              children: [
-                if (!widget.writable) SettingsNote(l10n.fillPolicyReadOnlyNote),
-                if (customs.isEmpty)
-                  SettingsActionRow(
-                    title: l10n.fillPolicyEmptyCustomTitle,
-                    subtitle: l10n.fillPolicyEmptyCustom,
-                    actions: [addButton],
-                  )
-                else ...[
-                  SettingsActionRow(
-                    title: l10n.fillPolicyCustomGroupTitle,
-                    actions: [addButton],
-                  ),
-                  for (final policy in customs)
-                    _buildPolicyRow(
-                      context,
-                      policy,
-                      l10n,
-                      ui,
-                      showAutoType: showAutoType,
-                      actions: [
-                        KButton(
-                          l10n.fillPolicyEditAction,
-                          key: ValueKey('fill-policy-edit-${policy.id}'),
-                          kind: KButtonKind.secondary,
-                          layout: KButtonLayout.compact,
-                          capsule: true,
-                          onPressed: widget.writable
-                              ? () => unawaited(_openEditor(policy))
-                              : null,
-                        ),
-                        KIconAction(
-                          key: ValueKey('fill-policy-delete-${policy.id}'),
-                          glyph: Glyph.trash,
-                          style: KIconActionStyle.round,
-                          label: l10n.fillPolicyDeleteAction,
-                          onPressed: widget.writable
-                              ? () => unawaited(_confirmDelete(policy))
-                              : null,
-                        ),
-                      ],
-                    ),
-                ],
-              ],
+      child: SettingsSection(
+        title: l10n.fillPolicySectionTitle,
+        child: SettingsRows(
+          children: [
+            if (!widget.writable) SettingsNote(l10n.fillPolicyReadOnlyNote),
+            SettingsActionRow(
+              title: l10n.fillPolicyCustomGroupTitle,
+              subtitle: customs.isEmpty ? l10n.fillPolicyEmptyCustom : null,
+              actions: [addButton],
             ),
-          ),
-          if (builtins.isNotEmpty)
-            SettingsRows(
-              children: [
-                KListAction(
-                  key: const Key('fill-policies-builtin-toggle'),
-                  label:
-                      '${l10n.fillPolicyBuiltinGroupTitle}, ${l10n.fillPolicyBuiltinCount(builtins.length)}',
-                  cornerRadius: 0,
-                  minHeight: ui.metrics.settingsRow,
-                  onPressed: () =>
-                      setState(() => _showBuiltins = !_showBuiltins),
-                  child: Padding(
-                    padding: ui.settingsRowPadding,
-                    child: Row(
-                      spacing: KSpace.sm,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.fillPolicyBuiltinGroupTitle,
-                            style: ui.style(ui.settingsRowTitle),
-                          ),
+            for (final policy in customs)
+              _buildCustomPolicyRow(
+                context,
+                policy,
+                l10n,
+                ui,
+                showAutoType: showAutoType,
+              ),
+            if (builtins.isNotEmpty) ...[
+              KListAction(
+                key: const Key('fill-policies-builtin-toggle'),
+                label:
+                    '${l10n.fillPolicyBuiltinGroupTitle}, ${l10n.fillPolicyBuiltinCount(builtins.length)}',
+                cornerRadius: 0,
+                minHeight: ui.metrics.settingsRow,
+                onPressed: () => setState(() => _showBuiltins = !_showBuiltins),
+                child: Padding(
+                  padding: ui.settingsRowPadding,
+                  child: Row(
+                    spacing: KSpace.sm,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.fillPolicyBuiltinGroupTitle,
+                          style: ui.style(ui.settingsRowTitle),
                         ),
-                        Text(
-                          l10n.fillPolicyBuiltinCount(builtins.length),
-                          style: ui.style(
-                            ui.type.caption,
-                            color: ui.colors.onSurfaceVariant,
-                          ),
-                        ),
-                        GlyphIcon(
-                          _showBuiltins ? Glyph.chevron : Glyph.chevronRight,
-                          size: ui.metrics.buttonIcon,
+                      ),
+                      Text(
+                        l10n.fillPolicyBuiltinCount(builtins.length),
+                        style: ui.style(
+                          ui.type.caption,
                           color: ui.colors.onSurfaceVariant,
                         ),
-                      ],
-                    ),
+                      ),
+                      GlyphIcon(
+                        _showBuiltins ? Glyph.chevron : Glyph.chevronRight,
+                        size: ui.metrics.buttonIcon,
+                        color: ui.colors.onSurfaceVariant,
+                      ),
+                    ],
                   ),
                 ),
-                if (_showBuiltins)
-                  for (final policy in builtins)
-                    _buildPolicyRow(
-                      context,
-                      policy,
-                      l10n,
-                      ui,
-                      showAutoType: showAutoType,
-                      actions: [
-                        if (widget.writable)
-                          KIconAction(
-                            key: ValueKey('fill-policy-duplicate-${policy.id}'),
-                            glyph: Glyph.copy,
-                            style: KIconActionStyle.round,
-                            label: l10n.fillPolicyDuplicateAction,
-                            onPressed: () =>
-                                unawaited(_openEditor(null, template: policy)),
-                          ),
-                      ],
-                    ),
-              ],
-            ),
-        ],
+              ),
+              if (_showBuiltins)
+                for (final policy in builtins)
+                  _buildBuiltinPolicyRow(
+                    context,
+                    policy,
+                    l10n,
+                    ui,
+                    showAutoType: showAutoType,
+                  ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -584,13 +828,7 @@ Future<bool?> showFillPolicyEditorDialog(
   onSubmit,
 }) {
   final l10n = context.l10n;
-  final initialName = existing != null
-      ? existing.name
-      : template == null
-      ? ''
-      : template.builtin || template.name.trim().isNotEmpty
-      ? l10n.fillPolicyDuplicateName(fillPolicyDisplayName(template, l10n))
-      : '';
+  final initialName = existing?.name ?? '';
   final seed = existing ?? template;
   return Navigator.of(context).push(
     confirmationRoute<bool>(
@@ -737,11 +975,9 @@ class _FillPolicyEditorDialogState extends State<_FillPolicyEditorDialog> {
     final ui = KUi.of(context);
     final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
     final impact = widget.impact;
-    final showImpact =
-        widget.existing != null &&
-        impact != null &&
-        (impact.affectedGroups > BigInt.zero ||
-            impact.affectedEntries > BigInt.zero);
+    final impactTarget = widget.existing != null && impact != null
+        ? fillPolicyImpactTarget(impact, l10n)
+        : null;
 
     return PopScope<bool>(
       canPop: !_saving,
@@ -786,14 +1022,11 @@ class _FillPolicyEditorDialogState extends State<_FillPolicyEditorDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: KSpace.md,
             children: [
-              if (showImpact)
+              if (impactTarget != null)
                 KNotice(
                   key: const Key('fill-policy-impact-notice'),
                   tone: KNoticeTone.warning,
-                  body: l10n.fillPolicyImpactNotice(
-                    impact.affectedGroups.toInt(),
-                    impact.affectedEntries.toInt(),
-                  ),
+                  body: l10n.fillPolicyImpactNotice(impactTarget),
                 ),
               if (_error case final err?)
                 KNotice(
@@ -897,24 +1130,24 @@ class _FillPolicyEditorDialogState extends State<_FillPolicyEditorDialog> {
                               enabled: !_saving,
                               hint: kDefaultAutoTypeSequenceHint,
                               semanticLabel: l10n.fillPolicySequenceLabel,
+                              trailing: _sequence.text.isNotEmpty && !_saving
+                                  ? KIconAction(
+                                      key: const Key(
+                                        'fill-policy-sequence-clear',
+                                      ),
+                                      glyph: Glyph.close,
+                                      style: KIconActionStyle.compact,
+                                      label: l10n.autotypeClearSequenceAction,
+                                      onPressed: () => _sequence.clear(),
+                                    )
+                                  : null,
                             ),
-                            Wrap(
-                              spacing: KSpace.xs,
-                              runSpacing: KSpace.xs,
-                              children: [
-                                for (final token
-                                    in kStandardAutoTypePlaceholders)
-                                  KButton(
-                                    token,
-                                    key: ValueKey('fill-policy-chip-$token'),
-                                    kind: KButtonKind.neutral,
-                                    layout: KButtonLayout.compact,
-                                    capsule: true,
-                                    onPressed: _saving
-                                        ? null
-                                        : () => _insertToken(token),
-                                  ),
-                              ],
+                            AutoTypeTokenChips.standard(
+                              l10n: l10n,
+                              tokens: kStandardAutoTypePlaceholders,
+                              keyPrefix: 'fill-policy-chip',
+                              enabled: !_saving,
+                              onInsert: _insertToken,
                             ),
                           ],
                         ),
@@ -999,58 +1232,24 @@ class _DeleteFillPolicyDialogState extends State<_DeleteFillPolicyDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final ui = KUi.of(context);
-    final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
+    final target = fillPolicyImpactTarget(widget.impact, l10n);
     return PopScope<bool>(
       canPop: !_busy,
-      child: KDialogShell(
+      child: KConfirmation(
         key: const Key('fill-policy-delete-dialog'),
-        title: l10n.fillPolicyDeleteTitle,
-        compact: compact,
-        showClose: false,
-        maxWidth: KLayout.dialogMax,
-        onClose: _busy ? null : () => Navigator.of(context).pop(false),
-        footer: Padding(
-          padding: const EdgeInsets.only(top: KSpace.sm),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            spacing: KSpace.sm,
-            children: [
-              KButton(
-                l10n.commonCancel,
-                kind: KButtonKind.secondary,
-                capsule: true,
-                onPressed: _busy
-                    ? null
-                    : () => Navigator.of(context).pop(false),
-              ),
-              KButton(
-                l10n.fillPolicyDeleteAction,
-                key: const Key('fill-policy-delete-confirm'),
-                kind: KButtonKind.destructive,
-                capsule: true,
-                busy: _busy,
-                onPressed: _busy ? null : () => unawaited(_confirm()),
-              ),
-            ],
-          ),
+        title: l10n.fillPolicyDeleteNamedTitle(
+          fillPolicyDisplayName(widget.policy, l10n),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: KSpace.md,
-          children: [
-            Text(
-              l10n.fillPolicyDeleteBody(
-                widget.impact.affectedGroups.toInt(),
-                widget.impact.affectedEntries.toInt(),
-              ),
-              style: ui.style(ui.type.body),
-            ),
-            if (_error case final err?)
-              KNotice(tone: KNoticeTone.error, body: err),
-          ],
-        ),
+        detail: target != null
+            ? l10n.fillPolicyDeleteBodyBound(target)
+            : l10n.fillPolicyDeleteBodyUnused,
+        action: l10n.fillPolicyDeleteAction,
+        actionKey: const Key('fill-policy-delete-confirm'),
+        danger: true,
+        busy: _busy,
+        error: _error,
+        onCancel: () => Navigator.of(context).pop(false),
+        onAction: () => unawaited(_confirm()),
       ),
     );
   }
@@ -1192,8 +1391,14 @@ class _GroupFillPolicyDialogState extends State<GroupFillPolicyDialog> {
     };
   }
 
+  bool get _hasParentPolicy => widget.view.inherited.sourceGroupName != null;
+
+  String _inheritLabel(AppLocalizations l10n) => _hasParentPolicy
+      ? l10n.fillPolicyInheritParent
+      : l10n.fillPolicyFollowDefault;
+
   String _selectionLabel(AppLocalizations l10n) => switch (_mode) {
-    _GroupSelectionMode.inherit => l10n.fillPolicyInheritParent,
+    _GroupSelectionMode.inherit => _inheritLabel(l10n),
     _GroupSelectionMode.policy => fillPolicyDisplayNameById(
       _policyId ?? '',
       widget.policies,
@@ -1258,7 +1463,7 @@ class _GroupFillPolicyDialogState extends State<GroupFillPolicyDialog> {
       final inherited = widget.view.inherited;
       final label = inherited.sourceGroupName != null
           ? l10n.fillPolicyInheritFromGroupLabel(inherited.sourceGroupName!)
-          : l10n.fillPolicyInheritNoneLabel;
+          : l10n.fillPolicyPolicyPreviewLabel;
       return Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: KSpace.md,
@@ -1474,47 +1679,36 @@ class _GroupFillPolicyDialogState extends State<GroupFillPolicyDialog> {
                           alignEnd: true,
                           adaptiveSheet: true,
                           sheetTitle: l10n.fillPolicyGroupAssignmentLabel,
-                          menuChildren: [
-                            KMenuRow(
-                              key: const Key(
-                                'group-fill-policy-option-inherit',
-                              ),
-                              label: l10n.fillPolicyInheritParent,
-                              selected: _mode == _GroupSelectionMode.inherit,
-                              onPressed: () => setState(
-                                () => _mode = _GroupSelectionMode.inherit,
-                              ),
+                          menuChildren: buildFillPolicyMenuItems(
+                            context: context,
+                            policies: widget.policies,
+                            showAutoType: widget.showAutoTypeControls,
+                            inheritLabel: _inheritLabel(l10n),
+                            inheritKey: const Key(
+                              'group-fill-policy-option-inherit',
                             ),
-                            for (final policy in widget.policies)
-                              KMenuRow(
-                                key: ValueKey(
-                                  'group-fill-policy-option-${policy.id}',
-                                ),
-                                label: fillPolicyDisplayName(policy, l10n),
-                                status: Text(
-                                  fillPolicyMenuStatus(
-                                    policy,
-                                    l10n,
-                                    showAutoType: widget.showAutoTypeControls,
-                                  ),
-                                ),
-                                selected:
-                                    _mode == _GroupSelectionMode.policy &&
-                                    _policyId == policy.id,
-                                onPressed: () => setState(() {
-                                  _mode = _GroupSelectionMode.policy;
-                                  _policyId = policy.id;
-                                }),
-                              ),
-                            KMenuRow(
-                              key: const Key('group-fill-policy-option-custom'),
-                              label: l10n.fillPolicyCustomOption,
-                              selected: _mode == _GroupSelectionMode.custom,
-                              onPressed: () => setState(
-                                () => _mode = _GroupSelectionMode.custom,
-                              ),
+                            inheritSelected:
+                                _mode == _GroupSelectionMode.inherit,
+                            onSelectInherit: () => setState(
+                              () => _mode = _GroupSelectionMode.inherit,
                             ),
-                          ],
+                            policyKeyPrefix: (id) =>
+                                'group-fill-policy-option-$id',
+                            isPolicySelected: (policy) =>
+                                _mode == _GroupSelectionMode.policy &&
+                                _policyId == policy.id,
+                            onSelectPolicy: (policy) => setState(() {
+                              _mode = _GroupSelectionMode.policy;
+                              _policyId = policy.id;
+                            }),
+                            customKey: const Key(
+                              'group-fill-policy-option-custom',
+                            ),
+                            customSelected: _mode == _GroupSelectionMode.custom,
+                            onSelectCustom: () => setState(
+                              () => _mode = _GroupSelectionMode.custom,
+                            ),
+                          ),
                           builder: (_, menu) => KButton(
                             _selectionLabel(l10n),
                             key: const Key('group-fill-policy-picker'),
@@ -1592,26 +1786,24 @@ class _GroupFillPolicyDialogState extends State<GroupFillPolicyDialog> {
                                 enabled: !_saving,
                                 hint: kDefaultAutoTypeSequenceHint,
                                 semanticLabel: l10n.fillPolicySequenceLabel,
+                                trailing: _sequence.text.isNotEmpty && !_saving
+                                    ? KIconAction(
+                                        key: const Key(
+                                          'group-fill-policy-sequence-clear',
+                                        ),
+                                        glyph: Glyph.close,
+                                        style: KIconActionStyle.compact,
+                                        label: l10n.autotypeClearSequenceAction,
+                                        onPressed: () => _sequence.clear(),
+                                      )
+                                    : null,
                               ),
-                              Wrap(
-                                spacing: KSpace.xs,
-                                runSpacing: KSpace.xs,
-                                children: [
-                                  for (final token
-                                      in kStandardAutoTypePlaceholders)
-                                    KButton(
-                                      token,
-                                      key: ValueKey(
-                                        'group-fill-policy-chip-$token',
-                                      ),
-                                      kind: KButtonKind.neutral,
-                                      layout: KButtonLayout.compact,
-                                      capsule: true,
-                                      onPressed: _saving
-                                          ? null
-                                          : () => _insertToken(token),
-                                    ),
-                                ],
+                              AutoTypeTokenChips.standard(
+                                l10n: l10n,
+                                tokens: kStandardAutoTypePlaceholders,
+                                keyPrefix: 'group-fill-policy-chip',
+                                enabled: !_saving,
+                                onInsert: _insertToken,
                               ),
                             ],
                           ),

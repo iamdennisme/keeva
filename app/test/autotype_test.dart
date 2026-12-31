@@ -432,7 +432,9 @@ void main() {
         await tester.tap(find.byKey(const Key('autotype-enabled')));
         await tester.pumpAndSettle();
         expect(saves, isEmpty);
+        expect(find.byKey(const Key('autotype-hotkey-row')), findsOneWidget);
         expect(find.byKey(const Key('autotype-hotkey-notice')), findsOneWidget);
+        expect(find.byKey(const Key('autotype-always-confirm')), findsNothing);
 
         // Bare key without modifier is rejected.
         await tester.sendKeyDownEvent(LogicalKeyboardKey.keyA);
@@ -441,7 +443,7 @@ void main() {
         expect(saves, isEmpty);
         expect(find.textContaining('modifier key'), findsOneWidget);
 
-        // Ctrl+Alt+A saves.
+        // Ctrl+Alt+A saves and reveals child settings.
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
         await tester.sendKeyDownEvent(LogicalKeyboardKey.keyA);
@@ -460,10 +462,28 @@ void main() {
           ),
         );
         expect(find.text('Ctrl+Alt+A'), findsOneWidget);
+        expect(
+          find.byKey(const Key('autotype-always-confirm')),
+          findsOneWidget,
+        );
 
         await tester.tap(find.byKey(const Key('autotype-always-confirm')));
         await tester.pumpAndSettle();
         expect(saves.last.$3, isFalse);
+
+        // Disabling Auto-Type hides hotkey and confirmation rows while keeping the hotkey.
+        await tester.tap(find.byKey(const Key('autotype-enabled')));
+        await tester.pumpAndSettle();
+        expect(saves.last.$1, isFalse);
+        expect(
+          saves.last.$2,
+          const AutoTypeHotkeyView(
+            modifiers: autoTypeModCtrl | autoTypeModAlt,
+            key: 'a',
+          ),
+        );
+        expect(find.byKey(const Key('autotype-hotkey-row')), findsNothing);
+        expect(find.byKey(const Key('autotype-always-confirm')), findsNothing);
       },
     );
 
@@ -633,8 +653,14 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const Key('autotype-record-hotkey')));
+        // Disabled state hides hotkey and confirmation rows until enabled/recording.
+        expect(find.byKey(const Key('autotype-hotkey-row')), findsNothing);
+        expect(find.byKey(const Key('autotype-always-confirm')), findsNothing);
+
+        // Enabling without a hotkey starts recording and reveals the hotkey row.
+        await tester.tap(find.byKey(const Key('autotype-enabled')));
         await tester.pumpAndSettle();
+        expect(find.byKey(const Key('autotype-hotkey-row')), findsOneWidget);
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
 
@@ -642,9 +668,9 @@ void main() {
         await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
         expect(saves, isEmpty);
-        expect(find.text('Record'), findsOneWidget);
+        expect(find.byKey(const Key('autotype-hotkey-row')), findsNothing);
 
-        await tester.tap(find.byKey(const Key('autotype-record-hotkey')));
+        await tester.tap(find.byKey(const Key('autotype-enabled')));
         await tester.pumpAndSettle();
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
@@ -658,7 +684,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(saves.length, 1);
-        expect(saves.first.$1, isFalse);
+        expect(saves.first.$1, isTrue);
         expect(
           saves.first.$2,
           const AutoTypeHotkeyView(

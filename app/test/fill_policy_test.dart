@@ -95,6 +95,9 @@ void main() {
       await tester.tap(find.byKey(const Key('draft-autotype-toggle')));
       await tester.pumpAndSettle();
 
+      // Only one policy row label appears (no duplicate row under header).
+      expect(find.text('策略'), findsOneWidget);
+
       // Expanded header no longer duplicates the rule preview.
       expect(
         find.byKey(const Key('draft-fill-policy-preview')),
@@ -103,10 +106,19 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('draft-fill-policy-preview')),
-          matching: find.text('已关闭'),
+          matching: find.text('关闭自动输入'),
         ),
         findsOneWidget,
       );
+
+      // Adding an association displays column headers.
+      final addAssoc = find.byKey(const Key('draft-autotype-add-association'));
+      await tester.ensureVisible(addAssoc);
+      await tester.pumpAndSettle();
+      await tester.tap(addAssoc);
+      await tester.pumpAndSettle();
+      expect(find.text('窗口标题'), findsOneWidget);
+      expect(find.text('输入序列（可选）'), findsOneWidget);
 
       // Ancestor group disabled warning is visible.
       expect(
@@ -172,31 +184,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('公司 SSO'), findsOneWidget);
-      // Built-in presets stay collapsed until toggled.
+      // Built-in presets stay collapsed inside the single SettingsRows card until toggled.
+      expect(find.byType(SettingsRows), findsOneWidget);
       expect(find.text('标准登录'), findsNothing);
       await tester.tap(find.byKey(const Key('fill-policies-builtin-toggle')));
       await tester.pumpAndSettle();
+      expect(find.byType(SettingsRows), findsOneWidget);
       expect(find.text('标准登录'), findsOneWidget);
       expect(find.text('两步登录'), findsOneWidget);
       expect(find.text('内置'), findsNothing);
-
-      // Duplicate a built-in preset as a new custom policy.
-      final duplicate = find.byKey(
-        const Key('fill-policy-duplicate-builtin:two_step'),
-      );
-      await tester.ensureVisible(duplicate);
-      await tester.pumpAndSettle();
-      await tester.tap(duplicate);
-      await tester.pumpAndSettle();
-      expect(find.text('新建填充策略'), findsOneWidget);
-      expect(find.text('两步登录（副本）'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('fill-policy-editor-save')));
-      await tester.pumpAndSettle();
-      expect(savedInputs.last.id, isNull);
-      expect(savedInputs.last.name, '两步登录（副本）');
+      expect(find.text('另存为策略'), findsNothing);
       expect(
-        savedInputs.last.autotypeSequence,
-        '{USERNAME}{ENTER}{DELAY 1000}{PASSWORD}{ENTER}',
+        find.byKey(const Key('fill-policy-duplicate-builtin:two_step')),
+        findsNothing,
       );
 
       // Edit existing custom policy in place.
@@ -230,10 +230,80 @@ void main() {
 
       await tester.tap(find.byKey(const Key('fill-policy-delete-custom-sso')));
       await tester.pumpAndSettle();
+      expect(find.byType(KConfirmation), findsOneWidget);
+      expect(find.text('删除「公司 SSO」？'), findsOneWidget);
+      expect(find.text('已用于 2 个分组与 5 个条目。删除后将保留现有规则，改为自定义配置。'), findsOneWidget);
       await tester.tap(find.byKey(const Key('fill-policy-delete-confirm')));
       await tester.pumpAndSettle();
 
       expect(deletedIds, ['custom-sso']);
+    },
+  );
+
+  testWidgets(
+    'showDeleteFillPolicyDialog omits zero counts when unused or partially bound',
+    (tester) async {
+      final policy = _samplePolicies.last;
+      await tester.pumpWidget(
+        _wrap(
+          Builder(
+            builder: (context) => Column(
+              children: [
+                KButton(
+                  'unused',
+                  onPressed: () {
+                    showDeleteFillPolicyDialog(
+                      context,
+                      policy: policy,
+                      impact: FillPolicyImpactView(
+                        affectedGroups: BigInt.zero,
+                        affectedEntries: BigInt.zero,
+                      ),
+                      onConfirm: () async => FillPolicyImpactView(
+                        affectedGroups: BigInt.zero,
+                        affectedEntries: BigInt.zero,
+                      ),
+                    );
+                  },
+                ),
+                KButton(
+                  'entries-only',
+                  onPressed: () {
+                    showDeleteFillPolicyDialog(
+                      context,
+                      policy: policy,
+                      impact: FillPolicyImpactView(
+                        affectedGroups: BigInt.zero,
+                        affectedEntries: BigInt.from(3),
+                      ),
+                      onConfirm: () async => FillPolicyImpactView(
+                        affectedGroups: BigInt.zero,
+                        affectedEntries: BigInt.from(3),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('unused'));
+      await tester.pumpAndSettle();
+      expect(find.byType(KConfirmation), findsOneWidget);
+      expect(find.text('删除「公司 SSO」？'), findsOneWidget);
+      expect(find.text('删除后无法恢复。'), findsOneWidget);
+      expect(find.textContaining('0 个'), findsNothing);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('entries-only'));
+      await tester.pumpAndSettle();
+      expect(find.text('已用于 3 个条目。删除后将保留现有规则，改为自定义配置。'), findsOneWidget);
+      expect(find.textContaining('0 个'), findsNothing);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
     },
   );
 
@@ -283,8 +353,11 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      // Default sequence is shown in plain language, not raw DSL.
-      expect(find.text('默认输入序列'), findsOneWidget);
+      // Default sequence is shown explicitly with unified URL match slot.
+      expect(find.text('跟随默认'), findsOneWidget);
+      expect(find.text('当前生效'), findsOneWidget);
+      expect(find.text('网址匹配：主域名'), findsOneWidget);
+      expect(find.text('{USERNAME}{TAB}{PASSWORD}{ENTER}'), findsOneWidget);
       // Save button is disabled when nothing changed.
       expect(
         tester

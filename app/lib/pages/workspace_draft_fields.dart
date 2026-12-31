@@ -1064,18 +1064,52 @@ class _WorkspaceDraftAutoTypeSectionState
       ),
       _DraftPolicyMode.custom => l.fillPolicyCustomOption,
     };
-    final headerTitle = _expanded
-        ? (showPolicyPicker ? l.fillPolicyGroupAssignmentLabel : selectionLabel)
+    final headerTitle = showPolicyPicker
+        ? l.fillPolicyGroupAssignmentLabel
         : selectionLabel;
     final customFieldChips = widget.customFieldNames
         .where((name) => name.trim().isNotEmpty)
         .toList(growable: false);
+    final policyPicker = showPolicyPicker
+        ? KMenuAnchor(
+            alignEnd: true,
+            adaptiveSheet: true,
+            sheetTitle: l.fillPolicyGroupAssignmentLabel,
+            menuChildren: buildFillPolicyMenuItems(
+              context: context,
+              policies: widget.policies,
+              showAutoType: widget.showAutoTypeControls,
+              inheritLabel: l.fillPolicyInheritGroup,
+              inheritKey: const Key('draft-fill-policy-inherit'),
+              inheritSelected: mode == _DraftPolicyMode.inherit,
+              onSelectInherit: _selectInherit,
+              policyKeyPrefix: (id) => 'draft-fill-policy-$id',
+              isPolicySelected: (policy) =>
+                  mode == _DraftPolicyMode.policy &&
+                  autotype.policyId == policy.id,
+              onSelectPolicy: _selectPolicy,
+              customKey: const Key('draft-fill-policy-custom'),
+              customSelected: mode == _DraftPolicyMode.custom,
+              onSelectCustom: _selectCustom,
+            ),
+            builder: (_, menu) => KButton(
+              selectionLabel,
+              key: const Key('draft-fill-policy-picker'),
+              kind: KButtonKind.secondary,
+              layout: KButtonLayout.compact,
+              capsule: true,
+              trailingGlyph: Glyph.chevron,
+              onPressed: widget.readOnly ? null : menu.open,
+            ),
+          )
+        : null;
 
     final rows = <Widget>[
       _AutoTypeDisclosureHeader(
-        key: const Key('draft-autotype-toggle'),
+        toggleKey: const Key('draft-autotype-toggle'),
         title: headerTitle,
         subtitle: _expanded ? null : _buildCollapsedSubtitle(l, ui),
+        trailing: policyPicker,
         expanded: _expanded,
         onToggle: () => setState(() => _expanded = !_expanded),
       ),
@@ -1089,67 +1123,6 @@ class _WorkspaceDraftAutoTypeSectionState
               key: const Key('draft-autotype-ancestor-disabled-notice'),
               tone: KNoticeTone.warning,
               body: l.fillPolicyAncestorDisabledNotice(disabledBy),
-            ),
-          ),
-        if (showPolicyPicker)
-          Padding(
-            padding: EdgeInsets.symmetric(
-              vertical: workspaceFieldRowInset(context),
-            ),
-            child: Row(
-              spacing: KSpace.sm,
-              children: [
-                Expanded(
-                  child: Text(
-                    l.fillPolicyGroupAssignmentLabel,
-                    style: ui.style(ui.type.rowTitle),
-                  ),
-                ),
-                KMenuAnchor(
-                  alignEnd: true,
-                  adaptiveSheet: true,
-                  sheetTitle: l.fillPolicyGroupAssignmentLabel,
-                  menuChildren: [
-                    KMenuRow(
-                      key: const Key('draft-fill-policy-inherit'),
-                      label: l.fillPolicyInheritGroup,
-                      selected: mode == _DraftPolicyMode.inherit,
-                      onPressed: _selectInherit,
-                    ),
-                    for (final policy in widget.policies)
-                      KMenuRow(
-                        key: ValueKey('draft-fill-policy-${policy.id}'),
-                        label: fillPolicyDisplayName(policy, l),
-                        status: Text(
-                          fillPolicyMenuStatus(
-                            policy,
-                            l,
-                            showAutoType: widget.showAutoTypeControls,
-                          ),
-                        ),
-                        selected:
-                            mode == _DraftPolicyMode.policy &&
-                            autotype.policyId == policy.id,
-                        onPressed: () => _selectPolicy(policy),
-                      ),
-                    KMenuRow(
-                      key: const Key('draft-fill-policy-custom'),
-                      label: l.fillPolicyCustomOption,
-                      selected: mode == _DraftPolicyMode.custom,
-                      onPressed: _selectCustom,
-                    ),
-                  ],
-                  builder: (_, menu) => KButton(
-                    selectionLabel,
-                    key: const Key('draft-fill-policy-picker'),
-                    kind: KButtonKind.secondary,
-                    layout: KButtonLayout.compact,
-                    capsule: true,
-                    trailingGlyph: Glyph.chevron,
-                    onPressed: widget.readOnly ? null : menu.open,
-                  ),
-                ),
-              ],
             ),
           ),
         if (mode != _DraftPolicyMode.custom)
@@ -1238,25 +1211,28 @@ class _WorkspaceDraftAutoTypeSectionState
                     enabled: !widget.readOnly,
                     hint: _defaultAutoTypeSequenceHint,
                     semanticLabel: l.autotypeDraftSequenceLabel,
+                    trailing:
+                        _sequenceController.text.isNotEmpty && !widget.readOnly
+                        ? KIconAction(
+                            key: const Key('draft-autotype-clear-sequence'),
+                            glyph: Glyph.close,
+                            style: KIconActionStyle.compact,
+                            label: l.autotypeClearSequenceAction,
+                            onPressed: () {
+                              _sequenceController.clear();
+                              _emit(defaultSequence: '', clearPolicyId: true);
+                            },
+                          )
+                        : null,
                     onChanged: (value) =>
                         _emit(defaultSequence: value, clearPolicyId: true),
                   ),
-                  Wrap(
-                    spacing: KSpace.xs,
-                    runSpacing: KSpace.xs,
-                    children: [
-                      for (final token in _autoTypePlaceholders)
-                        KButton(
-                          token,
-                          key: ValueKey('draft-autotype-chip-$token'),
-                          kind: KButtonKind.neutral,
-                          layout: KButtonLayout.compact,
-                          capsule: true,
-                          onPressed: widget.readOnly
-                              ? null
-                              : () => _insertPlaceholder(token),
-                        ),
-                    ],
+                  AutoTypeTokenChips.standard(
+                    l10n: l,
+                    tokens: _autoTypePlaceholders,
+                    keyPrefix: 'draft-autotype-chip',
+                    enabled: !widget.readOnly,
+                    onInsert: _insertPlaceholder,
                   ),
                   if (customFieldChips.isNotEmpty) ...[
                     Text(
@@ -1266,20 +1242,16 @@ class _WorkspaceDraftAutoTypeSectionState
                         color: ui.colors.onSurfaceVariant,
                       ),
                     ),
-                    Wrap(
-                      spacing: KSpace.xs,
-                      runSpacing: KSpace.xs,
-                      children: [
+                    AutoTypeTokenChips(
+                      keyPrefix: 'draft-autotype-chip',
+                      enabled: !widget.readOnly,
+                      onInsert: _insertPlaceholder,
+                      items: [
                         for (final fieldName in customFieldChips)
-                          KButton(
-                            '{S:$fieldName}',
-                            key: ValueKey('draft-autotype-chip-S:$fieldName'),
-                            kind: KButtonKind.tonal,
-                            layout: KButtonLayout.compact,
-                            capsule: true,
-                            onPressed: widget.readOnly
-                                ? null
-                                : () => _insertPlaceholder('{S:$fieldName}'),
+                          (
+                            keySuffix: 'S:$fieldName',
+                            token: '{S:$fieldName}',
+                            label: '{S:$fieldName}',
                           ),
                       ],
                     ),
@@ -1347,7 +1319,6 @@ class _WorkspaceDraftAutoTypeSectionState
                         kind: KButtonKind.secondary,
                         layout: KButtonLayout.compact,
                         capsule: true,
-                        glyph: Glyph.plus,
                         onPressed: widget.readOnly ? null : _addAssociation,
                       ),
                     ],
@@ -1373,9 +1344,32 @@ class _WorkspaceDraftAutoTypeSectionState
                             kind: KButtonKind.secondary,
                             layout: KButtonLayout.compact,
                             capsule: true,
-                            glyph: Glyph.plus,
                             onPressed: widget.readOnly ? null : _addAssociation,
                           ),
+                        ],
+                      ),
+                      Row(
+                        spacing: KSpace.sm,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l.autotypeDraftWindowLabel,
+                              style: ui.style(
+                                ui.type.caption,
+                                color: ui.colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              l.autotypeDraftOverrideSequenceLabel,
+                              style: ui.style(
+                                ui.type.caption,
+                                color: ui.colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: ui.metrics.target),
                         ],
                       ),
                       for (var i = 0; i < associations.length; i++)
@@ -1446,15 +1440,18 @@ class _WorkspaceDraftAutoTypeSectionState
 
 class _AutoTypeDisclosureHeader extends StatefulWidget {
   const _AutoTypeDisclosureHeader({
-    super.key,
+    this.toggleKey,
     required this.title,
     this.subtitle,
+    this.trailing,
     required this.expanded,
     required this.onToggle,
   });
 
+  final Key? toggleKey;
   final String title;
   final Widget? subtitle;
+  final Widget? trailing;
   final bool expanded;
   final VoidCallback onToggle;
 
@@ -1472,37 +1469,37 @@ class _AutoTypeDisclosureHeaderState extends State<_AutoTypeDisclosureHeader> {
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     final showRing = KFocusVisibility.keyboardOf(context) && _focused;
-    return Semantics(
-      button: true,
-      expanded: widget.expanded,
-      child: FocusableActionDetector(
-        mouseCursor: SystemMouseCursors.click,
-        onFocusChange: (focused) {
-          if (_focused != focused) setState(() => _focused = focused);
-        },
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              widget.onToggle();
-              return null;
+    final togglePart = Expanded(
+      child: Semantics(
+        button: true,
+        expanded: widget.expanded,
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.click,
+          onFocusChange: (focused) {
+            if (_focused != focused) setState(() => _focused = focused);
+          },
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                widget.onToggle();
+                return null;
+              },
+            ),
+          },
+          child: MouseRegion(
+            onEnter: (_) {
+              if (!_hovered) setState(() => _hovered = true);
             },
-          ),
-        },
-        child: MouseRegion(
-          onEnter: (_) {
-            if (!_hovered) setState(() => _hovered = true);
-          },
-          onExit: (_) {
-            if (_hovered) setState(() => _hovered = false);
-          },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (_) => setState(() => _pressed = true),
-            onTapUp: (_) => setState(() => _pressed = false),
-            onTapCancel: () => setState(() => _pressed = false),
-            onTap: widget.onToggle,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: KSpace.xs),
+            onExit: (_) {
+              if (_hovered) setState(() => _hovered = false);
+            },
+            child: GestureDetector(
+              key: widget.toggleKey,
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (_) => setState(() => _pressed = true),
+              onTapUp: (_) => setState(() => _pressed = false),
+              onTapCancel: () => setState(() => _pressed = false),
+              onTap: widget.onToggle,
               child: KActionSurface(
                 fill: Colors.transparent,
                 foreground: ui.colors.onSurface,
@@ -1511,7 +1508,7 @@ class _AutoTypeDisclosureHeaderState extends State<_AutoTypeDisclosureHeader> {
                 focusRing: showRing,
                 cornerRadius: KRadius.row,
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
+                  padding: const EdgeInsets.symmetric(
                     horizontal: KSpace.xs,
                     vertical: KSpace.xs,
                   ),
@@ -1521,8 +1518,8 @@ class _AutoTypeDisclosureHeaderState extends State<_AutoTypeDisclosureHeader> {
                       workspaceFieldBadge(
                         context,
                         const GlyphIcon(Glyph.settings),
-                        ui.colors.containerHigh,
-                        ui.colors.onSurfaceVariant,
+                        ui.colors.blueC,
+                        ui.colors.onBlueC,
                       ),
                       Expanded(
                         child: Column(
@@ -1540,11 +1537,12 @@ class _AutoTypeDisclosureHeaderState extends State<_AutoTypeDisclosureHeader> {
                           ],
                         ),
                       ),
-                      GlyphIcon(
-                        widget.expanded ? Glyph.chevron : Glyph.chevronRight,
-                        size: ui.metrics.buttonIcon,
-                        color: ui.colors.onSurfaceVariant,
-                      ),
+                      if (widget.trailing == null)
+                        GlyphIcon(
+                          widget.expanded ? Glyph.chevron : Glyph.chevronRight,
+                          size: ui.metrics.buttonIcon,
+                          color: ui.colors.onSurfaceVariant,
+                        ),
                     ],
                   ),
                 ),
@@ -1552,6 +1550,30 @@ class _AutoTypeDisclosureHeaderState extends State<_AutoTypeDisclosureHeader> {
             ),
           ),
         ),
+      ),
+    );
+    if (widget.trailing == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: KSpace.xs),
+        child: Row(children: [togglePart]),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: KSpace.xs),
+      child: Row(
+        spacing: KSpace.sm,
+        children: [
+          togglePart,
+          widget.trailing!,
+          KIconAction(
+            glyph: widget.expanded ? Glyph.chevron : Glyph.chevronRight,
+            style: KIconActionStyle.compact,
+            label: widget.expanded
+                ? context.l10n.navCollapseItemA11y(widget.title)
+                : context.l10n.navExpandItemA11y(widget.title),
+            onPressed: widget.onToggle,
+          ),
+        ],
       ),
     );
   }
