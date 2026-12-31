@@ -50,8 +50,7 @@ pub fn validate_endpoint(endpoint: &str) -> Result<(), FileError> {
     Ok(())
 }
 
-/// Strictly accepts `{"v":1,"kind":"launch"}` with no extra fields or boolean `v`.
-pub fn is_host_launch_command(frame: &[u8]) -> bool {
+fn is_v1_host_command(frame: &[u8], expected_kind: &str) -> bool {
     let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(frame) else {
         return false;
     };
@@ -62,7 +61,17 @@ pub fn is_host_launch_command(frame: &[u8]) -> bool {
         Some(Value::Number(n)) => n.as_i64() == Some(1) || n.as_f64() == Some(1.0),
         _ => false,
     };
-    version_ok && matches!(map.get("kind"), Some(Value::String(kind)) if kind == "launch")
+    version_ok && matches!(map.get("kind"), Some(Value::String(kind)) if kind == expected_kind)
+}
+
+/// Strictly accepts `{"v":1,"kind":"launch"}` with no extra fields or boolean `v`.
+pub fn is_host_launch_command(frame: &[u8]) -> bool {
+    is_v1_host_command(frame, "launch")
+}
+
+/// Strictly accepts `{"v":1,"kind":"allowForeground"}` with no extra fields or boolean `v`.
+pub fn is_host_allow_foreground_command(frame: &[u8]) -> bool {
+    is_v1_host_command(frame, "allowForeground")
 }
 
 pub fn encode_host_status_frame(reason: HostStatusReason) -> Zeroizing<Vec<u8>> {
@@ -151,6 +160,15 @@ mod tests {
     fn launch_command_and_status_frames_are_strict() {
         assert!(is_host_launch_command(br#"{"v":1,"kind":"launch"}"#));
         assert!(is_host_launch_command(br#"{"v":1.0,"kind":"launch"}"#));
+        assert!(is_host_allow_foreground_command(
+            br#"{"v":1,"kind":"allowForeground"}"#
+        ));
+        assert!(!is_host_allow_foreground_command(
+            br#"{"v":1,"kind":"allowForeground","extra":true}"#
+        ));
+        assert!(!is_host_allow_foreground_command(
+            br#"{"v":1,"kind":"launch"}"#
+        ));
         assert!(!is_host_launch_command(br#"{"v":true,"kind":"launch"}"#));
         assert!(!is_host_launch_command(br#"{"v":2,"kind":"launch"}"#));
         assert!(!is_host_launch_command(

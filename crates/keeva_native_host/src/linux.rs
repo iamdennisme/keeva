@@ -398,6 +398,20 @@ pub(crate) fn run_helper() -> c_int {
         Err(_) => return 1,
     };
 
+    if crate::protocol::is_host_allow_foreground_command(&first) {
+        let mut stdout = std::io::stdout().lock();
+        return if write_frame(
+            &mut stdout,
+            &encode_host_status_frame(HostStatusReason::Ready),
+        )
+        .is_ok()
+        {
+            0
+        } else {
+            1
+        };
+    }
+
     let outcome = run_bridge(
         first,
         Duration::from_millis(LAUNCH_POLL_INTERVAL_MS),

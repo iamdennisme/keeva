@@ -779,6 +779,20 @@ pub(crate) fn run_helper(callbacks: *const MacOsHostCallbacks) -> c_int {
     };
     drop(stdin);
 
+    if crate::protocol::is_host_allow_foreground_command(&first) {
+        let mut stdout = std::io::stdout().lock();
+        return if write_frame(
+            &mut stdout,
+            &encode_host_status_frame(HostStatusReason::Ready),
+        )
+        .is_ok()
+        {
+            0
+        } else {
+            1
+        };
+    }
+
     let last_connect_denied = std::cell::Cell::new(false);
     let outcome = run_bridge(
         first,

@@ -218,6 +218,11 @@ unsafe extern "system" {
     fn WinVerifyTrust(hwnd: Handle, action: *mut Guid, data: *mut WintrustData) -> Long;
 }
 
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn AllowSetForegroundWindow(process_id: Dword) -> Bool;
+}
+
 pub fn wide_null(s: &str) -> Vec<u16> {
     std::ffi::OsStr::new(s)
         .encode_wide()
@@ -521,12 +526,17 @@ pub fn verify_peer_pid(pid: Dword, expected_sibling_name: &str) -> Result<(), Fi
     res
 }
 
-fn verify_server_peer(pipe: Handle) -> bool {
+fn verified_server_pid(pipe: Handle) -> Option<Dword> {
     let mut pid: Dword = 0;
     if unsafe { GetNamedPipeServerProcessId(pipe, &mut pid) } == FALSE || pid == 0 {
-        return false;
+        return None;
     }
-    verify_peer_pid(pid, APP_BINARY_NAME).is_ok()
+    verify_peer_pid(pid, APP_BINARY_NAME).ok()?;
+    Some(pid)
+}
+
+fn verify_server_peer(pipe: Handle) -> bool {
+    verified_server_pid(pipe).is_some()
 }
 
 fn connect_pipe(pipe_path: &str) -> Option<Handle> {
@@ -759,6 +769,28 @@ pub(crate) fn run_helper() -> c_int {
         Err(_) => return 1,
     };
     drop(stdin);
+
+    if crate::protocol::is_host_allow_foreground_command(&first) {
+        let reason = if let Some(pipe) = connect_pipe(&pipe_name) {
+            if let Some(pid) = verified_server_pid(pipe) {
+                unsafe {
+                    AllowSetForegroundWindow(pid);
+                }
+            }
+            unsafe {
+                CloseHandle(pipe);
+            }
+            HostStatusReason::Ready
+        } else {
+            HostStatusReason::AppNotRunning
+        };
+        let mut stdout = io::stdout().lock();
+        return if write_frame(&mut stdout, &encode_host_status_frame(reason)).is_ok() {
+            0
+        } else {
+            1
+        };
+    }
 
     let outcome = run_bridge(
         first,
