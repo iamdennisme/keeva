@@ -857,7 +857,9 @@ test('NativeChannel.allowForeground sends strict one-shot allowForeground comman
 test('NativeChannel.allowForeground waits past 300ms for a delayed native callback', async t => {
   const {NativeChannel} = await import('../crypto/channel.mjs');
   const origChrome = globalThis.chrome;
+  let pendingTimer = null;
   t.after(() => {
+    if (pendingTimer !== null) clearTimeout(pendingTimer);
     if (origChrome === undefined) delete globalThis.chrome;
     else globalThis.chrome = origChrome;
   });
@@ -865,11 +867,11 @@ test('NativeChannel.allowForeground waits past 300ms for a delayed native callba
   globalThis.chrome = {
     runtime: {
       sendNativeMessage(_host, _message, cb) {
-        const timer = setTimeout(() => {
+        pendingTimer = setTimeout(() => {
+          pendingTimer = null;
           callbackFinished = true;
           cb({v: 1, kind: 'hostStatus', reason: 'ready'});
         }, 400);
-        timer.unref?.();
       },
     },
   };
