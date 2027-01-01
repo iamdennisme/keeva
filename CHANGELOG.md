@@ -2,6 +2,26 @@
 
 All notable changes to Keeva are documented in this file.
 
+## [1.2.4] - 2027-01-01
+
+Full diff: https://github.com/iamdennisme/keeva/compare/v1.2.3...v1.2.4
+
+### 中文
+
+#### 问题修复
+
+- **Windows 无头 Windows Hello 解锁交接与回退**：去除 Windows Native Messaging Host 中 `allowForeground` 的重复 Authenticode/PID 校验，将扩展侧 `allowForeground` 超时从 `300ms` 提升至 `1500ms`，加固临时 Hello anchor 前台置前逻辑（增加 `ForceWindowToForeground`），并在 `ExternalHeadless` 遭遇 `NotForeground` 回退拉起主窗口时自动 arm 快速解锁（真正的生物识别失败仍保持关闭）（#39）。
+- **锁定态浏览器配对死循环**：密码库锁定时不再暴露浏览器配对确认弹窗，避免弹窗挡在解锁页上导致点击「允许」静默失败并反复重弹；锁定态收到配对请求唤醒主窗口时自动 arm 快速解锁，解锁后自动弹出配对确认，重新锁定时自动收起。
+- **跨平台测试构建**：导出 Windows 便携宿主辅助函数供非 Windows 平台的 `keeva_facade` 单测构建使用，修复 CI 编译失败。
+
+### English
+
+#### Bug fixes
+
+- **Windows headless Windows Hello handoff and fallback**: Removed duplicate Authenticode/PID verification on the Windows Native Messaging Host `allowForeground` path, increased the extension `allowForeground` timeout from `300ms` to `1500ms`, strengthened transient Hello anchor foreground acquisition with `ForceWindowToForeground`, and armed auto quick unlock on `ExternalHeadless` `NotForeground` fallback while keeping genuine biometric errors disarmed (#39).
+- **Locked-vault browser pairing confirmation loop**: Deferred browser pairing prompt projection while the vault is locked so the dialog no longer blocks the unlock screen and loops on denied approval under `sensitive_settings_locked()`. Armed auto quick unlock when pairing wakes a locked vault, revealed the pairing prompt automatically after unlock, and dismissed it on relock.
+- **Cross-platform test builds**: Exported portable Windows host helpers across non-Windows test builds so `keeva_facade` lib tests compile cleanly on Linux and macOS.
+
 ## [1.2.3] - 2027-01-01
 
 Full diff: https://github.com/iamdennisme/keeva/compare/v1.2.2...v1.2.3
