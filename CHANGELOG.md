@@ -2,6 +2,48 @@
 
 All notable changes to Keeva are documented in this file.
 
+## [1.2.3] - 2027-01-01
+
+Full diff: https://github.com/iamdennisme/keeva/compare/v1.2.2...v1.2.3
+
+### 中文
+
+#### 新增功能
+
+- **Windows 便携版与浏览器自动注册**：新增免安装便携包 `Keeva-1.2.3-windows-x64-portable.zip`（应用内更新改为打开 GitHub Releases 页面），开启浏览器自动填充时自动写入当前用户 `HKCU` Native Messaging 注册表项，检测到其他有效安装目录时提示冲突，并在自动填充设置页提供手动「注册 / 切换到当前目录 / 移除注册」操作（#42）。
+- **统一填充策略与 KDBX 版本升级**：新增统一 `FillPolicy` 模型（支持按组配置自动输入策略与完整 URL / 主机名 / 主域名 / 路径匹配模式），支持 KDBX 3.x 升级至 4.0/4.1，桌面端 Auto-Type 支持 SendKeys 组合键、重复次数、扩展按键、自定义字段 `{S:...}` 快捷标签及选择器记住窗口（#40）。
+- **浏览器扩展无头生物识别解锁**：macOS、Windows 与 Linux 桌面端支持在密码库锁定时直接由浏览器扩展发起无头生物识别解锁，并补齐 Windows `allowForeground` 前台交接（#39）。
+- **Android 应用关联与移动端导航 dock**：Android 手动系统填充确认页新增「同时关联此应用」（`rememberApp`）选项（#41）；移动端新增底部浮动胶囊导航栏与全宽侧滑抽屉手势（#37）。
+
+#### 功能改进
+
+- **Windows 安装路径体验**：安装器支持自由编辑安装路径并自动追加 `\Keeva` 目录，同时补齐路径安全校验（#40）。
+- **自动填充与安全细节**：优化桌面端 Auto-Type 渐进式展开、匹配范围与启动恢复；刷新 Android GPM 特权浏览器白名单；浏览器扩展请求上下文附带脱敏 `framePath`。
+
+#### 问题修复
+
+- **Windows 凭据与浏览器连接**：无可用 TPM 时 `DeviceUnlocked` 凭据自动回退至 DPAPI 保护（兼容已有 TPM 包装记录），解决 OneDrive / WebDAV 及扩展连接报“无法保存或读取连接凭据”的问题（#43、#41）；连接身份不可读时在设置页提供「重置连接」恢复入口（#41）；Windows 安装器补齐 Edge 与 Firefox Native Messaging Host 注册并对齐桌面 WebAuthn 扩展回退（#38）。
+- **锁定态安全与跨端修复**：锁定时限制敏感设置并在锁定时自动关闭桌面设置窗口（#36），修复小视口锁定页脚溢出；修复 Android OneDrive 凭据保存失败（#35）；缓存 Android 自动填充提醒横幅状态防止重挂载闪烁（#37）；加固 KDBX 3.x 解析上限，并修复 Windows Rust 1.101 Clippy 与 MSVC `/WX` 测试编译问题。
+
+### English
+
+#### New features
+
+- **Windows portable release with browser registration**: Ships unpacked `Keeva-1.2.3-windows-x64-portable.zip` (in-app updates open the GitHub Releases page). Automatically registers current-user `HKCU` Native Messaging keys when autofill is enabled, detects conflicts against other active Keeva installations, and adds manual Register / Use this folder / Remove controls in Autofill settings (#42).
+- **Unified FillPolicy and KDBX upgrade**: Added a unified `FillPolicy` model (group-level Auto-Type policies plus full URL, host, domain, and path matching), KDBX 3.x to 4.0/4.1 upgrade UI, SendKeys modifiers/repeats/extended keys, `{S:...}` custom field chips, and picker remember-window support (#40).
+- **Headless biometric unlock from extensions**: Added headless biometric unlock from browser extensions across macOS, Windows, and Linux with Windows `allowForeground` handoff (#39).
+- **Android app linking and mobile navigation dock**: Added the "Link this app" (`rememberApp`) option on manual Android system fill confirmation (#41), plus a floating capsule bottom navigation dock and full-width drawer swipe on mobile (#37).
+
+#### Improvements
+
+- **Windows installer path editing**: Supports editing the install path freely, auto-appending `\Keeva`, and validating path safety (#40).
+- **Autofill and platform hardening**: Refined desktop Auto-Type progressive disclosure, matching, and startup restore; refreshed the Android GPM privileged browser allowlist; included sanitized `framePath` in extension autofill context.
+
+#### Bug fixes
+
+- **Windows secure storage and browser connection**: Added DPAPI fallback for `DeviceUnlocked` credentials when TPM is unavailable (preserving existing TPM-wrapped records) so OneDrive, WebDAV, and extension IPC work without TPM (#43, #41); added a "Reset connection" action when saved browser connection identity is unreadable (#41); registered Windows Edge and Firefox Native Messaging Hosts in the installer and aligned desktop WebAuthn extension fallback (#38).
+- **Locked-state safety and cross-platform fixes**: Restricted sensitive settings while locked and closed desktop settings windows on lock (#36), fixed locked footer overflow in tiny viewports, fixed Android OneDrive credential save failure (#35), cached Android autofill banner status to eliminate remount flicker (#37), hardened KDBX 3.x parser bounds, and fixed Windows Rust 1.101 Clippy and MSVC `/WX` test build issues.
+
 ## [1.2.2] - 2026-12-29
 
 Full diff: https://github.com/iamdennisme/keeva/compare/v1.2.1...v1.2.2
