@@ -41,7 +41,7 @@ impl Core {
                 .is_some_and(|recent| !recent.all_entries().is_empty())
     }
 
-    pub(in crate::session) fn sensitive_settings_locked(&self) -> bool {
+    pub(crate) fn sensitive_settings_locked(&self) -> bool {
         self.with(|state| self.sensitive_settings_locked_in(state))
     }
 

@@ -12,6 +12,7 @@ pub(super) struct Service {
     clock: Option<(u64, u64)>,
     epoch: u64,
     open: Option<Token>,
+    sensitive_locked: bool,
     stopped: bool,
 }
 
@@ -27,7 +28,7 @@ impl Service {
         })
     }
 
-    fn view(&self) -> AutofillView {
+    fn view_with_lock(&self, sensitive_locked: bool) -> AutofillView {
         let reg = self.registration.as_ref();
         AutofillView {
             enabled: reg.is_some_and(Registration::enabled),
@@ -36,9 +37,17 @@ impl Service {
             issue: reg
                 .and_then(Registration::issue)
                 .or_else(|| self.runtime.issue()),
-            pairing: self.runtime.prompt(),
+            pairing: if sensitive_locked {
+                None
+            } else {
+                self.runtime.prompt()
+            },
             client_ids: self.runtime.clients(),
         }
+    }
+
+    fn view(&self) -> AutofillView {
+        self.view_with_lock(self.sensitive_locked)
     }
 
     fn reconcile(&mut self, core: &Core, now: u64, reply: &mut Reply) {
@@ -46,6 +55,7 @@ impl Service {
             epoch,
             open,
             stopped,
+            sensitive_locked,
             verified,
             failed,
             verified_credential,
@@ -98,6 +108,7 @@ impl Service {
                 s.epoch,
                 s.unlocked.as_ref().map(|v| v.snapshot),
                 s.access.stopped,
+                core.sensitive_settings_locked_in(s),
                 s.save.verified_web_totp.take(),
                 s.save.failed_web_totp.take(),
                 verified_credential,
@@ -190,6 +201,7 @@ impl Service {
         }
         self.epoch = epoch;
         self.open = open;
+        self.sensitive_locked = sensitive_locked;
     }
 }
 
@@ -308,10 +320,8 @@ impl Core {
     }
 
     pub fn autofill_view(&self) -> AutofillView {
-        self.autofill
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .view()
+        let service = self.autofill.lock().unwrap_or_else(|e| e.into_inner());
+        service.view_with_lock(self.sensitive_settings_locked())
     }
 
     pub(super) fn autofill_start(&self, storage: &Arc<dyn AppStorage>) -> Reply {
@@ -1655,4 +1665,192 @@ mod tests {
         assert_eq!(resumed_msg["requestId"], req_id_3);
     }
 
+    #[test]
+    fn pairing_prompt_is_deferred_while_locked_and_revealed_after_unlock() {
+        let clock = Arc::new(FakeClock::new(NOW));
+        let fixture = crate::session::tests::fixture();
+        let (core, directory, _existing_client) = setup_with_fixture(clock, 31, &fixture);
+
+        // Lock the vault so sensitive settings (including pairing approval) are gated.
+        let lock_frames = deliver(&core, core.lock());
+        drop(lock_frames);
+        assert!(core.sensitive_settings_locked());
+
+        // Connect a second, unpaired client and send pairRequest while locked.
+        let link2 = "synthetic-locked-pair";
+        core.autofill_local_event(
+            LocalIpcEvent::Connected {
+                connection_id: link2.into(),
+                peer: "synthetic-verified-peer".into(),
+            },
+            NOW,
+        );
+        let receive2 = |bytes: Zeroizing<Vec<u8>>| {
+            core.autofill_local_event(
+                LocalIpcEvent::Message {
+                    connection_id: link2.into(),
+                    bytes,
+                },
+                NOW,
+            )
+        };
+        let prologue = format!("Keeva/Chrome/v1\n{EXTENSION_ORIGIN}");
+        let mut handshake = Builder::new("Noise_XX_25519_AESGCM_SHA256".parse().unwrap())
+            .local_private_key(&[0x44; 32])
+            .unwrap()
+            .prologue(prologue.as_bytes())
+            .unwrap()
+            .build_initiator()
+            .unwrap();
+        let mut buffer = [0; 256];
+        let size = handshake
+            .write_message(&31u32.to_be_bytes(), &mut buffer)
+            .unwrap();
+        let frames = deliver(&core, receive2(packet("handshake", &buffer[..size])));
+        handshake
+            .read_message(&body(&frames[0]), &mut buffer)
+            .unwrap();
+        let size = handshake.write_message(&[], &mut buffer).unwrap();
+        deliver(&core, receive2(packet("handshake", &buffer[..size])));
+        let mut client2 = handshake.into_transport_mode().unwrap();
+        let auth_frames = deliver(
+            &core,
+            receive2(command(&mut client2, json!({"type":"auth","pinned":false}))),
+        );
+        for frame in auth_frames {
+            plaintext(&mut client2, &frame);
+        }
+
+        let pair_req_reply = receive2(command(&mut client2, json!({"type":"pairRequest"})));
+        assert!(
+            pair_req_reply
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::ActivateWindow)),
+            "locked pairRequest must wake Keeva"
+        );
+        assert!(
+            core.autofill_view().pairing.is_none(),
+            "pairing prompt must remain hidden while vault is locked"
+        );
+        assert!(
+            pair_req_reply
+                .events
+                .iter()
+                .all(|e| !matches!(e, Event::AutofillChanged)),
+            "hiding pairing prompt while locked must not trigger AutofillChanged"
+        );
+
+        // Unlocking emits AutofillChanged and exposes the deferred pairing prompt.
+        let vault_id = core.access_view().target.unwrap().id;
+        let unlock_start = core.submit_access_at(
+            crate::AccessIntent::UnlockWithPassword {
+                id: vault_id,
+                secret: Zeroizing::new(crate::session::tests::PASSWORD.to_owned()),
+            },
+            NOW + 2,
+        );
+        let read_token = unlock_start
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::ReadFile { token, .. } => Some(*token),
+                _ => None,
+            })
+            .expect("unlock emits ReadFile");
+        let unlocked = core.report(
+            Outcome::FileRead {
+                token: read_token,
+                result: Ok(keeva_platform::FileRead {
+                    bytes: Zeroizing::new(fixture.clone()),
+                    identity: Some(keeva_platform::FileIdentity {
+                        scope: "test".into(),
+                        value: "fixture".into(),
+                    }),
+                    writable: Some(true),
+                }),
+            },
+            NOW + 3,
+        );
+        assert!(
+            unlocked
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::AutofillChanged)),
+            "unlocking must emit AutofillChanged to reveal deferred pairing prompt"
+        );
+        let prompt = core
+            .autofill_view()
+            .pairing
+            .expect("pairing prompt must appear after unlock");
+
+        // Locking again while the prompt is unapproved hides it and emits AutofillChanged.
+        let relock = core.lock();
+        assert!(
+            relock
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::AutofillChanged)),
+            "locking must emit AutofillChanged to dismiss exposed pairing prompt"
+        );
+        assert!(
+            core.autofill_view().pairing.is_none(),
+            "pairing prompt must hide again after relock"
+        );
+
+        // Unlock again and approve the still-pending pairing prompt.
+        let vault_id = core.access_view().target.unwrap().id;
+        let unlock_start_2 = core.submit_access_at(
+            crate::AccessIntent::UnlockWithPassword {
+                id: vault_id,
+                secret: Zeroizing::new(crate::session::tests::PASSWORD.to_owned()),
+            },
+            NOW + 4,
+        );
+        let read_token_2 = unlock_start_2
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::ReadFile { token, .. } => Some(*token),
+                _ => None,
+            })
+            .expect("second unlock emits ReadFile");
+        let unlocked_2 = core.report(
+            Outcome::FileRead {
+                token: read_token_2,
+                result: Ok(keeva_platform::FileRead {
+                    bytes: Zeroizing::new(fixture),
+                    identity: Some(keeva_platform::FileIdentity {
+                        scope: "test".into(),
+                        value: "fixture".into(),
+                    }),
+                    writable: Some(true),
+                }),
+            },
+            NOW + 5,
+        );
+        assert!(
+            unlocked_2
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::AutofillChanged))
+        );
+        assert_eq!(
+            core.autofill_view()
+                .pairing
+                .as_ref()
+                .map(|p| p.pairing_id.as_str()),
+            Some(prompt.pairing_id.as_str())
+        );
+
+        let approve_reply = core.autofill_decide_pairing(&prompt.pairing_id, true);
+        let approve_frames = deliver(&core, approve_reply);
+        assert_eq!(approve_frames.len(), 1);
+        assert_eq!(
+            plaintext(&mut client2, &approve_frames[0])["type"],
+            "paired"
+        );
+        assert!(core.autofill_view().pairing.is_none());
+        drop(directory);
+    }
 }

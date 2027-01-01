@@ -857,7 +857,11 @@ impl Runtime {
         }
         if has_prompt {
             link.prompt = step.pairing;
-            core.disarm_auto_quick_unlock_from_autofill(r);
+            if core.sensitive_settings_locked() {
+                core.arm_auto_quick_unlock_from_autofill(r);
+            } else {
+                core.disarm_auto_quick_unlock_from_autofill(r);
+            }
         }
         if has_prompt || step.activate_window {
             r.effects.push(Effect::ActivateWindow);
