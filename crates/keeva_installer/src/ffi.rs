@@ -25,8 +25,11 @@ fn into_c_string(text: String) -> *mut c_char {
     CString::new(text).map_or(ptr::null_mut(), CString::into_raw)
 }
 
+/// # Safety
+/// When `argc > 1` and `argv` is non-null, `argv` must point to at least `argc`
+/// valid pointers to NUL-terminated C strings.
 #[unsafe(no_mangle)]
-pub extern "C" fn keeva_installer_create(
+pub unsafe extern "C" fn keeva_installer_create(
     argc: c_int,
     argv: *const *const c_char,
 ) -> *mut InstallerHandle {

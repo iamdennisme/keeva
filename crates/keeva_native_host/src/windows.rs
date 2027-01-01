@@ -230,7 +230,7 @@ pub fn wide_null(s: &str) -> Vec<u16> {
         .collect()
 }
 
-pub fn process_user_sid(proc_h: Handle) -> Result<Vec<u8>, FileError> {
+fn process_user_sid(proc_h: Handle) -> Result<Vec<u8>, FileError> {
     let mut tok: Handle = ptr::null_mut();
     if unsafe { OpenProcessToken(proc_h, TOKEN_QUERY, &mut tok) } == FALSE || tok.is_null() {
         return Err(FileError::PermissionDenied);
@@ -299,7 +299,7 @@ pub fn resolve_pipe_name(endpoint: &str) -> Result<String, FileError> {
     Ok(format!(r"\\.\pipe\Keeva.{hex}"))
 }
 
-pub fn query_process_path(proc_h: Handle) -> Option<PathBuf> {
+fn query_process_path(proc_h: Handle) -> Option<PathBuf> {
     let mut buf = vec![0u16; 260];
     loop {
         let mut size = buf.len() as Dword;

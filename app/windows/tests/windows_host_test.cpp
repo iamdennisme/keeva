@@ -1655,15 +1655,22 @@ void TestInstallPackageValidationAndCommandLine() {
   path_with_nul.append("Setup.exe");
   CHECK(!IsValidWindowsInstallerPath(path_with_nul));
 
-  CHECK(QuoteWindowsCommandLineArg(R"(C:\Temp\KeevaSetup.exe)") ==
-        R"("C:\Temp\KeevaSetup.exe")");
-  CHECK(QuoteWindowsCommandLineArg(R"(C:\Program Files\Keeva\)") ==
-        R"("C:\Program Files\Keeva\\")");
-  CHECK(QuoteWindowsCommandLineArg(R"(C:\dir\"quoted\path\)") ==
-        R"("C:\dir\\\"quoted\path\\")");
+  const std::string kSimpleSetupPath = R"(C:\Temp\KeevaSetup.exe)";
+  const std::string kSimpleSetupQuoted = R"("C:\Temp\KeevaSetup.exe")";
+  CHECK(QuoteWindowsCommandLineArg(kSimpleSetupPath) == kSimpleSetupQuoted);
 
-  CHECK(BuildWindowsInstallerCommandLine(R"(C:\Temp\Keeva Setup.exe)") ==
-        R"("C:\Temp\Keeva Setup.exe" --silent --close-running --launch)");
+  const std::string kTrailingSlashPath = R"(C:\Program Files\Keeva\)";
+  const std::string kTrailingSlashQuoted = R"("C:\Program Files\Keeva\\")";
+  CHECK(QuoteWindowsCommandLineArg(kTrailingSlashPath) == kTrailingSlashQuoted);
+
+  const std::string kEmbeddedQuotePath = R"(C:\dir\"quoted\path\)";
+  const std::string kEmbeddedQuoteQuoted = R"("C:\dir\\\"quoted\path\\")";
+  CHECK(QuoteWindowsCommandLineArg(kEmbeddedQuotePath) == kEmbeddedQuoteQuoted);
+
+  const std::string kSpacedSetupPath = R"(C:\Temp\Keeva Setup.exe)";
+  const std::string kSpacedSetupCmd =
+      R"("C:\Temp\Keeva Setup.exe" --silent --close-running --launch)";
+  CHECK(BuildWindowsInstallerCommandLine(kSpacedSetupPath) == kSpacedSetupCmd);
 }
 
 void TestAutoTypeParsingAndMappings() {
@@ -1784,9 +1791,9 @@ void TestAutoTypeParsingAndMappings() {
   AutoTypeSequence seq;
   uint32_t err_status = 0;
   CHECK(ParseInputStepsJson("[]", &seq, &err_status) && seq.steps.empty());
-  CHECK(ParseInputStepsJson(
-      R"([{"key":"clearField"},{"text":"u\"\\\n\u0041\uD83D\uDE00"},{"key":"tab"},{"delayMs":50},{"text":"p"},{"key":"enter"}])",
-      &seq, &err_status));
+  const char* kStepsEscapedJson =
+      R"([{"key":"clearField"},{"text":"u\"\\\n\u0041\uD83D\uDE00"},{"key":"tab"},{"delayMs":50},{"text":"p"},{"key":"enter"}])";
+  CHECK(ParseInputStepsJson(kStepsEscapedJson, &seq, &err_status));
   CHECK(seq.steps.size() == 6);
   CHECK(seq.steps[0].kind == AutoTypeStepKind::kKey &&
         seq.steps[0].key == AutoTypeInputKey::kClearField);
@@ -1873,8 +1880,9 @@ void TestAutoTypeParsingAndMappings() {
 
   // Target JSON escaping and encoding.
   AutoTypeWindowTarget full_target{"42", "Login \"Demo\"\n\\Site\t\x01", "chrome.exe", "chrome"};
-  CHECK(EncodeAutoTypeTargetJson(full_target) ==
-        R"({"windowHandle":"42","windowTitle":"Login \"Demo\"\n\\Site\t\u0001","appId":"chrome.exe","appName":"chrome"})");
+  const std::string kExpectedFullTargetJson =
+      R"({"windowHandle":"42","windowTitle":"Login \"Demo\"\n\\Site\t\u0001","appId":"chrome.exe","appName":"chrome"})";
+  CHECK(EncodeAutoTypeTargetJson(full_target) == kExpectedFullTargetJson);
   AutoTypeWindowTarget minimal_target{"99", "Untitled", std::nullopt, std::nullopt};
   CHECK(EncodeAutoTypeTargetJson(minimal_target) ==
         R"({"windowHandle":"99","windowTitle":"Untitled","appId":null,"appName":null})");
