@@ -13,7 +13,7 @@ use crate::android_autofill_codec::{
     system_autofill_confirm_json, system_autofill_query_json, system_autofill_release_json,
     system_credential_begin_create_status_json, system_credential_capture_autofill_json,
     system_credential_capture_credman_json, system_credential_clear_internal,
-    system_credential_take_completed_json,
+    system_credential_stage_autofill_username, system_credential_take_completed_json,
 };
 use crate::android_tls::init_android_tls;
 use keeva_core::PRIVILEGED_ANDROID_BROWSERS_JSON;
@@ -149,6 +149,27 @@ pub extern "system" fn Java_tech_taicheng_keeva_SystemAutofillNative_nativeClear
     unowned_env
         .with_env(|_env| -> jni::errors::Result<()> {
             system_autofill_clear_internal();
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>();
+}
+
+// SAFETY: Corresponds to `SystemAutofillNative.nativeStageAutofillUsername(String, long)`.
+#[unsafe(no_mangle)]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_tech_taicheng_keeva_SystemAutofillNative_nativeStageAutofillUsername<
+    'caller,
+>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    payload_json: JString<'caller>,
+    now_ms: jlong,
+) {
+    unowned_env
+        .with_env(|env| -> jni::errors::Result<()> {
+            let input = Zeroizing::new(payload_json.try_to_string(env)?);
+            system_credential_stage_autofill_username(input.as_str(), clamp_now_ms(now_ms));
+            drop(input);
             Ok(())
         })
         .resolve::<ThrowRuntimeExAndDefault>();

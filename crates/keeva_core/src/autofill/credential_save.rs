@@ -23,7 +23,9 @@ pub(crate) const WEB_CREDENTIAL_CAPABILITY: u32 = 128;
 pub(crate) const MAX_CREDENTIAL_PASSWORD_BYTES: usize = 4096;
 pub(crate) const MAX_CREDENTIAL_USERNAME_BYTES: usize = 2048;
 pub const SYSTEM_CREDENTIAL_SAVE_TTL_MS: u64 = 120_000;
+pub const SYSTEM_STAGED_USERNAME_TTL_MS: u64 = 300_000;
 const MAX_SYSTEM_SAVE_SESSIONS: usize = 8;
+const MAX_SYSTEM_STAGED_USERNAMES: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CredentialSaveMode {
@@ -882,10 +884,39 @@ impl SystemCredentialSaveSession {
     }
 }
 
+struct StagedAutofillUsername {
+    app_id: Option<String>,
+    trusted_web: Option<Target>,
+    username: String,
+    created_wall_ms: u64,
+    created_monotonic_ms: u64,
+}
+
+impl fmt::Debug for StagedAutofillUsername {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StagedAutofillUsername")
+            .field("has_app_id", &self.app_id.is_some())
+            .field("has_trusted_web", &self.trusted_web.is_some())
+            .field("has_username", &!self.username.is_empty())
+            .finish()
+    }
+}
+
+impl StagedAutofillUsername {
+    fn is_valid(&self, clock: &dyn crate::Clock, now_ms: u64) -> bool {
+        let mono_elapsed = clock
+            .monotonic_ms()
+            .saturating_sub(self.created_monotonic_ms);
+        let wall_elapsed = now_ms.saturating_sub(self.created_wall_ms);
+        mono_elapsed < SYSTEM_STAGED_USERNAME_TTL_MS && wall_elapsed < SYSTEM_STAGED_USERNAME_TTL_MS
+    }
+}
+
 pub(crate) struct SystemCredentialSaveState {
     clock: Arc<dyn crate::Clock>,
     sessions: HashMap<String, SystemCredentialSaveSession>,
     order: Vec<String>,
+    staged_usernames: Vec<StagedAutofillUsername>,
 }
 
 impl Default for SystemCredentialSaveState {
@@ -900,6 +931,7 @@ impl SystemCredentialSaveState {
             clock,
             sessions: HashMap::new(),
             order: Vec::new(),
+            staged_usernames: Vec::new(),
         }
     }
 
@@ -913,6 +945,7 @@ impl SystemCredentialSaveState {
         }
         self.sessions.clear();
         self.order.clear();
+        self.staged_usernames.clear();
     }
 
     pub(crate) fn retain_unbound(&mut self) {
@@ -958,11 +991,72 @@ impl SystemCredentialSaveState {
         for id in expired {
             self.remove(&id);
         }
+        self.staged_usernames
+            .retain(|entry| entry.is_valid(clock.as_ref(), now_ms));
+    }
+
+    pub(crate) fn stage_autofill_username(
+        &mut self,
+        source: &CredentialSource,
+        username: &str,
+        now_ms: u64,
+    ) {
+        if !matches!(source, CredentialSource::AndroidAutofill { .. }) {
+            return;
+        }
+        self.prune_expired(now_ms);
+        let trimmed = username.trim();
+        if trimmed.is_empty()
+            || trimmed.len() > MAX_CREDENTIAL_USERNAME_BYTES
+            || trimmed.chars().any(char::is_control)
+        {
+            return;
+        }
+        let Ok(resolved) = resolve_source_target(source) else {
+            return;
+        };
+        let target_origin = resolved.trusted_web.as_ref().map(Target::origin_str);
+        self.staged_usernames.retain(|entry| {
+            entry.app_id != resolved.app_id
+                || entry.trusted_web.as_ref().map(Target::origin_str) != target_origin
+        });
+        while self.staged_usernames.len() >= MAX_SYSTEM_STAGED_USERNAMES {
+            self.staged_usernames.remove(0);
+        }
+        let created_monotonic_ms = self.clock.monotonic_ms();
+        self.staged_usernames.push(StagedAutofillUsername {
+            app_id: resolved.app_id,
+            trusted_web: resolved.trusted_web,
+            username: trimmed.to_owned(),
+            created_wall_ms: now_ms,
+            created_monotonic_ms,
+        });
+    }
+
+    fn take_matching_staged_username(
+        &mut self,
+        resolved: &ResolvedSourceTarget,
+        now_ms: u64,
+    ) -> Option<String> {
+        self.prune_expired(now_ms);
+        let idx = self.staged_usernames.iter().rposition(|entry| {
+            if entry.app_id != resolved.app_id {
+                return false;
+            }
+            match (&resolved.trusted_web, &entry.trusted_web) {
+                (Some(target), Some(staged_web)) => ParsedWebUrl::parse(&staged_web.origin_str())
+                    .and_then(|parsed| target.classify_parsed(&parsed))
+                    .is_some_and(|level| matches!(level, MatchLevel::Exact | MatchLevel::Domain)),
+                (None, None) => true,
+                _ => false,
+            }
+        })?;
+        Some(self.staged_usernames.remove(idx).username)
     }
 
     pub(crate) fn capture(
         &mut self,
-        captured: CapturedCredential,
+        mut captured: CapturedCredential,
         vault: Vault<'_>,
         lookup_cache: &mut super::lookup::AutofillLookupCache,
         now_ms: u64,
@@ -971,6 +1065,15 @@ impl SystemCredentialSaveState {
         let Ok(resolved) = validate_captured_credential(&captured) else {
             return SystemCredentialCaptureResult::Invalid;
         };
+        if matches!(captured.source, CredentialSource::AndroidAutofill { .. }) {
+            if captured.username.trim().is_empty() {
+                if let Some(staged) = self.take_matching_staged_username(&resolved, now_ms) {
+                    captured.username = staged;
+                }
+            } else {
+                let _ = self.take_matching_staged_username(&resolved, now_ms);
+            }
+        }
         if confirm_password_mismatch(
             captured.password.as_str(),
             captured.confirm_password.as_deref().map(String::as_str),

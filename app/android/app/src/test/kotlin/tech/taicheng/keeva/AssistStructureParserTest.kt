@@ -327,4 +327,25 @@ class AssistStructureParserTest {
         assertEquals("pypi.org", collected[1].webDomain)
         assertEquals("https", collected[1].webScheme)
     }
+
+    @Test
+    fun mergeTextValuesPreservesEarlierStepsAndPreventsEmptyOverwrite() {
+        val step1 = mapOf("user-id" to "alice@example.invalid", "blank-id" to "")
+        val step2 = mapOf("captcha-id" to "ok", "user-id" to "")
+        val step3 = mapOf("pass-id" to "synthetic-pw", "blank-id" to "filled-later")
+
+        val merged = AssistStructureParser.mergeTextValues(listOf(step1, step2, step3))
+        assertEquals("alice@example.invalid", merged["user-id"])
+        assertEquals("ok", merged["captcha-id"])
+        assertEquals("synthetic-pw", merged["pass-id"])
+        assertEquals("filled-later", merged["blank-id"])
+
+        val overridden = AssistStructureParser.mergeTextValues(
+            listOf(
+                mapOf("user-id" to "first@example.invalid"),
+                mapOf("user-id" to "second@example.invalid"),
+            ),
+        )
+        assertEquals("second@example.invalid", overridden["user-id"])
+    }
 }

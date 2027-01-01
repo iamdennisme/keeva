@@ -253,6 +253,23 @@ fn encode_capture_result(result: SystemCredentialCaptureResult) -> String {
     serde_json::to_string(&response).unwrap_or_else(|_| String::from(r#"{"status":"invalid"}"#))
 }
 
+pub(crate) fn system_credential_stage_autofill_username_with(
+    core_ref: &Core,
+    payload_json: &str,
+    now_ms: u64,
+) {
+    let Ok(parsed) = serde_json::from_str::<JsonStageAutofillUsernameRequest>(payload_json) else {
+        return;
+    };
+    core_ref.system_credential_stage_autofill_username(
+        parsed.app_id,
+        parsed.web_domain,
+        parsed.web_scheme,
+        parsed.username.to_string(),
+        now_ms,
+    );
+}
+
 pub(crate) fn system_credential_capture_autofill_json_with(
     core_ref: &Core,
     payload_json: &str,
@@ -310,6 +327,11 @@ pub(crate) fn system_credential_begin_create_status_json_with(core_ref: &Core) -
     };
     serde_json::to_string(&response)
         .unwrap_or_else(|_| String::from(r#"{"status":"blocked","reason":"unavailable"}"#))
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn system_credential_stage_autofill_username(payload_json: &str, now_ms: u64) {
+    system_credential_stage_autofill_username_with(core(), payload_json, now_ms);
 }
 
 #[cfg(target_os = "android")]
@@ -583,5 +605,87 @@ mod tests {
         )
         .unwrap();
         assert_eq!(completed["status"], "pending");
+
+        system_credential_stage_autofill_username_with(
+            &test_core,
+            r#"{"appId":"com.android.chrome","webDomain":"id.example.invalid","webScheme":"https","username":"alice@example.invalid"}"#,
+            2_000,
+        );
+        let staged_cap = system_credential_capture_autofill_json_with(
+            &test_core,
+            r#"{"appId":"com.android.chrome","webDomain":"accounts.example.invalid","webScheme":"https","username":"","password":"synthetic-password"}"#,
+            2_500,
+        );
+        let staged_val: serde_json::Value = serde_json::from_str(&staged_cap).unwrap();
+        assert_eq!(staged_val["status"], "pending");
+        let save_id = staged_val["saveId"].as_str().unwrap();
+
+        let db = keepass::Database::new();
+        let mut bytes = Vec::new();
+        db.save(
+            &mut bytes,
+            keepass::DatabaseKey::new().with_password("synthetic-vault-pw"),
+        )
+        .unwrap();
+        test_core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
+        let read_file = |reply: keeva_core::Reply| {
+            let token = reply
+                .effects
+                .into_iter()
+                .find_map(|e| match e {
+                    keeva_core::Effect::ReadFile { token, .. } => Some(token),
+                    _ => None,
+                })
+                .unwrap();
+            test_core.report(
+                keeva_core::Outcome::FileRead {
+                    token,
+                    result: Ok(keeva_core::FileRead {
+                        bytes: Zeroizing::new(bytes.clone()),
+                        identity: Some(keeva_core::FileIdentity {
+                            scope: "test".into(),
+                            value: "codec-fixture".into(),
+                        }),
+                        writable: Some(true),
+                    }),
+                },
+                2_600,
+            )
+        };
+        let opened = test_core.submit_access_at(keeva_core::AccessIntent::OpenFile, 2_600);
+        let pick_token = opened
+            .effects
+            .into_iter()
+            .find_map(|e| match e {
+                keeva_core::Effect::PickOpenFile { token, .. } => Some(token),
+                _ => None,
+            })
+            .unwrap();
+        let picked = test_core.report(
+            keeva_core::Outcome::OpenFilePicked {
+                token: pick_token,
+                result: Ok(Some(keeva_core::FileSelection {
+                    reference: "codec-ref".into(),
+                    display_name: Some("codec.kdbx".into()),
+                    directory: None,
+                    writable: Some(true),
+                })),
+            },
+            2_600,
+        );
+        read_file(picked);
+        let vault_id = test_core.access_view().target.unwrap().id;
+        read_file(test_core.submit_access_at(
+            keeva_core::AccessIntent::UnlockWithPassword {
+                id: vault_id,
+                secret: Zeroizing::new("synthetic-vault-pw".into()),
+            },
+            2_600,
+        ));
+
+        let view = test_core
+            .system_credential_save_view(save_id, 2_700)
+            .expect("staged capture view should be visible after unlock");
+        assert_eq!(view.prefill_username, "alice@example.invalid");
     }
 }

@@ -334,14 +334,68 @@ internal object AssistStructureParser {
         )
     }
 
+    /** Extracts the first non-blank web origin pair reported by any node in the structure. */
+    fun extractOrigin(structure: AssistStructure): Pair<String?, String?> {
+        var firstDomain: String? = null
+        var firstScheme: String? = null
+        fun visit(node: AssistStructure.ViewNode) {
+            if (firstDomain == null) {
+                firstDomain = node.webDomain?.trim()?.takeIf { it.isNotEmpty() }
+            }
+            if (firstScheme == null) {
+                firstScheme = node.webScheme?.trim()?.takeIf { it.isNotEmpty() }
+            }
+            if (firstDomain != null && firstScheme != null) return
+            for (i in 0 until node.childCount) {
+                node.getChildAt(i)?.let(::visit)
+                if (firstDomain != null && firstScheme != null) return
+            }
+        }
+        for (i in 0 until structure.windowNodeCount) {
+            structure.getWindowNodeAt(i).rootViewNode?.let(::visit)
+            if (firstDomain != null && firstScheme != null) break
+        }
+        return firstDomain to firstScheme
+    }
+
+    /** Merges submitted text value maps from oldest to newest without letting empty values clobber earlier text. */
+    internal fun <ID : Any> mergeTextValues(maps: List<Map<ID, String>>): Map<ID, String> {
+        val merged = LinkedHashMap<ID, String>()
+        for (map in maps) {
+            for ((id, text) in map) {
+                if (text.isNotEmpty() || !merged.containsKey(id)) {
+                    merged[id] = text
+                }
+            }
+        }
+        return merged
+    }
+
+    /** Extracts submitted text values across multiple `AssistStructure` contexts without logging secrets. */
+    fun collectTextValues(structures: List<AssistStructure>): Map<AutofillId, String> =
+        mergeTextValues(structures.map(::collectTextValues))
+
     /** Extracts submitted text values keyed by `AutofillId` without logging secrets. */
     fun collectTextValues(structure: AssistStructure): Map<AutofillId, String> {
         val values = LinkedHashMap<AutofillId, String>()
         fun visit(node: AssistStructure.ViewNode) {
             val id = node.autofillId
-            val value = node.autofillValue
-            if (id != null && value != null && value.isText) {
-                value.textValue.toString().let { text ->
+            if (id != null) {
+                val fromValue = node.autofillValue
+                    ?.takeIf { it.isText }
+                    ?.textValue
+                    ?.toString()
+                val text = if (!fromValue.isNullOrEmpty()) {
+                    fromValue
+                } else if (
+                    node.autofillType == View.AUTOFILL_TYPE_TEXT ||
+                    node.htmlInfo?.tag?.equals("input", ignoreCase = true) == true
+                ) {
+                    node.text?.toString() ?: fromValue
+                } else {
+                    fromValue
+                }
+                if (text != null && (text.isNotEmpty() || values[id].isNullOrEmpty())) {
                     values[id] = text
                 }
             }

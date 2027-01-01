@@ -159,6 +159,13 @@ sealed interface SystemFillReleaseResponse {
     data object Unavailable : SystemFillReleaseResponse
 }
 
+data class SystemAutofillStageUsernameRequest(
+    val appId: String,
+    val webDomain: String? = null,
+    val webScheme: String? = null,
+    val username: String,
+)
+
 data class SystemAutofillSaveCaptureRequest(
     val appId: String,
     val webDomain: String? = null,
@@ -201,6 +208,10 @@ internal interface SystemAutofillBackend {
     fun confirm(entryToken: String, rememberApp: Boolean = false, nowMs: Long): SystemFillConfirmResponse
     fun release(entryToken: String, confirmationToken: String?, nowMs: Long): SystemFillReleaseResponse
     fun clear()
+    fun stageAutofillUsername(
+        request: SystemAutofillStageUsernameRequest,
+        nowMs: Long,
+    ) = Unit
     fun captureAutofillSave(
         request: SystemAutofillSaveCaptureRequest,
         nowMs: Long,
@@ -404,6 +415,15 @@ internal object SystemAutofillProtocol {
         } catch (_: Throwable) {
             SystemFillReleaseResponse.Unavailable
         }
+    }
+
+    fun encodeStageAutofillUsernameJson(request: SystemAutofillStageUsernameRequest): String {
+        val json = JSONObject()
+        json.put("appId", request.appId)
+        json.put("webDomain", request.webDomain ?: JSONObject.NULL)
+        json.put("webScheme", request.webScheme ?: JSONObject.NULL)
+        json.put("username", request.username)
+        return json.toString()
     }
 
     fun encodeCaptureAutofillSaveJson(request: SystemAutofillSaveCaptureRequest): String {

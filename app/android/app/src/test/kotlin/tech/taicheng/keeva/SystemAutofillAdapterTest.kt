@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -780,6 +781,321 @@ class SystemAutofillAdapterTest {
                 "expected CreateCredentialUnsupportedException for $reason",
                 blockedWrite is androidx.credentials.exceptions.CreateCredentialUnsupportedException,
             )
+        }
+    }
+
+    @Test
+    fun multiStepDelayedSavePlanPreservesUsernameAcrossCaptchaAndIsolatesOrigins() {
+        // Step 1: username-only emits delayed generic SaveInfo.
+        val step1 = ParsedAutofillForm(
+            appId = "com.android.chrome",
+            webDomain = "accounts.example.invalid",
+            webScheme = "https",
+            usernameId = "step1-user",
+            passwordId = null,
+            otpId = null,
+            fieldSet = SystemFillFieldSet.USERNAME,
+            saveSpec = null,
+        )
+        val step1Plan = requireNotNull(KeevaAutofillService.buildSavePlan(step1))
+        assertNull(step1Plan.requiredId)
+        assertEquals(android.service.autofill.SaveInfo.SAVE_DATA_TYPE_GENERIC, step1Plan.saveType)
+        assertEquals(android.service.autofill.SaveInfo.FLAG_DELAY_SAVE, step1Plan.flags)
+        assertEquals(listOf("step1-user"), step1Plan.optionalIds)
+        assertEquals("step1-user", step1Plan.usernameId)
+
+        // Suppressed empty candidates must not attach delayed SaveInfo.
+        val suppressedSink = RecordingAutofillSink()
+        val suppressed = KeevaAutofillService().fillWithBackend(
+            backend = StubBackend(
+                SystemFillQueryResponse.Candidates(
+                    targetLabel = "",
+                    showAppSearch = false,
+                    items = emptyList(),
+                ),
+            ),
+            parsed = step1,
+            nowMs = 1L,
+            sink = suppressedSink,
+        )
+        assertNull(suppressed)
+        assertNull(suppressedSink.savePlan)
+
+        val delayed = DelayedUsernameState(
+            appId = "com.android.chrome",
+            webDomain = "accounts.example.invalid",
+            webScheme = "https",
+            usernameId = "step1-user",
+        )
+
+        // Step 2 (CAPTCHA): compatible same-origin or unknown-domain stays alive; cross-app/domain drops.
+        val passthroughSame = requireNotNull(
+            KeevaAutofillService.buildDelayedPassthroughPlan(
+                delayedUsername = delayed,
+                currentAppId = "com.android.chrome",
+                currentWebDomain = "ACCOUNTS.EXAMPLE.INVALID",
+                currentWebScheme = "https",
+            ),
+        )
+        assertNull(passthroughSame.requiredId)
+        assertEquals(android.service.autofill.SaveInfo.FLAG_DELAY_SAVE, passthroughSame.flags)
+        assertEquals("step1-user", passthroughSame.usernameId)
+
+        assertNotNull(
+            KeevaAutofillService.buildDelayedPassthroughPlan(
+                delayedUsername = delayed,
+                currentAppId = "com.android.chrome",
+                currentWebDomain = null,
+                currentWebScheme = null,
+            ),
+        )
+        assertNull(
+            KeevaAutofillService.buildDelayedPassthroughPlan(
+                delayedUsername = delayed,
+                currentAppId = "org.mozilla.firefox",
+                currentWebDomain = "accounts.example.invalid",
+                currentWebScheme = "https",
+            ),
+        )
+        assertNull(
+            KeevaAutofillService.buildDelayedPassthroughPlan(
+                delayedUsername = delayed,
+                currentAppId = "com.android.chrome",
+                currentWebDomain = "evil.example.org",
+                currentWebScheme = "https",
+            ),
+        )
+        assertNull(
+            KeevaAutofillService.buildDelayedPassthroughPlan(
+                delayedUsername = delayed,
+                currentAppId = "com.android.chrome",
+                currentWebDomain = "accounts.example.invalid",
+                currentWebScheme = "http",
+            ),
+        )
+
+        // Step 3 (password only): merges compatible delayed usernameId.
+        val step3NoUser = ParsedAutofillForm(
+            appId = "com.android.chrome",
+            webDomain = "accounts.example.invalid",
+            webScheme = "https",
+            usernameId = null,
+            passwordId = "step3-pw",
+            otpId = null,
+            fieldSet = SystemFillFieldSet.PASSWORD,
+            saveSpec = ParsedAutofillSaveSpec(passwordId = "step3-pw", usernameId = null),
+        )
+        val mergedPlan = requireNotNull(KeevaAutofillService.buildSavePlan(step3NoUser, delayed))
+        assertEquals("step3-pw", mergedPlan.requiredId)
+        assertEquals("step1-user", mergedPlan.usernameId)
+        assertNull(mergedPlan.fallbackUsernameId)
+        assertEquals(
+            android.service.autofill.SaveInfo.SAVE_DATA_TYPE_PASSWORD or
+                android.service.autofill.SaveInfo.SAVE_DATA_TYPE_USERNAME,
+            mergedPlan.saveType,
+        )
+        assertEquals(listOf("step1-user"), mergedPlan.optionalIds)
+
+        // Step 3 with hidden username keeps primary and stores delayed as fallbackUsernameId.
+        val step3HiddenUser = step3NoUser.copy(
+            saveSpec = ParsedAutofillSaveSpec(
+                passwordId = "step3-pw",
+                usernameId = "hidden-user",
+            ),
+        )
+        val fallbackPlan = requireNotNull(KeevaAutofillService.buildSavePlan(step3HiddenUser, delayed))
+        assertEquals("hidden-user", fallbackPlan.usernameId)
+        assertEquals("step1-user", fallbackPlan.fallbackUsernameId)
+        assertEquals(listOf("hidden-user", "step1-user"), fallbackPlan.optionalIds)
+
+        // Incompatible delayed username is ignored on Step 3.
+        val otherDomainStep3 = step3NoUser.copy(webDomain = "other.example.org")
+        val isolatedPlan = requireNotNull(KeevaAutofillService.buildSavePlan(otherDomainStep3, delayed))
+        assertNull(isolatedPlan.usernameId)
+        assertNull(isolatedPlan.fallbackUsernameId)
+        assertEquals(android.service.autofill.SaveInfo.SAVE_DATA_TYPE_PASSWORD, isolatedPlan.saveType)
+        assertTrue(isolatedPlan.optionalIds.isEmpty())
+    }
+
+    @Test
+    fun extractSaveCaptureRequestPrioritizesPrimaryFallbackAndRecoveredUsername() {
+        val meta = AutofillSaveMetadata(
+            appId = "com.android.chrome",
+            webDomain = "accounts.example.invalid",
+            webScheme = "https",
+            kind = CredentialCaptureKind.LOGIN,
+            passwordId = "pw",
+            usernameId = "primary-user",
+            fallbackUsernameId = "delayed-user",
+        )
+        assertEquals(
+            "primary@example.invalid",
+            KeevaAutofillService.extractSaveCaptureRequest(
+                metadata = meta,
+                values = mapOf(
+                    "pw" to "synthetic-pw",
+                    "primary-user" to "primary@example.invalid",
+                    "delayed-user" to "delayed@example.invalid",
+                ),
+                fallbackUsername = "recovered@example.invalid",
+            )?.username,
+        )
+        assertEquals(
+            "delayed@example.invalid",
+            KeevaAutofillService.extractSaveCaptureRequest(
+                metadata = meta,
+                values = mapOf(
+                    "pw" to "synthetic-pw",
+                    "primary-user" to "",
+                    "delayed-user" to "delayed@example.invalid",
+                ),
+                fallbackUsername = "recovered@example.invalid",
+            )?.username,
+        )
+        assertEquals(
+            "recovered@example.invalid",
+            KeevaAutofillService.extractSaveCaptureRequest(
+                metadata = meta,
+                values = mapOf(
+                    "pw" to "synthetic-pw",
+                    "primary-user" to "   ",
+                    "delayed-user" to "",
+                ),
+                fallbackUsername = "recovered@example.invalid",
+            )?.username,
+        )
+    }
+
+    @Test
+    fun executeFillAndSaveRequestsHandlePassthroughStagingAndFallbackRecovery() {
+        val exec = Executors.newSingleThreadExecutor()
+        val main = Executors.newSingleThreadExecutor()
+        try {
+            // 1. Unclassified CAPTCHA screen delivers delayed passthrough SaveInfo.
+            val passthroughSink = RecordingAutofillSink()
+            val passthroughDone = CountDownLatch(1)
+            val passthroughDelivered = AtomicReference<List<RecordedAutofillDataset>?>()
+            val passthroughPlan = AutofillSavePlan(
+                saveType = android.service.autofill.SaveInfo.SAVE_DATA_TYPE_GENERIC,
+                requiredId = null,
+                optionalIds = emptyList(),
+                flags = android.service.autofill.SaveInfo.FLAG_DELAY_SAVE,
+                appId = "com.android.chrome",
+                webDomain = "accounts.example.invalid",
+                webScheme = "https",
+                kind = CredentialCaptureKind.LOGIN,
+                confirmPasswordId = null,
+                currentPasswordId = null,
+                usernameId = "step1-user",
+            )
+            KeevaAutofillService().executeFillRequestAsync(
+                queryExecutor = exec,
+                mainPoster = { r -> main.execute(r) },
+                prepareBackend = {},
+                parseForm = { null },
+                backend = StubBackend(SystemFillQueryResponse.InvalidRequest),
+                nowMsProvider = { 100L },
+                isCancelled = { false },
+                sinkFactory = { passthroughSink },
+                deliver = { res ->
+                    passthroughDelivered.set(res)
+                    passthroughDone.countDown()
+                },
+                passthroughPlan = { passthroughPlan },
+            )
+            assertTrue(passthroughDone.await(2, TimeUnit.SECONDS))
+            assertEquals(emptyList<RecordedAutofillDataset>(), passthroughDelivered.get())
+            assertEquals(passthroughPlan, passthroughSink.savePlan)
+
+            // 2. Username-only onSaveRequest stages username without emitting IntentSender.
+            val stagedRequests = mutableListOf<SystemAutofillStageUsernameRequest>()
+            val stageBackend = object : SystemAutofillBackend by StubBackend(
+                SystemFillQueryResponse.InvalidRequest,
+            ) {
+                override fun stageAutofillUsername(
+                    request: SystemAutofillStageUsernameRequest,
+                    nowMs: Long,
+                ) {
+                    stagedRequests += request
+                }
+            }
+            val stageDone = CountDownLatch(1)
+            val stageDelivered = AtomicReference<String?>("sentinel")
+            KeevaAutofillService().executeSaveRequestAsync(
+                queryExecutor = exec,
+                mainPoster = { r -> main.execute(r) },
+                prepareBackend = {},
+                resolveMetadata = { null },
+                collectValues = { mapOf("step1-user" to "  alice@example.invalid  ") },
+                backend = stageBackend,
+                nowMsProvider = { 200L },
+                buildSaveIntentSender = { error("must not emit IntentSender on username-only") },
+                deliver = { res ->
+                    stageDelivered.set(res)
+                    stageDone.countDown()
+                },
+                resolveDelayedUsername = {
+                    DelayedUsernameState(
+                        appId = "com.android.chrome",
+                        webDomain = "accounts.example.invalid",
+                        webScheme = "https",
+                        usernameId = "step1-user",
+                    )
+                },
+            )
+            assertTrue(stageDone.await(2, TimeUnit.SECONDS))
+            assertNull(stageDelivered.get())
+            assertEquals(1, stagedRequests.size)
+            assertEquals("alice@example.invalid", stagedRequests[0].username)
+
+            // 3. Password-only metadata with blank primary/fallback invokes resolveFallbackUsername.
+            val captured = AtomicReference<SystemAutofillSaveCaptureRequest?>()
+            val captureBackend = object : SystemAutofillBackend by StubBackend(
+                SystemFillQueryResponse.InvalidRequest,
+            ) {
+                override fun captureAutofillSave(
+                    request: SystemAutofillSaveCaptureRequest,
+                    nowMs: Long,
+                ): SystemCredentialCaptureResponse {
+                    captured.set(request)
+                    return SystemCredentialCaptureResponse.Pending("save-1", locked = false)
+                }
+            }
+            val captureDone = CountDownLatch(1)
+            val captureDelivered = AtomicReference<String?>()
+            KeevaAutofillService().executeSaveRequestAsync(
+                queryExecutor = exec,
+                mainPoster = { r -> main.execute(r) },
+                prepareBackend = {},
+                resolveMetadata = {
+                    AutofillSaveMetadata(
+                        appId = "com.android.chrome",
+                        webDomain = "accounts.example.invalid",
+                        webScheme = "https",
+                        kind = CredentialCaptureKind.LOGIN,
+                        passwordId = "pw",
+                        usernameId = "hidden-user",
+                        fallbackUsernameId = "delayed-user",
+                    )
+                },
+                collectValues = {
+                    mapOf("pw" to "synthetic-pw", "hidden-user" to "", "delayed-user" to "")
+                },
+                backend = captureBackend,
+                nowMsProvider = { 300L },
+                buildSaveIntentSender = { id -> "intent-$id" },
+                deliver = { res ->
+                    captureDelivered.set(res)
+                    captureDone.countDown()
+                },
+                resolveFallbackUsername = { _, _ -> "recovered@example.invalid" },
+            )
+            assertTrue(captureDone.await(2, TimeUnit.SECONDS))
+            assertEquals("intent-save-1", captureDelivered.get())
+            assertEquals("recovered@example.invalid", captured.get()?.username)
+        } finally {
+            exec.shutdownNow()
+            main.shutdownNow()
         }
     }
 }

@@ -6,7 +6,7 @@ use super::{
 use crate::autofill::form_classifier::{
     WebCaptureKind, WebFormFieldInput, has_disallowed_autocomplete, inspect_web_capture_form,
     is_current_password_hint, is_login_field_name, is_non_text_html_input, is_otp_field_hint,
-    is_preceding_username_hints_eligible,
+    is_preceding_username_hints_eligible, pick_hidden_capture_username,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -319,6 +319,130 @@ fn synthetic_password_autocomplete_and_hints(node: &SystemAssistNode) -> (String
     (autocomplete, hints)
 }
 
+fn pick_hidden_save_username_node(nodes: &[SystemAssistNode]) -> Option<usize> {
+    let mut mapped_indices: Vec<usize> = Vec::new();
+    let mut owned_meta: Vec<(&'static str, String, String)> = Vec::new();
+
+    for (index, node) in nodes.iter().enumerate() {
+        let hint = &node.field_hint;
+        let html_input_type = hint
+            .html_input_type
+            .as_deref()
+            .map(|s| s.trim().to_ascii_lowercase());
+        if !hint.focusable_input || hint.is_multiline || hint.is_password || hint.is_numeric {
+            continue;
+        }
+        if !(hint.is_hidden || html_input_type.as_deref() == Some("hidden")) {
+            continue;
+        }
+        if node.html_tag.as_deref().is_some_and(|tag| {
+            let trimmed = tag.trim();
+            trimmed.eq_ignore_ascii_case("textarea") || trimmed.eq_ignore_ascii_case("form")
+        }) {
+            continue;
+        }
+        if html_input_type
+            .as_deref()
+            .is_some_and(|t| t == "password" || (is_non_text_html_input(t) && t != "hidden"))
+        {
+            continue;
+        }
+        let lower_hints: Vec<String> = hint
+            .autofill_hints
+            .iter()
+            .map(|h| h.trim().to_ascii_lowercase())
+            .collect();
+        if lower_hints.iter().any(|h| {
+            matches!(
+                h.as_str(),
+                "password"
+                    | "current-password"
+                    | "newpassword"
+                    | "new-password"
+                    | "smsotpcode"
+                    | "2faappotpcode"
+                    | "one-time-code"
+            )
+        }) {
+            continue;
+        }
+        if matches!(
+            classify_ua_autofill_hints(hint.ua_autofill_hints.as_deref()),
+            Some(AssistNodeKind::Password | AssistNodeKind::Otp)
+        ) {
+            continue;
+        }
+
+        let field_type = if hint.is_email || html_input_type.as_deref() == Some("email") {
+            "email"
+        } else if html_input_type.as_deref() == Some("hidden") {
+            "hidden"
+        } else if html_input_type.as_deref() == Some("tel") {
+            "tel"
+        } else {
+            "text"
+        };
+
+        let mut autocomplete_parts: Vec<&str> = node
+            .html_autocomplete
+            .as_deref()
+            .map(|s| s.split_whitespace().collect())
+            .unwrap_or_default();
+        let has_username_hint = lower_hints
+            .iter()
+            .any(|h| matches!(h.as_str(), "username" | "newusername"))
+            || [
+                "USERNAME",
+                "SINGLE_USERNAME",
+                "SINGLE_USERNAME_FORGOT_PASSWORD",
+                "USERNAME_AND_EMAIL_ADDRESS",
+            ]
+            .iter()
+            .any(|tok| has_ua_hint_token(hint.ua_autofill_hints.as_deref(), tok));
+        if has_username_hint
+            && !autocomplete_parts
+                .iter()
+                .any(|t| t.eq_ignore_ascii_case("username"))
+        {
+            autocomplete_parts.push("username");
+        }
+        let has_email_hint = lower_hints
+            .iter()
+            .any(|h| matches!(h.as_str(), "emailaddress" | "email"))
+            || has_ua_hint_token(hint.ua_autofill_hints.as_deref(), "EMAIL_ADDRESS");
+        if has_email_hint
+            && !autocomplete_parts
+                .iter()
+                .any(|t| t.eq_ignore_ascii_case("email"))
+        {
+            autocomplete_parts.push("email");
+        }
+
+        mapped_indices.push(index);
+        owned_meta.push((
+            field_type,
+            autocomplete_parts.join(" "),
+            combined_field_hints(node),
+        ));
+    }
+
+    if owned_meta.is_empty() {
+        return None;
+    }
+    let inputs: Vec<WebFormFieldInput<'_>> = owned_meta
+        .iter()
+        .map(|(field_type, autocomplete, hints)| WebFormFieldInput {
+            field_type,
+            autocomplete: autocomplete.as_str(),
+            hints: hints.as_str(),
+            input_mode: "",
+            pattern: "",
+            max_length: -1,
+        })
+        .collect();
+    pick_hidden_capture_username(&inputs).and_then(|local| mapped_indices.get(local).copied())
+}
+
 /// Classify platform-neutral assist node snapshots in Rust:
 /// enforces self-exclusion (`OWN_ANDROID_PACKAGE`), hint/HTML/flag/UA precedence,
 /// password-anchor username fallback, focus precedence per field kind,
@@ -458,13 +582,14 @@ pub fn classify_assist_form(
         (None, None, None) => return None,
     };
 
+    let save_username_node = username_node.or_else(|| pick_hidden_save_username_node(nodes));
     let save_spec = match capture.kind {
         WebCaptureKind::ChangePassword | WebCaptureKind::Signup => {
             new_password_node.map(|pw| SystemAssistSaveSpec {
                 password_node: pw,
                 confirm_password_node,
                 current_password_node,
-                username_node,
+                username_node: save_username_node,
             })
         }
         WebCaptureKind::Login => {
@@ -474,7 +599,7 @@ pub fn classify_assist_form(
                     password_node: pw,
                     confirm_password_node: None,
                     current_password_node: None,
-                    username_node,
+                    username_node: save_username_node,
                 })
         }
         WebCaptureKind::None => None,

@@ -205,6 +205,17 @@ object SystemAutofillNative : SystemAutofillBackend, PasskeyBackend {
         nativeClear()
     }
 
+    override fun stageAutofillUsername(
+        request: SystemAutofillStageUsernameRequest,
+        nowMs: Long,
+    ) {
+        ensureLoaded()
+        nativeStageAutofillUsername(
+            SystemAutofillProtocol.encodeStageAutofillUsernameJson(request),
+            nowMs,
+        )
+    }
+
     override fun captureAutofillSave(
         request: SystemAutofillSaveCaptureRequest,
         nowMs: Long,
@@ -324,6 +335,9 @@ object SystemAutofillNative : SystemAutofillBackend, PasskeyBackend {
 
     @JvmStatic
     external fun nativeClear()
+
+    @JvmStatic
+    external fun nativeStageAutofillUsername(payloadJson: String, nowMs: Long)
 
     @JvmStatic
     external fun nativeCaptureAutofillSave(payloadJson: String, nowMs: Long): String

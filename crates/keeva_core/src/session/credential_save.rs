@@ -5,9 +5,9 @@
 use super::{Core, Event, Reply, State, autofill_connection, save, workspace};
 use crate::autofill::credential_save::{
     CapturedCredential, CredentialOffer, CredentialSaveConfirm, CredentialSaveError,
-    CredentialSaveMode, CredentialSavePhase, CredentialSaveView, SystemCredentialBeginCreateStatus,
-    SystemCredentialCaptureResult, collect_credential_entries, evaluate_credential_offer,
-    resolve_source_target, validate_confirm_target,
+    CredentialSaveMode, CredentialSavePhase, CredentialSaveView, CredentialSource,
+    SystemCredentialBeginCreateStatus, SystemCredentialCaptureResult, collect_credential_entries,
+    evaluate_credential_offer, resolve_source_target, validate_confirm_target,
 };
 
 fn write_block_error(state: &State, vault: &super::Unlocked) -> Option<CredentialSaveError> {
@@ -91,6 +91,26 @@ impl Core {
             }
             SystemCredentialBeginCreateStatus::Ready
         })
+    }
+
+    pub fn system_credential_stage_autofill_username(
+        &self,
+        app_id: String,
+        web_domain: Option<String>,
+        web_scheme: Option<String>,
+        username: String,
+        now_ms: u64,
+    ) {
+        let source = CredentialSource::AndroidAutofill {
+            app_id,
+            web_domain,
+            web_scheme,
+        };
+        self.with(|state| {
+            state
+                .system_credential_save
+                .stage_autofill_username(&source, &username, now_ms);
+        });
     }
 
     pub fn system_credential_capture(
@@ -924,6 +944,230 @@ mod tests {
         assert_eq!(
             core.system_credential_capture(captured, now),
             SystemCredentialCaptureResult::Invalid
+        );
+    }
+
+    #[test]
+    fn staged_autofill_username_recovers_same_site_and_native_with_isolation_and_ttl() {
+        use crate::autofill::credential_save::SYSTEM_STAGED_USERNAME_TTL_MS;
+
+        let bytes = bank_fixture(false);
+        let now = 1_700_000_000_000;
+        let clock = std::sync::Arc::new(FakeClock::new(now));
+        let core = Core::with_config_and_clock(crate::CoreConfig::default(), clock.clone());
+        let dir = tempfile::tempdir().unwrap();
+        core.start(std::sync::Arc::new(keeva_platform::MemoryAppStorage::new()));
+        crate::session::tests::unlock_fixture(&core, dir.path(), &bytes, PW, now);
+
+        let capture_pw_only = |app_id: &str,
+                               web_domain: Option<&str>,
+                               web_scheme: Option<&str>,
+                               username: &str,
+                               ts: u64| {
+            let res = core.system_credential_capture(
+                CapturedCredential {
+                    source: CredentialSource::AndroidAutofill {
+                        app_id: app_id.into(),
+                        web_domain: web_domain.map(str::to_owned),
+                        web_scheme: web_scheme.map(str::to_owned),
+                    },
+                    kind: crate::CredentialCaptureKind::Login,
+                    username: username.into(),
+                    password: Zeroizing::new(NEW_PW.into()),
+                    current_password: None,
+                    confirm_password: None,
+                },
+                ts,
+            );
+            let SystemCredentialCaptureResult::Pending { save_id, .. } = res else {
+                panic!("expected pending capture");
+            };
+            let captured_user = core.with(|s| {
+                s.system_credential_save
+                    .get(&save_id)
+                    .and_then(|sess| sess.captured.as_ref())
+                    .map(|c| c.username.clone())
+                    .unwrap()
+            });
+            if let Some(view) = core.system_credential_save_view(&save_id, ts) {
+                assert_eq!(view.prefill_username, captured_user);
+            }
+            captured_user
+        };
+
+        // 1. Same host recovery.
+        core.system_credential_stage_autofill_username(
+            "com.android.chrome".into(),
+            Some("id.example.com".into()),
+            Some("https".into()),
+            "alice@example.com".into(),
+            now,
+        );
+        assert_eq!(
+            capture_pw_only(
+                "com.android.chrome",
+                Some("id.example.com"),
+                Some("https"),
+                "",
+                now + 100
+            ),
+            "alice@example.com"
+        );
+
+        // 2. HTTPS same-site subdomain recovery (id.example.com -> accounts.example.com).
+        core.system_credential_stage_autofill_username(
+            "com.android.chrome".into(),
+            Some("id.example.com".into()),
+            Some("https".into()),
+            "sub@example.com".into(),
+            now + 200,
+        );
+        assert_eq!(
+            capture_pw_only(
+                "com.android.chrome",
+                Some("accounts.example.com"),
+                Some("https"),
+                "",
+                now + 300
+            ),
+            "sub@example.com"
+        );
+
+        // 3. Native app recovery (app_id only).
+        core.system_credential_stage_autofill_username(
+            "com.example.native".into(),
+            None,
+            None,
+            "native-user".into(),
+            now + 400,
+        );
+        assert_eq!(
+            capture_pw_only("com.example.native", None, None, "", now + 500),
+            "native-user"
+        );
+
+        // 4. Isolation: cross-app, cross-site, web<->native, and HTTPS->HTTP downgrade.
+        core.system_credential_stage_autofill_username(
+            "com.android.chrome".into(),
+            Some("id.example.com".into()),
+            Some("https".into()),
+            "scoped@example.com".into(),
+            now + 600,
+        );
+        assert_eq!(
+            capture_pw_only(
+                "org.mozilla.firefox",
+                Some("id.example.com"),
+                Some("https"),
+                "",
+                now + 610
+            ),
+            ""
+        );
+        assert_eq!(
+            capture_pw_only(
+                "com.android.chrome",
+                Some("other.example.org"),
+                Some("https"),
+                "",
+                now + 620
+            ),
+            ""
+        );
+        assert_eq!(
+            capture_pw_only("com.android.chrome", None, None, "", now + 630),
+            ""
+        );
+        assert_eq!(
+            capture_pw_only(
+                "com.android.chrome",
+                Some("id.example.com"),
+                Some("http"),
+                "",
+                now + 640
+            ),
+            ""
+        );
+        // Original entry is still intact and recoverable on the matching HTTPS origin.
+        assert_eq!(
+            capture_pw_only(
+                "com.android.chrome",
+                Some("id.example.com"),
+                Some("https"),
+                "",
+                now + 650
+            ),
+            "scoped@example.com"
+        );
+
+        // 5. Explicit username overrides and consumes staged username.
+        core.system_credential_stage_autofill_username(
+            "com.android.chrome".into(),
+            Some("id.example.com".into()),
+            Some("https".into()),
+            "old-staged@example.com".into(),
+            now + 700,
+        );
+        assert_eq!(
+            capture_pw_only(
+                "com.android.chrome",
+                Some("id.example.com"),
+                Some("https"),
+                "explicit@example.com",
+                now + 710
+            ),
+            "explicit@example.com"
+        );
+        assert_eq!(
+            capture_pw_only(
+                "com.android.chrome",
+                Some("id.example.com"),
+                Some("https"),
+                "",
+                now + 720
+            ),
+            ""
+        );
+
+        // 6. TTL expiry (5 minutes).
+        core.system_credential_stage_autofill_username(
+            "com.android.chrome".into(),
+            Some("id.example.com".into()),
+            Some("https".into()),
+            "expiring@example.com".into(),
+            now + 800,
+        );
+        clock.advance(SYSTEM_STAGED_USERNAME_TTL_MS + 1);
+        assert_eq!(
+            capture_pw_only(
+                "com.android.chrome",
+                Some("id.example.com"),
+                Some("https"),
+                "",
+                now + 800 + SYSTEM_STAGED_USERNAME_TTL_MS + 1
+            ),
+            ""
+        );
+
+        // 7. system_credential_clear() wipes staged usernames.
+        let t_clear = now + 1_000_000;
+        core.system_credential_stage_autofill_username(
+            "com.android.chrome".into(),
+            Some("id.example.com".into()),
+            Some("https".into()),
+            "cleared@example.com".into(),
+            t_clear,
+        );
+        core.system_credential_clear();
+        assert_eq!(
+            capture_pw_only(
+                "com.android.chrome",
+                Some("id.example.com"),
+                Some("https"),
+                "",
+                t_clear + 10
+            ),
+            ""
         );
     }
 }

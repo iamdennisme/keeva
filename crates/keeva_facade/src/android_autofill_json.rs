@@ -323,6 +323,17 @@ pub(crate) enum JsonConfirmResponse {
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct JsonStageAutofillUsernameRequest {
+    pub(crate) app_id: String,
+    #[serde(default)]
+    pub(crate) web_domain: Option<String>,
+    #[serde(default)]
+    pub(crate) web_scheme: Option<String>,
+    pub(crate) username: keeva_core::Zeroizing<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct JsonCaptureAutofillSaveRequest {
     pub(crate) app_id: String,
     #[serde(default)]

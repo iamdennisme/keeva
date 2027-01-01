@@ -1190,6 +1190,180 @@ fn classify_assist_form_enforces_self_exclusion_field_classification_focus_and_p
 }
 
 #[test]
+fn classify_assist_form_extracts_hidden_save_username_without_changing_fill_fields() {
+    let google_step3_hidden_email = vec![
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_email: true,
+                is_hidden: true,
+                html_input_type: Some("email".into()),
+                ..Default::default()
+            },
+            html_tag: Some("input".into()),
+            html_autocomplete: Some("username".into()),
+            web_domain: Some("accounts.google.com".into()),
+            web_scheme: Some("https".into()),
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_password: true,
+                html_input_type: Some("password".into()),
+                ..Default::default()
+            },
+            html_tag: Some("input".into()),
+            html_autocomplete: Some("current-password".into()),
+            is_focused: true,
+            ..Default::default()
+        },
+    ];
+    let parsed_email =
+        classify_assist_form("com.android.chrome", &google_step3_hidden_email).unwrap();
+    assert_eq!(parsed_email.username_node, None);
+    assert_eq!(parsed_email.password_node, Some(1));
+    assert_eq!(parsed_email.field_set, SystemFillFieldSet::Password);
+    assert_eq!(
+        parsed_email.save_spec,
+        Some(SystemAssistSaveSpec {
+            password_node: 1,
+            confirm_password_node: None,
+            current_password_node: None,
+            username_node: Some(0),
+        })
+    );
+
+    let hidden_type_username = vec![
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_input_type: Some("hidden".into()),
+                html_name: Some("identifier".into()),
+                ..Default::default()
+            },
+            html_tag: Some("input".into()),
+            html_autocomplete: Some("username".into()),
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_password: true,
+                html_input_type: Some("password".into()),
+                ..Default::default()
+            },
+            html_tag: Some("input".into()),
+            is_focused: true,
+            ..Default::default()
+        },
+    ];
+    let parsed_hidden = classify_assist_form("com.android.chrome", &hidden_type_username).unwrap();
+    assert_eq!(parsed_hidden.username_node, None);
+    assert_eq!(parsed_hidden.field_set, SystemFillFieldSet::Password);
+    assert_eq!(
+        parsed_hidden.save_spec.and_then(|s| s.username_node),
+        Some(0)
+    );
+
+    let hidden_noise_nodes = vec![
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_input_type: Some("hidden".into()),
+                html_name: Some("csrf_token".into()),
+                ..Default::default()
+            },
+            html_tag: Some("input".into()),
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_hidden: true,
+                html_input_type: Some("text".into()),
+                ..Default::default()
+            },
+            html_tag: Some("input".into()),
+            html_autocomplete: Some("one-time-code".into()),
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_hidden: true,
+                is_password: true,
+                html_input_type: Some("password".into()),
+                ..Default::default()
+            },
+            html_tag: Some("input".into()),
+            html_autocomplete: Some("username".into()),
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_password: true,
+                html_input_type: Some("password".into()),
+                ..Default::default()
+            },
+            html_tag: Some("input".into()),
+            is_focused: true,
+            ..Default::default()
+        },
+    ];
+    let parsed_noise = classify_assist_form("com.android.chrome", &hidden_noise_nodes).unwrap();
+    assert_eq!(parsed_noise.save_spec.and_then(|s| s.username_node), None);
+
+    let visible_wins = vec![
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_email: true,
+                is_hidden: true,
+                html_input_type: Some("email".into()),
+                ..Default::default()
+            },
+            html_tag: Some("input".into()),
+            html_autocomplete: Some("username".into()),
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_email: true,
+                html_input_type: Some("email".into()),
+                ..Default::default()
+            },
+            html_tag: Some("input".into()),
+            html_autocomplete: Some("username".into()),
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_password: true,
+                html_input_type: Some("password".into()),
+                ..Default::default()
+            },
+            html_tag: Some("input".into()),
+            is_focused: true,
+            ..Default::default()
+        },
+    ];
+    let parsed_visible = classify_assist_form("com.android.chrome", &visible_wins).unwrap();
+    assert_eq!(parsed_visible.username_node, Some(1));
+    assert_eq!(
+        parsed_visible.field_set,
+        SystemFillFieldSet::UsernamePassword
+    );
+    assert_eq!(
+        parsed_visible.save_spec.and_then(|s| s.username_node),
+        Some(1)
+    );
+}
+
+#[test]
 fn parse_calling_origin_and_authoritative_target_label_enforce_origin_and_trust_rules() {
     assert_eq!(
         parse_calling_origin("https://Example.COM:443/"),
