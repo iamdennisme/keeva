@@ -190,6 +190,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BrowseScopeView dco_decode_box_autoadd_browse_scope_view(dynamic raw);
 
   @protected
+  BrowserHostErrorView dco_decode_box_autoadd_browser_host_error_view(
+    dynamic raw,
+  );
+
+  @protected
+  BrowserHostRegistrationView
+  dco_decode_box_autoadd_browser_host_registration_view(dynamic raw);
+
+  @protected
   CharacterClassesView dco_decode_box_autoadd_character_classes_view(
     dynamic raw,
   );
@@ -476,6 +485,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BrowseScopeView dco_decode_browse_scope_view(dynamic raw);
+
+  @protected
+  BrowserHostErrorView dco_decode_browser_host_error_view(dynamic raw);
+
+  @protected
+  BrowserHostRegistrationStatusView
+  dco_decode_browser_host_registration_status_view(dynamic raw);
+
+  @protected
+  BrowserHostRegistrationView dco_decode_browser_host_registration_view(
+    dynamic raw,
+  );
 
   @protected
   CharacterClassView dco_decode_character_class_view(dynamic raw);
@@ -1016,6 +1037,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BrowseScopeView? dco_decode_opt_box_autoadd_browse_scope_view(dynamic raw);
+
+  @protected
+  BrowserHostErrorView? dco_decode_opt_box_autoadd_browser_host_error_view(
+    dynamic raw,
+  );
+
+  @protected
+  BrowserHostRegistrationView?
+  dco_decode_opt_box_autoadd_browser_host_registration_view(dynamic raw);
 
   @protected
   CreatedKeyFileStateView?
@@ -1750,6 +1780,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BrowserHostErrorView sse_decode_box_autoadd_browser_host_error_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BrowserHostRegistrationView
+  sse_decode_box_autoadd_browser_host_registration_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CharacterClassesView sse_decode_box_autoadd_character_classes_view(
     SseDeserializer deserializer,
   );
@@ -2112,6 +2153,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BrowseScopeView sse_decode_browse_scope_view(SseDeserializer deserializer);
+
+  @protected
+  BrowserHostErrorView sse_decode_browser_host_error_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BrowserHostRegistrationStatusView
+  sse_decode_browser_host_registration_status_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BrowserHostRegistrationView sse_decode_browser_host_registration_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CharacterClassView sse_decode_character_class_view(
@@ -2820,6 +2877,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BrowseScopeView? sse_decode_opt_box_autoadd_browse_scope_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BrowserHostErrorView? sse_decode_opt_box_autoadd_browser_host_error_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BrowserHostRegistrationView?
+  sse_decode_opt_box_autoadd_browser_host_registration_view(
     SseDeserializer deserializer,
   );
 
@@ -3773,6 +3841,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_browser_host_error_view(
+    BrowserHostErrorView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_browser_host_registration_view(
+    BrowserHostRegistrationView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_character_classes_view(
     CharacterClassesView self,
     SseSerializer serializer,
@@ -4210,6 +4290,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_browse_scope_view(
     BrowseScopeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_browser_host_error_view(
+    BrowserHostErrorView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_browser_host_registration_status_view(
+    BrowserHostRegistrationStatusView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_browser_host_registration_view(
+    BrowserHostRegistrationView self,
     SseSerializer serializer,
   );
 
@@ -5110,6 +5208,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_browse_scope_view(
     BrowseScopeView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_browser_host_error_view(
+    BrowserHostErrorView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_browser_host_registration_view(
+    BrowserHostRegistrationView? self,
     SseSerializer serializer,
   );
 

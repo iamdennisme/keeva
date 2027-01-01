@@ -507,6 +507,8 @@ class _AutofillSettingsState extends State<AutofillSettings>
                 ? null
                 : (enabled) => _run(() => autofillSetEnabled(enabled: enabled)),
           ),
+          if (view.browserHost case final host?)
+            _buildBrowserHostItem(l10n, ui, view, host, busy),
           if (view.issue case final issue?)
             Padding(
               padding: ui.settingsRowPadding,
@@ -869,6 +871,134 @@ class _AutofillSettingsState extends State<AutofillSettings>
       await _run(autofillResetIdentity);
     }
   }
+
+  Widget _buildBrowserHostItem(
+    AppLocalizations l10n,
+    KUi ui,
+    AutofillView view,
+    BrowserHostRegistrationView host,
+    bool busy,
+  ) {
+    final conflictText = switch (host.conflictPath) {
+      final path? when path.isNotEmpty => l10n.autofillBrowserHostConflictAt(
+        path,
+      ),
+      _ => l10n.autofillBrowserHostConflict,
+    };
+    if (view.enabled &&
+        host.status == BrowserHostRegistrationStatusView.conflict) {
+      return Padding(
+        padding: ui.settingsRowPadding,
+        child: KNotice(
+          key: const Key('autofill-browser-host-conflict-notice'),
+          tone: KNoticeTone.warning,
+          body: conflictText,
+          actions: [
+            KButton(
+              l10n.autofillBrowserHostSwitchHereAction,
+              key: const Key('autofill-browser-host-register'),
+              kind: KButtonKind.tonal,
+              layout: KButtonLayout.compact,
+              capsule: true,
+              busy: busy,
+              onPressed: busy ? null : () => _run(autofillRegisterBrowserHost),
+            ),
+          ],
+        ),
+      );
+    }
+    if (view.enabled &&
+        host.status == BrowserHostRegistrationStatusView.failed) {
+      return Padding(
+        padding: ui.settingsRowPadding,
+        child: KNotice(
+          key: const Key('autofill-browser-host-error-notice'),
+          tone: KNoticeTone.error,
+          body: _browserHostErrorText(l10n, host.error),
+          actions: [
+            KButton(
+              l10n.commonRetry,
+              key: const Key('autofill-browser-host-register'),
+              kind: KButtonKind.secondary,
+              layout: KButtonLayout.compact,
+              capsule: true,
+              busy: busy,
+              onPressed: busy ? null : () => _run(autofillRegisterBrowserHost),
+            ),
+          ],
+        ),
+      );
+    }
+    final (subtitle, action) = switch (host.status) {
+      BrowserHostRegistrationStatusView.registered => (
+        l10n.autofillBrowserHostRegistered,
+        KButton(
+          l10n.autofillBrowserHostUnregisterAction,
+          key: const Key('autofill-browser-host-unregister'),
+          kind: KButtonKind.secondary,
+          layout: KButtonLayout.compact,
+          capsule: true,
+          busy: busy,
+          onPressed: busy ? null : () => _run(autofillUnregisterBrowserHost),
+        ),
+      ),
+      BrowserHostRegistrationStatusView.notRegistered => (
+        view.enabled
+            ? l10n.autofillBrowserHostNotRegistered
+            : l10n.autofillBrowserHostAutoOnEnable,
+        KButton(
+          l10n.autofillBrowserHostRegisterAction,
+          key: const Key('autofill-browser-host-register'),
+          kind: KButtonKind.tonal,
+          layout: KButtonLayout.compact,
+          capsule: true,
+          busy: busy,
+          onPressed: busy ? null : () => _run(autofillRegisterBrowserHost),
+        ),
+      ),
+      BrowserHostRegistrationStatusView.conflict => (
+        conflictText,
+        KButton(
+          l10n.autofillBrowserHostSwitchHereAction,
+          key: const Key('autofill-browser-host-register'),
+          kind: KButtonKind.secondary,
+          layout: KButtonLayout.compact,
+          capsule: true,
+          busy: busy,
+          onPressed: busy ? null : () => _run(autofillRegisterBrowserHost),
+        ),
+      ),
+      BrowserHostRegistrationStatusView.failed => (
+        _browserHostErrorText(l10n, host.error),
+        KButton(
+          l10n.commonRetry,
+          key: const Key('autofill-browser-host-register'),
+          kind: KButtonKind.secondary,
+          layout: KButtonLayout.compact,
+          capsule: true,
+          busy: busy,
+          onPressed: busy ? null : () => _run(autofillRegisterBrowserHost),
+        ),
+      ),
+    };
+    return SettingsActionRow(
+      key: const Key('autofill-browser-host-row'),
+      title: l10n.autofillBrowserHostTitle,
+      subtitle: subtitle,
+      actions: [action],
+    );
+  }
+
+  String _browserHostErrorText(
+    AppLocalizations l10n,
+    BrowserHostErrorView? error,
+  ) => switch (error) {
+    BrowserHostErrorView.helperMissing =>
+      l10n.autofillBrowserHostFailedHelperMissing,
+    BrowserHostErrorView.permissionDenied =>
+      l10n.autofillBrowserHostFailedPermission,
+    BrowserHostErrorView.io || null => l10n.autofillBrowserHostFailedIo,
+  };
 
   String _issueText(
     AppLocalizations l10n,

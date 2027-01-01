@@ -13,13 +13,19 @@ import 'workspace_save.dart';
 part 'autofill.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `credential_save_outcome_from_events`, `map_autotype_capability`, `map_autotype_error`, `web_totp_bind_outcome_from_events`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 AutofillView autofillView() =>
     RustLib.instance.api.crateApiAutofillAutofillView();
 
 Future<void> autofillSetEnabled({required bool enabled}) =>
     RustLib.instance.api.crateApiAutofillAutofillSetEnabled(enabled: enabled);
+
+Future<void> autofillRegisterBrowserHost() =>
+    RustLib.instance.api.crateApiAutofillAutofillRegisterBrowserHost();
+
+Future<void> autofillUnregisterBrowserHost() =>
+    RustLib.instance.api.crateApiAutofillAutofillUnregisterBrowserHost();
 
 Future<void> autofillResetIdentity() =>
     RustLib.instance.api.crateApiAutofillAutofillResetIdentity();
@@ -320,6 +326,7 @@ class AutofillView {
   final AutofillIssueView? issue;
   final AutofillPairingView? pairing;
   final List<String> clientIds;
+  final BrowserHostRegistrationView? browserHost;
 
   const AutofillView({
     required this.enabled,
@@ -328,6 +335,7 @@ class AutofillView {
     this.issue,
     this.pairing,
     required this.clientIds,
+    this.browserHost,
   });
 
   @override
@@ -337,7 +345,8 @@ class AutofillView {
       busy.hashCode ^
       issue.hashCode ^
       pairing.hashCode ^
-      clientIds.hashCode;
+      clientIds.hashCode ^
+      browserHost.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -349,7 +358,41 @@ class AutofillView {
           busy == other.busy &&
           issue == other.issue &&
           pairing == other.pairing &&
-          clientIds == other.clientIds;
+          clientIds == other.clientIds &&
+          browserHost == other.browserHost;
+}
+
+enum BrowserHostErrorView { helperMissing, permissionDenied, io }
+
+enum BrowserHostRegistrationStatusView {
+  registered,
+  notRegistered,
+  conflict,
+  failed,
+}
+
+class BrowserHostRegistrationView {
+  final BrowserHostRegistrationStatusView status;
+  final String? conflictPath;
+  final BrowserHostErrorView? error;
+
+  const BrowserHostRegistrationView({
+    required this.status,
+    this.conflictPath,
+    this.error,
+  });
+
+  @override
+  int get hashCode => status.hashCode ^ conflictPath.hashCode ^ error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BrowserHostRegistrationView &&
+          runtimeType == other.runtimeType &&
+          status == other.status &&
+          conflictPath == other.conflictPath &&
+          error == other.error;
 }
 
 enum CredentialCaptureKindView { login, signup, changePassword }

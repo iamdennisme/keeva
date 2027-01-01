@@ -101,6 +101,16 @@ class AccessFixture with WorkspaceFixtureResponses implements RustLibApi {
   }
 
   @override
+  Future<void> crateApiAutofillAutofillRegisterBrowserHost() async {
+    uiHub.bump(autofill: true);
+  }
+
+  @override
+  Future<void> crateApiAutofillAutofillUnregisterBrowserHost() async {
+    uiHub.bump(autofill: true);
+  }
+
+  @override
   Future<void> crateApiAutofillAutofillRevokeClient({
     required String id,
   }) async {

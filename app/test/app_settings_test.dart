@@ -477,6 +477,12 @@ class _FakeApi implements RustLibApi {
   );
 
   @override
+  Future<void> crateApiAutofillAutofillRegisterBrowserHost() async {}
+
+  @override
+  Future<void> crateApiAutofillAutofillUnregisterBrowserHost() async {}
+
+  @override
   TransferStatusView crateApiWorkspaceTransferWorkspaceTransferStatus({
     required String session,
   }) => TransferStatusView(

@@ -702,6 +702,25 @@
   },
   "autofillIssueStartFailed": "Autofill service failed to start",
   "autofillIssueConnectFailed": "Unable to connect to autofill service",
+  "autofillBrowserHostTitle": "Browser connection",
+  "autofillBrowserHostRegistered": "Registered to this portable folder",
+  "autofillBrowserHostNotRegistered": "Not registered. Browser extensions cannot connect yet.",
+  "autofillBrowserHostAutoOnEnable": "Not registered. Registers automatically when enabled.",
+  "autofillBrowserHostConflict": "Browser extensions currently point to another Keeva installation.",
+  "autofillBrowserHostConflictAt": "Browser extensions currently point to another Keeva folder: {path}",
+  "@autofillBrowserHostConflictAt": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "autofillBrowserHostFailedHelperMissing": "KeevaNativeMessagingHost.exe is missing from this portable folder.",
+  "autofillBrowserHostFailedPermission": "Unable to write browser registration. Check folder write permissions.",
+  "autofillBrowserHostFailedIo": "Unable to update browser registration.",
+  "autofillBrowserHostRegisterAction": "Register",
+  "autofillBrowserHostSwitchHereAction": "Use this folder",
+  "autofillBrowserHostUnregisterAction": "Remove",
   "autofillAndroidOpenFailed": "Unable to open. Enable it in system settings.",
   "autofillAndroidBrowserOpenFailed": "Unable to open {browser} settings. Enable “Autofill using another service” in {browser}.",
   "@autofillAndroidBrowserOpenFailed": {

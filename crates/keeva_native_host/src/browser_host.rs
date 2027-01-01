@@ -12,6 +12,8 @@ use keeva_platform::FileError;
 
 #[cfg(any(target_os = "macos", test))]
 use crate::protocol::HELPER_BINARY_NAME_UNIX;
+#[cfg(any(target_os = "windows", test))]
+use crate::protocol::HELPER_BINARY_NAME_WIN;
 
 pub const DEFAULT_APP_NAME: &str = "Keeva";
 pub const DEFAULT_HOST_ID: &str = "tech.taicheng.keeva";
@@ -704,14 +706,33 @@ mod windows_registry {
 
     const HKEY_CURRENT_USER: HKey = 0x8000_0001usize as HKey;
     const HKEY_LOCAL_MACHINE: HKey = 0x8000_0002usize as HKey;
+    const KEY_READ: Dword = 0x0002_0019;
     const KEY_WRITE: Dword = 0x0002_0006;
     const KEY_WOW64_64KEY: Dword = 0x0100;
     const REG_SZ: Dword = 1;
+    const REG_EXPAND_SZ: Dword = 2;
     const ERROR_SUCCESS: LStatus = 0;
     const ERROR_FILE_NOT_FOUND: LStatus = 2;
+    const ERROR_ACCESS_DENIED: LStatus = 5;
+    const ERROR_MORE_DATA: LStatus = 234;
 
     #[link(name = "advapi32")]
     unsafe extern "system" {
+        fn RegOpenKeyExW(
+            key: HKey,
+            subkey: *const u16,
+            options: Dword,
+            sam: Dword,
+            result: *mut HKey,
+        ) -> LStatus;
+        fn RegQueryValueExW(
+            key: HKey,
+            value_name: *const u16,
+            reserved: *mut Dword,
+            value_type: *mut Dword,
+            data: *mut u8,
+            cb_data: *mut Dword,
+        ) -> LStatus;
         fn RegCreateKeyExW(
             key: HKey,
             subkey: *const u16,
@@ -737,6 +758,108 @@ mod windows_registry {
 
     fn wide_null(text: &str) -> Vec<u16> {
         text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    pub fn read_default_string(all_users: bool, subkey: &str) -> Result<Option<String>, FileError> {
+        let root = if all_users {
+            HKEY_LOCAL_MACHINE
+        } else {
+            HKEY_CURRENT_USER
+        };
+        let subkey_w = wide_null(subkey);
+        let mut handle: HKey = ptr::null_mut();
+        let status = unsafe {
+            RegOpenKeyExW(
+                root,
+                subkey_w.as_ptr(),
+                0,
+                KEY_READ | KEY_WOW64_64KEY,
+                &mut handle,
+            )
+        };
+        if status == ERROR_FILE_NOT_FOUND {
+            return Ok(None);
+        }
+        if status == ERROR_ACCESS_DENIED {
+            return Err(FileError::PermissionDenied);
+        }
+        if status != ERROR_SUCCESS {
+            return Err(FileError::Io);
+        }
+
+        let result = (|| -> Result<Option<String>, FileError> {
+            let mut value_type: Dword = 0;
+            let mut byte_len: Dword = 0;
+            let probe = unsafe {
+                RegQueryValueExW(
+                    handle,
+                    ptr::null(),
+                    ptr::null_mut(),
+                    &mut value_type,
+                    ptr::null_mut(),
+                    &mut byte_len,
+                )
+            };
+            if probe == ERROR_FILE_NOT_FOUND {
+                return Ok(None);
+            }
+            if probe != ERROR_SUCCESS && probe != ERROR_MORE_DATA {
+                return Err(if probe == ERROR_ACCESS_DENIED {
+                    FileError::PermissionDenied
+                } else {
+                    FileError::Io
+                });
+            }
+            if (value_type != REG_SZ && value_type != REG_EXPAND_SZ) || byte_len == 0 {
+                return Ok(None);
+            }
+            if byte_len as usize > 64 * 1024 {
+                return Err(FileError::Io);
+            }
+
+            let mut buf = vec![0u8; byte_len as usize];
+            let mut read_len = byte_len;
+            let read_status = unsafe {
+                RegQueryValueExW(
+                    handle,
+                    ptr::null(),
+                    ptr::null_mut(),
+                    &mut value_type,
+                    buf.as_mut_ptr(),
+                    &mut read_len,
+                )
+            };
+            if read_status == ERROR_FILE_NOT_FOUND {
+                return Ok(None);
+            }
+            if read_status != ERROR_SUCCESS {
+                return Err(if read_status == ERROR_ACCESS_DENIED {
+                    FileError::PermissionDenied
+                } else {
+                    FileError::Io
+                });
+            }
+            if (value_type != REG_SZ && value_type != REG_EXPAND_SZ) || read_len == 0 {
+                return Ok(None);
+            }
+            let slice = &buf[..(read_len as usize).min(buf.len())];
+            let units: Vec<u16> = slice
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| u16::from_le_bytes(*c))
+                .collect();
+            let decoded = String::from_utf16_lossy(&units);
+            let trimmed = decoded.trim_end_matches('\0');
+            if trimmed.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(trimmed.to_owned()))
+            }
+        })();
+
+        unsafe { RegCloseKey(handle) };
+        result
     }
 
     pub fn write_default_string(
@@ -797,10 +920,311 @@ mod windows_registry {
         let status = unsafe { RegDeleteKeyExW(root, subkey_w.as_ptr(), KEY_WOW64_64KEY, 0) };
         if status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND {
             Ok(())
+        } else if status == ERROR_ACCESS_DENIED {
+            Err(FileError::PermissionDenied)
         } else {
             Err(FileError::Io)
         }
     }
+}
+
+#[cfg(any(target_os = "windows", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowsBrowserHostError {
+    HelperMissing,
+    PermissionDenied,
+    Io,
+}
+
+#[cfg(any(target_os = "windows", test))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WindowsBrowserHostState {
+    Registered,
+    NotRegistered,
+    Conflict { existing_dir: Option<String> },
+    Failed(WindowsBrowserHostError),
+}
+
+#[cfg(any(target_os = "windows", test))]
+pub trait WindowsRegistryStore: Send + Sync {
+    fn read_default_string(
+        &self,
+        all_users: bool,
+        subkey: &str,
+    ) -> Result<Option<String>, FileError>;
+    fn write_default_string(
+        &self,
+        all_users: bool,
+        subkey: &str,
+        value: &str,
+    ) -> Result<(), FileError>;
+    fn delete_key(&self, all_users: bool, subkey: &str) -> Result<(), FileError>;
+}
+
+#[cfg(target_os = "windows")]
+pub struct SystemWindowsRegistry;
+
+#[cfg(target_os = "windows")]
+impl WindowsRegistryStore for SystemWindowsRegistry {
+    fn read_default_string(
+        &self,
+        all_users: bool,
+        subkey: &str,
+    ) -> Result<Option<String>, FileError> {
+        windows_registry::read_default_string(all_users, subkey)
+    }
+
+    fn write_default_string(
+        &self,
+        all_users: bool,
+        subkey: &str,
+        value: &str,
+    ) -> Result<(), FileError> {
+        windows_registry::write_default_string(all_users, subkey, value)
+    }
+
+    fn delete_key(&self, all_users: bool, subkey: &str) -> Result<(), FileError> {
+        windows_registry::delete_key(all_users, subkey)
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+struct WindowsBrowserSpec {
+    subkey: &'static str,
+    manifest_filename: &'static str,
+    is_firefox: bool,
+}
+
+#[cfg(any(target_os = "windows", test))]
+const WINDOWS_BROWSER_SPECS: [WindowsBrowserSpec; 3] = [
+    WindowsBrowserSpec {
+        subkey: CHROME_WINDOWS_REGISTRY_SUBKEY,
+        manifest_filename: "tech.taicheng.keeva.json",
+        is_firefox: false,
+    },
+    WindowsBrowserSpec {
+        subkey: EDGE_WINDOWS_REGISTRY_SUBKEY,
+        manifest_filename: "tech.taicheng.keeva.json",
+        is_firefox: false,
+    },
+    WindowsBrowserSpec {
+        subkey: FIREFOX_WINDOWS_REGISTRY_SUBKEY,
+        manifest_filename: "tech.taicheng.keeva.firefox.json",
+        is_firefox: true,
+    },
+];
+
+#[cfg(any(target_os = "windows", test))]
+fn strip_verbatim_prefix(raw: &str) -> String {
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        rest.to_owned()
+    } else {
+        raw.to_owned()
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn normalize_windows_path(path: &Path) -> String {
+    let resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let text = strip_verbatim_prefix(&resolved.to_string_lossy());
+    let slashed = text.replace('/', "\\");
+    let trimmed = slashed.trim_end_matches('\\');
+    trimmed.to_ascii_lowercase()
+}
+
+#[cfg(any(target_os = "windows", test))]
+pub fn paths_match_windows(a: &Path, b: &Path) -> bool {
+    normalize_windows_path(a) == normalize_windows_path(b)
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn display_clean_windows_path(path: &Path) -> String {
+    let resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    strip_verbatim_prefix(&resolved.to_string_lossy())
+}
+
+#[cfg(any(target_os = "windows", test))]
+struct ManifestInspection {
+    helper_path: PathBuf,
+    allowed_id_current: bool,
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn inspect_manifest_file(manifest_path: &Path, is_firefox: bool) -> Option<ManifestInspection> {
+    let meta = fs::symlink_metadata(manifest_path).ok()?;
+    if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > MAX_MANIFEST_BYTES {
+        return None;
+    }
+    let raw = fs::read_to_string(manifest_path).ok()?;
+    let parsed: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    if parsed.get("name").and_then(serde_json::Value::as_str) != Some(DEFAULT_HOST_ID) {
+        return None;
+    }
+    let helper_str = parsed.get("path").and_then(serde_json::Value::as_str)?;
+    if validate_helper_path(helper_str).is_err() {
+        return None;
+    }
+    let helper_path = PathBuf::from(helper_str);
+    if !helper_path.is_file() {
+        return None;
+    }
+    let allowed_id_current = if is_firefox {
+        parsed
+            .get("allowed_extensions")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|items| {
+                items
+                    .iter()
+                    .any(|item| item.as_str() == Some(DEFAULT_FIREFOX_EXTENSION_ID))
+            })
+    } else {
+        parsed
+            .get("allowed_origins")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|items| {
+                items
+                    .iter()
+                    .any(|item| item.as_str() == Some(DEFAULT_CHROME_ORIGIN))
+            })
+    };
+    Some(ManifestInspection {
+        helper_path,
+        allowed_id_current,
+    })
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn map_file_error(err: FileError) -> WindowsBrowserHostError {
+    match err {
+        FileError::PermissionDenied => WindowsBrowserHostError::PermissionDenied,
+        _ => WindowsBrowserHostError::Io,
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+pub fn inspect_windows_portable_hosts(
+    portable_dir: &Path,
+    registry: &dyn WindowsRegistryStore,
+) -> WindowsBrowserHostState {
+    let expected_helper = portable_dir.join(HELPER_BINARY_NAME_WIN);
+    if !expected_helper.is_file() {
+        return WindowsBrowserHostState::Failed(WindowsBrowserHostError::HelperMissing);
+    }
+
+    let mut matched_count = 0usize;
+    let mut conflict: Option<Option<String>> = None;
+
+    for spec in &WINDOWS_BROWSER_SPECS {
+        let hkcu = match registry.read_default_string(false, spec.subkey) {
+            Ok(val) => val,
+            Err(err) => return WindowsBrowserHostState::Failed(map_file_error(err)),
+        };
+        let hklm = match registry.read_default_string(true, spec.subkey) {
+            Ok(val) => val,
+            Err(err) => return WindowsBrowserHostState::Failed(map_file_error(err)),
+        };
+        let Some(raw_manifest_path) = hkcu.as_deref().or(hklm.as_deref()) else {
+            continue;
+        };
+        let expected_manifest = portable_dir.join(spec.manifest_filename);
+        let registered_manifest = Path::new(raw_manifest_path);
+        let Some(info) = inspect_manifest_file(registered_manifest, spec.is_firefox) else {
+            continue;
+        };
+        if paths_match_windows(registered_manifest, &expected_manifest)
+            && paths_match_windows(&info.helper_path, &expected_helper)
+            && info.allowed_id_current
+        {
+            matched_count += 1;
+        } else if !paths_match_windows(&info.helper_path, &expected_helper) {
+            let existing_dir = info.helper_path.parent().map(display_clean_windows_path);
+            match &mut conflict {
+                None => conflict = Some(existing_dir),
+                Some(prev) if prev.is_none() && existing_dir.is_some() => *prev = existing_dir,
+                Some(_) => {}
+            }
+        }
+    }
+
+    if let Some(existing_dir) = conflict {
+        WindowsBrowserHostState::Conflict { existing_dir }
+    } else if matched_count == WINDOWS_BROWSER_SPECS.len() {
+        WindowsBrowserHostState::Registered
+    } else {
+        WindowsBrowserHostState::NotRegistered
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+pub fn register_windows_portable_hosts(
+    portable_dir: &Path,
+    registry: &dyn WindowsRegistryStore,
+) -> WindowsBrowserHostState {
+    let expected_helper = portable_dir.join(HELPER_BINARY_NAME_WIN);
+    if !expected_helper.is_file() {
+        return WindowsBrowserHostState::Failed(WindowsBrowserHostError::HelperMissing);
+    }
+
+    let target = HostRegistrationTarget::default_for_helper(expected_helper);
+    let chromium_manifest = portable_dir.join(format!("{DEFAULT_HOST_ID}.json"));
+    let firefox_manifest = portable_dir.join(format!("{DEFAULT_HOST_ID}.firefox.json"));
+
+    if let Err(err) = write_manifest_atomic(&chromium_manifest, portable_dir, &target) {
+        return WindowsBrowserHostState::Failed(map_file_error(err));
+    }
+    if let Err(err) = write_firefox_manifest_atomic(
+        &firefox_manifest,
+        portable_dir,
+        &target,
+        DEFAULT_FIREFOX_EXTENSION_ID,
+    ) {
+        return WindowsBrowserHostState::Failed(map_file_error(err));
+    }
+
+    for spec in &WINDOWS_BROWSER_SPECS {
+        let manifest_path = portable_dir.join(spec.manifest_filename);
+        let Some(manifest_str) = manifest_path.to_str() else {
+            return WindowsBrowserHostState::Failed(WindowsBrowserHostError::Io);
+        };
+        if let Err(err) = registry.write_default_string(false, spec.subkey, manifest_str) {
+            return WindowsBrowserHostState::Failed(map_file_error(err));
+        }
+    }
+
+    inspect_windows_portable_hosts(portable_dir, registry)
+}
+
+#[cfg(any(target_os = "windows", test))]
+pub fn unregister_owned_windows_portable_hosts(
+    portable_dir: &Path,
+    registry: &dyn WindowsRegistryStore,
+) -> WindowsBrowserHostState {
+    for spec in &WINDOWS_BROWSER_SPECS {
+        let expected_manifest = portable_dir.join(spec.manifest_filename);
+        let hkcu = match registry.read_default_string(false, spec.subkey) {
+            Ok(val) => val,
+            Err(err) => return WindowsBrowserHostState::Failed(map_file_error(err)),
+        };
+        if let Some(val) = hkcu
+            && paths_match_windows(Path::new(&val), &expected_manifest)
+            && let Err(err) = registry.delete_key(false, spec.subkey)
+        {
+            return WindowsBrowserHostState::Failed(map_file_error(err));
+        }
+    }
+
+    let chromium_manifest = portable_dir.join(format!("{DEFAULT_HOST_ID}.json"));
+    let firefox_manifest = portable_dir.join(format!("{DEFAULT_HOST_ID}.firefox.json"));
+    if let Err(err) = remove_owned_manifest(&chromium_manifest, portable_dir, DEFAULT_HOST_ID) {
+        return WindowsBrowserHostState::Failed(map_file_error(err));
+    }
+    if let Err(err) = remove_owned_manifest(&firefox_manifest, portable_dir, DEFAULT_HOST_ID) {
+        return WindowsBrowserHostState::Failed(map_file_error(err));
+    }
+
+    inspect_windows_portable_hosts(portable_dir, registry)
 }
 
 #[cfg(test)]
@@ -1047,5 +1471,282 @@ mod tests {
         registry.unregister_all(DEFAULT_HOST_ID).unwrap();
         assert!(!chromium_manifest.exists());
         assert!(!firefox_manifest.exists());
+    }
+
+    #[derive(Default)]
+    struct FakeWindowsRegistry {
+        values: Mutex<std::collections::HashMap<(bool, String), String>>,
+        fail_write: Option<FileError>,
+    }
+
+    impl FakeWindowsRegistry {
+        fn get(&self, all_users: bool, subkey: &str) -> Option<String> {
+            self.values
+                .lock()
+                .unwrap()
+                .get(&(all_users, subkey.to_owned()))
+                .cloned()
+        }
+
+        fn set(&self, all_users: bool, subkey: &str, value: &str) {
+            self.values
+                .lock()
+                .unwrap()
+                .insert((all_users, subkey.to_owned()), value.to_owned());
+        }
+    }
+
+    impl WindowsRegistryStore for FakeWindowsRegistry {
+        fn read_default_string(
+            &self,
+            all_users: bool,
+            subkey: &str,
+        ) -> Result<Option<String>, FileError> {
+            Ok(self.get(all_users, subkey))
+        }
+
+        fn write_default_string(
+            &self,
+            all_users: bool,
+            subkey: &str,
+            value: &str,
+        ) -> Result<(), FileError> {
+            if let Some(err) = self.fail_write {
+                return Err(err);
+            }
+            self.set(all_users, subkey, value);
+            Ok(())
+        }
+
+        fn delete_key(&self, all_users: bool, subkey: &str) -> Result<(), FileError> {
+            self.values
+                .lock()
+                .unwrap()
+                .remove(&(all_users, subkey.to_owned()));
+            Ok(())
+        }
+    }
+
+    fn write_dummy_helper(dir: &Path) -> PathBuf {
+        let helper = dir.join(HELPER_BINARY_NAME_WIN);
+        fs::write(&helper, b"synthetic-helper").unwrap();
+        helper
+    }
+
+    #[test]
+    fn windows_portable_fresh_register_and_inspect() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        write_dummy_helper(dir);
+        let reg = FakeWindowsRegistry::default();
+
+        assert_eq!(
+            inspect_windows_portable_hosts(dir, &reg),
+            WindowsBrowserHostState::NotRegistered
+        );
+        assert_eq!(
+            register_windows_portable_hosts(dir, &reg),
+            WindowsBrowserHostState::Registered
+        );
+        assert!(dir.join("tech.taicheng.keeva.json").is_file());
+        assert!(dir.join("tech.taicheng.keeva.firefox.json").is_file());
+        assert!(reg.get(false, CHROME_WINDOWS_REGISTRY_SUBKEY).is_some());
+        assert!(reg.get(false, EDGE_WINDOWS_REGISTRY_SUBKEY).is_some());
+        assert!(reg.get(false, FIREFOX_WINDOWS_REGISTRY_SUBKEY).is_some());
+        assert!(reg.get(true, CHROME_WINDOWS_REGISTRY_SUBKEY).is_none());
+    }
+
+    #[test]
+    fn windows_portable_moved_dir_treats_stale_hkcu_as_not_registered() {
+        let temp_a = tempfile::tempdir().unwrap();
+        let dir_a = temp_a.path().to_path_buf();
+        write_dummy_helper(&dir_a);
+        let reg = FakeWindowsRegistry::default();
+        assert_eq!(
+            register_windows_portable_hosts(&dir_a, &reg),
+            WindowsBrowserHostState::Registered
+        );
+        drop(temp_a);
+
+        let temp_b = tempfile::tempdir().unwrap();
+        let dir_b = temp_b.path();
+        write_dummy_helper(dir_b);
+
+        assert_eq!(
+            inspect_windows_portable_hosts(dir_b, &reg),
+            WindowsBrowserHostState::NotRegistered
+        );
+        assert_eq!(
+            register_windows_portable_hosts(dir_b, &reg),
+            WindowsBrowserHostState::Registered
+        );
+        let chrome_path = reg.get(false, CHROME_WINDOWS_REGISTRY_SUBKEY).unwrap();
+        assert!(paths_match_windows(
+            Path::new(&chrome_path),
+            &dir_b.join("tech.taicheng.keeva.json")
+        ));
+    }
+
+    #[test]
+    fn windows_portable_detects_hklm_conflict_and_preserves_hklm_on_unregister() {
+        let install_tmp = tempfile::tempdir().unwrap();
+        let install_dir = install_tmp.path();
+        let install_helper = write_dummy_helper(install_dir);
+        let target = HostRegistrationTarget::default_for_helper(install_helper);
+        let install_chrome = install_dir.join("tech.taicheng.keeva.json");
+        let install_ff = install_dir.join("tech.taicheng.keeva.firefox.json");
+        write_manifest_atomic(&install_chrome, install_dir, &target).unwrap();
+        write_firefox_manifest_atomic(
+            &install_ff,
+            install_dir,
+            &target,
+            DEFAULT_FIREFOX_EXTENSION_ID,
+        )
+        .unwrap();
+
+        let reg = FakeWindowsRegistry::default();
+        reg.set(
+            true,
+            CHROME_WINDOWS_REGISTRY_SUBKEY,
+            install_chrome.to_str().unwrap(),
+        );
+        reg.set(
+            true,
+            EDGE_WINDOWS_REGISTRY_SUBKEY,
+            install_chrome.to_str().unwrap(),
+        );
+        reg.set(
+            true,
+            FIREFOX_WINDOWS_REGISTRY_SUBKEY,
+            install_ff.to_str().unwrap(),
+        );
+
+        let portable_tmp = tempfile::tempdir().unwrap();
+        let portable_dir = portable_tmp.path();
+        write_dummy_helper(portable_dir);
+
+        let expected_install = display_clean_windows_path(install_dir);
+        assert_eq!(
+            inspect_windows_portable_hosts(portable_dir, &reg),
+            WindowsBrowserHostState::Conflict {
+                existing_dir: Some(expected_install.clone()),
+            }
+        );
+
+        assert_eq!(
+            register_windows_portable_hosts(portable_dir, &reg),
+            WindowsBrowserHostState::Registered
+        );
+        assert!(reg.get(false, CHROME_WINDOWS_REGISTRY_SUBKEY).is_some());
+
+        assert_eq!(
+            unregister_owned_windows_portable_hosts(portable_dir, &reg),
+            WindowsBrowserHostState::Conflict {
+                existing_dir: Some(expected_install),
+            }
+        );
+        assert!(reg.get(false, CHROME_WINDOWS_REGISTRY_SUBKEY).is_none());
+        assert!(reg.get(true, CHROME_WINDOWS_REGISTRY_SUBKEY).is_some());
+        assert!(!portable_dir.join("tech.taicheng.keeva.json").exists());
+        assert!(
+            !portable_dir
+                .join("tech.taicheng.keeva.firefox.json")
+                .exists()
+        );
+    }
+
+    #[test]
+    fn windows_portable_unregister_does_not_delete_other_hkcu_owner() {
+        let other_tmp = tempfile::tempdir().unwrap();
+        let other_dir = other_tmp.path();
+        write_dummy_helper(other_dir);
+        let reg = FakeWindowsRegistry::default();
+        assert_eq!(
+            register_windows_portable_hosts(other_dir, &reg),
+            WindowsBrowserHostState::Registered
+        );
+
+        let portable_tmp = tempfile::tempdir().unwrap();
+        let portable_dir = portable_tmp.path();
+        write_dummy_helper(portable_dir);
+
+        let expected_other = display_clean_windows_path(other_dir);
+        assert_eq!(
+            inspect_windows_portable_hosts(portable_dir, &reg),
+            WindowsBrowserHostState::Conflict {
+                existing_dir: Some(expected_other.clone()),
+            }
+        );
+        assert_eq!(
+            unregister_owned_windows_portable_hosts(portable_dir, &reg),
+            WindowsBrowserHostState::Conflict {
+                existing_dir: Some(expected_other),
+            }
+        );
+        assert!(reg.get(false, CHROME_WINDOWS_REGISTRY_SUBKEY).is_some());
+        assert!(reg.get(false, EDGE_WINDOWS_REGISTRY_SUBKEY).is_some());
+        assert!(reg.get(false, FIREFOX_WINDOWS_REGISTRY_SUBKEY).is_some());
+    }
+
+    #[test]
+    fn windows_portable_partial_registration_is_not_registered_until_repaired() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let helper = write_dummy_helper(dir);
+        let target = HostRegistrationTarget::default_for_helper(helper);
+        let chrome_manifest = dir.join("tech.taicheng.keeva.json");
+        write_manifest_atomic(&chrome_manifest, dir, &target).unwrap();
+
+        let reg = FakeWindowsRegistry::default();
+        reg.set(
+            false,
+            CHROME_WINDOWS_REGISTRY_SUBKEY,
+            chrome_manifest.to_str().unwrap(),
+        );
+        assert_eq!(
+            inspect_windows_portable_hosts(dir, &reg),
+            WindowsBrowserHostState::NotRegistered
+        );
+        assert_eq!(
+            register_windows_portable_hosts(dir, &reg),
+            WindowsBrowserHostState::Registered
+        );
+    }
+
+    #[test]
+    fn windows_portable_missing_helper_and_permission_denied() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let reg = FakeWindowsRegistry::default();
+        assert_eq!(
+            inspect_windows_portable_hosts(dir, &reg),
+            WindowsBrowserHostState::Failed(WindowsBrowserHostError::HelperMissing)
+        );
+        assert_eq!(
+            register_windows_portable_hosts(dir, &reg),
+            WindowsBrowserHostState::Failed(WindowsBrowserHostError::HelperMissing)
+        );
+
+        write_dummy_helper(dir);
+        let denied = FakeWindowsRegistry {
+            values: Mutex::default(),
+            fail_write: Some(FileError::PermissionDenied),
+        };
+        assert_eq!(
+            register_windows_portable_hosts(dir, &denied),
+            WindowsBrowserHostState::Failed(WindowsBrowserHostError::PermissionDenied)
+        );
+    }
+
+    #[test]
+    fn windows_path_matching_normalizes_verbatim_case_and_separators() {
+        assert!(paths_match_windows(
+            Path::new(r"\\?\C:\Keeva\Portable\KeevaNativeMessagingHost.exe"),
+            Path::new(r"c:/keeva/portable/keevanativemessaginghost.exe"),
+        ));
+        assert!(!paths_match_windows(
+            Path::new(r"C:\Keeva\One\KeevaNativeMessagingHost.exe"),
+            Path::new(r"C:\Keeva\Two\KeevaNativeMessagingHost.exe"),
+        ));
     }
 }

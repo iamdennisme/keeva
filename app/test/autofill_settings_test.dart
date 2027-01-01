@@ -30,12 +30,14 @@ AutofillView _view({
   bool busy = false,
   List<String> clients = const [],
   AutofillIssueView? issue,
+  BrowserHostRegistrationView? browserHost,
 }) => AutofillView(
   enabled: enabled,
   listening: listening,
   busy: busy,
   clientIds: clients,
   issue: issue,
+  browserHost: browserHost,
 );
 
 class _Settings extends AccessFixture {
@@ -83,6 +85,14 @@ class _Settings extends AccessFixture {
   @override
   Future<void> crateApiAutofillAutofillResetIdentity() =>
       _reply('resetIdentity');
+
+  @override
+  Future<void> crateApiAutofillAutofillRegisterBrowserHost() =>
+      _reply('registerBrowserHost');
+
+  @override
+  Future<void> crateApiAutofillAutofillUnregisterBrowserHost() =>
+      _reply('unregisterBrowserHost');
 }
 
 class _Platform extends PlatformChannel {}
@@ -1205,6 +1215,128 @@ void main() {
       TargetPlatform.linux,
     }),
   );
+
+  testWidgets('非便携版 browserHost 为空时不展示浏览器连接行或提示', (t) async {
+    api.view = _view(enabled: true, listening: true);
+    await open(t);
+    expect(settingsKey('autofill-browser-host-row'), findsNothing);
+    expect(settingsKey('autofill-browser-host-conflict-notice'), findsNothing);
+    expect(settingsKey('autofill-browser-host-error-notice'), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('便携版未注册状态展示行与注册按钮并支持手动注册', (t) async {
+    api.view = _view(
+      enabled: false,
+      browserHost: const BrowserHostRegistrationView(
+        status: BrowserHostRegistrationStatusView.notRegistered,
+      ),
+    );
+    await open(t);
+    expect(settingsKey('autofill-browser-host-row'), findsOneWidget);
+    expect(find.text('未注册，启用扩展时将自动注册'), findsOneWidget);
+
+    api.replyView = _view(
+      enabled: false,
+      browserHost: const BrowserHostRegistrationView(
+        status: BrowserHostRegistrationStatusView.registered,
+      ),
+    );
+    await tapSettings(t, 'autofill-browser-host-register');
+    expect(api.calls, ['registerBrowserHost']);
+    expect(find.text('已注册到当前便携目录'), findsOneWidget);
+    expect(settingsKey('autofill-browser-host-unregister'), findsOneWidget);
+
+    api.replyView = _view(
+      enabled: false,
+      browserHost: const BrowserHostRegistrationView(
+        status: BrowserHostRegistrationStatusView.notRegistered,
+      ),
+    );
+    await tapSettings(t, 'autofill-browser-host-unregister');
+    expect(api.calls, ['registerBrowserHost', 'unregisterBrowserHost']);
+    expect(find.text('未注册，启用扩展时将自动注册'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('便携版启用且已注册时展示已注册行并支持移除注册', (t) async {
+    api.view = _view(
+      enabled: true,
+      listening: true,
+      browserHost: const BrowserHostRegistrationView(
+        status: BrowserHostRegistrationStatusView.registered,
+      ),
+    );
+    await open(t);
+    expect(settingsKey('autofill-browser-host-row'), findsOneWidget);
+    expect(find.text('已注册到当前便携目录'), findsOneWidget);
+    api.replyView = _view(
+      enabled: true,
+      listening: true,
+      browserHost: const BrowserHostRegistrationView(
+        status: BrowserHostRegistrationStatusView.notRegistered,
+      ),
+    );
+    await tapSettings(t, 'autofill-browser-host-unregister');
+    expect(api.calls, ['unregisterBrowserHost']);
+    expect(find.text('未注册，浏览器扩展暂时无法连接'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('便携版启用遇到冲突时展示警告提示并支持切换到当前目录', (t) async {
+    api.view = _view(
+      enabled: true,
+      listening: true,
+      browserHost: const BrowserHostRegistrationView(
+        status: BrowserHostRegistrationStatusView.conflict,
+        conflictPath: r'C:\Program Files\Keeva',
+      ),
+    );
+    await open(t);
+    expect(
+      settingsKey('autofill-browser-host-conflict-notice'),
+      findsOneWidget,
+    );
+    expect(
+      find.text(r'浏览器扩展当前指向另一个 Keeva 目录：C:\Program Files\Keeva'),
+      findsOneWidget,
+    );
+    api.replyView = _view(
+      enabled: true,
+      listening: true,
+      browserHost: const BrowserHostRegistrationView(
+        status: BrowserHostRegistrationStatusView.registered,
+      ),
+    );
+    await tapSettings(t, 'autofill-browser-host-register');
+    expect(api.calls, ['registerBrowserHost']);
+    expect(settingsKey('autofill-browser-host-conflict-notice'), findsNothing);
+    expect(find.text('已注册到当前便携目录'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('便携版启用注册失败时展示错误提示与重试按钮', (t) async {
+    api.view = _view(
+      enabled: true,
+      listening: true,
+      browserHost: const BrowserHostRegistrationView(
+        status: BrowserHostRegistrationStatusView.failed,
+        error: BrowserHostErrorView.permissionDenied,
+      ),
+    );
+    await open(t);
+    expect(settingsKey('autofill-browser-host-error-notice'), findsOneWidget);
+    expect(find.text('无法写入浏览器注册信息，请检查当前目录写入权限'), findsOneWidget);
+    expect(settingsKey('autofill-browser-host-register'), findsOneWidget);
+
+    api.view = _view(
+      enabled: true,
+      listening: true,
+      browserHost: const BrowserHostRegistrationView(
+        status: BrowserHostRegistrationStatusView.failed,
+        error: BrowserHostErrorView.helperMissing,
+      ),
+    );
+    api.uiHub.bump(autofill: true);
+    await t.pumpAndSettle();
+    expect(find.text('当前便携目录缺少 KeevaNativeMessagingHost.exe'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }
 
 class _AndroidBridgeStub extends AndroidFillBridge {

@@ -2,6 +2,7 @@
 //! and `CloseCoordinator`. Owns effect dispatch, wake scheduling, local IPC,
 //! background tray projection, close coordination, and UI push subscriptions.
 
+pub(crate) mod browser_host;
 pub(crate) mod close_driver;
 pub(crate) mod labels;
 pub(crate) mod loopback_auth;
@@ -38,27 +39,6 @@ fn push_domain(out: &mut Vec<UiDomain>, domain: UiDomain) {
         out.push(domain);
     }
 }
-
-#[cfg(target_os = "macos")]
-fn sync_macos_browser_host(register: bool) {
-    use keeva_native_host::browser_host::{
-        BrowserHostRegistry, DEFAULT_HOST_ID, HostRegistrationTarget, resolve_current_macos_helper,
-    };
-
-    let Some(helper) = resolve_current_macos_helper() else {
-        return;
-    };
-    let registry = BrowserHostRegistry::default_desktop();
-    if register {
-        let target = HostRegistrationTarget::default_for_helper(helper);
-        let _ = registry.register_all(&target);
-    } else {
-        let _ = registry.unregister_all(DEFAULT_HOST_ID);
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn sync_macos_browser_host(_register: bool) {}
 
 pub(crate) fn event_domains(event: &Event, out: &mut Vec<UiDomain>) {
     match event {
@@ -573,6 +553,7 @@ pub(crate) struct HostRuntime {
     backup_worker: BackupWorker,
     ui_hub: UiSubscriptionHub,
     updates: update::UpdateService,
+    browser_host: browser_host::BrowserHostService,
     close_driver: CloseRuntimeDriver,
     stopped: AtomicBool,
     support_dir_started: AtomicBool,
@@ -953,6 +934,7 @@ impl HostRuntime {
             backup_worker: BackupWorker::new(),
             ui_hub: UiSubscriptionHub::new(),
             updates: update::UpdateService::new_with_delivery(delivery),
+            browser_host: browser_host::BrowserHostService::new(),
             close_driver: CloseRuntimeDriver::new(),
             stopped: AtomicBool::new(false),
             support_dir_started: AtomicBool::new(false),
@@ -974,6 +956,10 @@ impl HostRuntime {
 
     pub(crate) fn updates(&self) -> &update::UpdateService {
         &self.updates
+    }
+
+    pub(crate) fn browser_host(&self) -> &browser_host::BrowserHostService {
+        &self.browser_host
     }
 
     #[cfg(test)]
@@ -1550,8 +1536,8 @@ impl HostRuntime {
             Effect::WakeAt { at_ms } => (None, Some(at_ms)),
             Effect::LocalIpcListen { token, endpoint } => {
                 let res = self.ipc.listen(&endpoint);
-                if res.is_ok() {
-                    sync_macos_browser_host(true);
+                if res.is_ok() && self.browser_host.on_ipc_listening() {
+                    self.publish_domain(UiDomain::Autofill);
                 }
                 (
                     Some(Outcome::LocalIpcListening { token, result: res }),
@@ -1560,8 +1546,11 @@ impl HostRuntime {
             }
             Effect::LocalIpcStop { token, endpoint } => {
                 let res = self.ipc.stop(&endpoint);
-                if !is_cleanup_drain && !self.core.autofill_view().enabled {
-                    sync_macos_browser_host(false);
+                if !is_cleanup_drain
+                    && !self.core.autofill_view().enabled
+                    && self.browser_host.on_ipc_stopped()
+                {
+                    self.publish_domain(UiDomain::Autofill);
                 }
                 (Some(Outcome::LocalIpcStopped { token, result: res }), None)
             }

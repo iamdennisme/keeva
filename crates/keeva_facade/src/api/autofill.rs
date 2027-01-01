@@ -1,13 +1,65 @@
 //! Autofill settings, pairing decisions, and local transport events.
 
 use super::session::core;
-use super::ui::{dispatch_reply_events, dispatch_reply_wait_events};
+use super::ui::{dispatch_reply_events, dispatch_reply_wait_events, publish_domain};
 use super::workspace_save::DraftSaveIssueView;
+use crate::runtime::HostRuntime;
+use crate::runtime::browser_host::{
+    BrowserHostErrorKind, BrowserHostRegistrationSnapshot, BrowserHostRegistrationStatus,
+};
+use crate::runtime::ui_hub::UiDomain;
 
 pub enum AutofillIssueView {
     SecureStoreUnavailable,
     IdentityUnreadable,
     Connection,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserHostRegistrationStatusView {
+    Registered,
+    NotRegistered,
+    Conflict,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserHostErrorView {
+    HelperMissing,
+    PermissionDenied,
+    Io,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BrowserHostRegistrationView {
+    pub status: BrowserHostRegistrationStatusView,
+    pub conflict_path: Option<String>,
+    pub error: Option<BrowserHostErrorView>,
+}
+
+impl From<BrowserHostRegistrationSnapshot> for BrowserHostRegistrationView {
+    fn from(snapshot: BrowserHostRegistrationSnapshot) -> Self {
+        Self {
+            status: match snapshot.status {
+                BrowserHostRegistrationStatus::Registered => {
+                    BrowserHostRegistrationStatusView::Registered
+                }
+                BrowserHostRegistrationStatus::NotRegistered => {
+                    BrowserHostRegistrationStatusView::NotRegistered
+                }
+                BrowserHostRegistrationStatus::Conflict => {
+                    BrowserHostRegistrationStatusView::Conflict
+                }
+                BrowserHostRegistrationStatus::Failed => BrowserHostRegistrationStatusView::Failed,
+            },
+            conflict_path: snapshot.conflict_path,
+            error: snapshot.error.map(|err| match err {
+                BrowserHostErrorKind::HelperMissing => BrowserHostErrorView::HelperMissing,
+                BrowserHostErrorKind::PermissionDenied => BrowserHostErrorView::PermissionDenied,
+                BrowserHostErrorKind::Io => BrowserHostErrorView::Io,
+            }),
+        }
+    }
 }
 
 pub struct AutofillPairingView {
@@ -21,11 +73,15 @@ pub struct AutofillView {
     pub issue: Option<AutofillIssueView>,
     pub pairing: Option<AutofillPairingView>,
     pub client_ids: Vec<String>,
+    pub browser_host: Option<BrowserHostRegistrationView>,
 }
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn autofill_view() -> AutofillView {
     let view = core().autofill_view();
+    let browser_host = HostRuntime::global()
+        .and_then(|rt| rt.browser_host().view())
+        .map(Into::into);
     AutofillView {
         enabled: view.enabled,
         listening: view.listening,
@@ -35,11 +91,28 @@ pub fn autofill_view() -> AutofillView {
             id: prompt.pairing_id,
         }),
         client_ids: view.client_ids,
+        browser_host,
     }
 }
 
 pub fn autofill_set_enabled(enabled: bool) {
     dispatch_reply_wait_events(core().autofill_set_enabled(enabled));
+}
+
+pub fn autofill_register_browser_host() {
+    if let Some(rt) = HostRuntime::global()
+        && rt.browser_host().register_manual()
+    {
+        publish_domain(UiDomain::Autofill);
+    }
+}
+
+pub fn autofill_unregister_browser_host() {
+    if let Some(rt) = HostRuntime::global()
+        && rt.browser_host().unregister_manual()
+    {
+        publish_domain(UiDomain::Autofill);
+    }
 }
 
 pub fn autofill_reset_identity() {
