@@ -10,12 +10,12 @@ export const SYNTHETIC_SAMPLE = Object.freeze({
 });
 
 export const CATEGORIES = Object.freeze([
-  { id: 'all', label: '全部', count: 29 },
+  { id: 'all', label: '全部', count: 30 },
   { id: 'core', label: '核心填充', count: 7 },
   { id: 'complex', label: '复杂 DOM', count: 6 },
   { id: 'fallback', label: '手动回退', count: 2 },
   { id: 'qr', label: 'TOTP 二维码', count: 3 },
-  { id: 'capture', label: '保存与更新', count: 3 },
+  { id: 'capture', label: '保存与更新', count: 4 },
   { id: 'passkey', label: 'Passkey', count: 4 },
   { id: 'negative', label: '负向用例', count: 4 },
 ]);
@@ -975,7 +975,7 @@ export const SCENARIOS = Object.freeze([
     forms: [],
   },
 
-  // ---------------- Credential Save & Update (3) ----------------
+  // ---------------- Credential Save & Update (4) ----------------
   {
     id: 'U1',
     category: 'capture',
@@ -1161,6 +1161,122 @@ export const SCENARIOS = Object.freeze([
           username: 0,
           currentPassword: null,
           newPassword: 1,
+          confirmPassword: null,
+        },
+      },
+    ],
+  },
+  {
+    id: 'U4',
+    category: 'capture',
+    title: '分步登录 + 人机验证保存（Google 风格）',
+    subtitle: 'Step 1 username -> Step 2 CAPTCHA -> Step 3 password（支持切换 JS button / 隐藏账号框 / 整页跳转）',
+    expected: {
+      trigger: 'capture-banner',
+      fieldSet: 'username',
+      summary: '模拟 Google 分步登录（账号 -> 人机验证 -> 密码）：验证提交方式（button[type=button] vs 原生 submit）、隐藏用户名字段及跨步/跨页跳转下是否正确提示保存并保留用户名',
+    },
+    kind: 'capture-multistep',
+    forms: [],
+    steps: [
+      {
+        label: 'Step 1 · 输入账号（仅用户名）',
+        ownerTag: 'form',
+        ownerAttrs: { id: 'u4-step1-form', name: 'google_step1' },
+        heading: 'Sign in / 登录',
+        submitLabel: 'Next / 下一步',
+        secondaryLinks: [],
+        fields: [
+          {
+            label: 'Email or phone / 账号',
+            type: 'email',
+            name: 'identifier',
+            id: 'u4-identifier',
+            autocomplete: 'username',
+            placeholder: 'step.demo@localhost',
+          },
+        ],
+        expect: {
+          username: 0,
+          password: null,
+          totp: null,
+          totpCells: null,
+          explicitTotp: [],
+          fieldSet: 'username',
+        },
+      },
+      {
+        label: 'Step 2 · 人机验证（中间隔离步骤）',
+        ownerTag: 'form',
+        ownerAttrs: { id: 'u4-step2-captcha-form', name: 'captcha_challenge' },
+        heading: 'Verify you are human / 人机验证',
+        submitLabel: 'Continue / 继续',
+        secondaryLinks: [],
+        fields: [
+          {
+            label: '图形验证码',
+            type: 'text',
+            name: 'captcha_code',
+            id: 'u4-captcha-code',
+            autocomplete: 'off',
+            placeholder: '输入合成验证码（例如 KVA7）',
+          },
+          {
+            label: '我不是机器人（合成测试人机验证）',
+            type: 'checkbox',
+            name: 'human_check',
+            id: 'u4-human-check',
+            autocomplete: 'off',
+          },
+        ],
+        expect: {
+          username: null,
+          password: null,
+          totp: null,
+          totpCells: null,
+          explicitTotp: [],
+          fieldSet: null,
+        },
+      },
+      {
+        label: 'Step 3 · 输入密码（账号已分离）',
+        ownerTag: 'form',
+        ownerAttrs: { id: 'u4-step3-password-form', name: 'google_step3_pwd' },
+        heading: 'Welcome / 输入密码',
+        submitLabel: 'Next / 下一步',
+        secondaryLinks: [],
+        fields: [
+          {
+            label: '隐藏账号字段（Google 风格）',
+            type: 'email',
+            name: 'Username',
+            id: 'u4-hidden-username',
+            autocomplete: 'username',
+            hidden: true,
+            readOnly: true,
+          },
+          {
+            label: 'Enter your password / 密码',
+            type: 'password',
+            name: 'Passwd',
+            id: 'u4-password',
+            autocomplete: 'current-password',
+            placeholder: 'Enter your password',
+          },
+        ],
+        expect: {
+          username: null,
+          password: 0,
+          totp: null,
+          totpCells: null,
+          explicitTotp: [],
+          fieldSet: 'password',
+        },
+        expectCapture: {
+          kind: 'login',
+          username: null,
+          currentPassword: null,
+          newPassword: 0,
           confirmPassword: null,
         },
       },

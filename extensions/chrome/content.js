@@ -12,15 +12,19 @@
     plan,
     webTotpFields,
     isRelevantMutation,
+    isToggleOrResetButton,
+    isNativeFormSubmitButton,
+    extractActionLabel,
     RELEVANT_ATTRS,
     SUBMIT_BUTTON_SEL,
+    ACTION_BUTTON_SEL,
   } = KeevaContentDom;
   if (!isHtmlDocument() || !chrome.runtime?.id) return;
   const qrDom = globalThis.KeevaQrDom;
   let host = null, root = null, surface = null, trigger = null, panel = null, toast = null, qrBadge = null, qrLabel = null;
   let credBanner = null, credHeading = null, credOrigin = null, credBody = null, credClose = null;
   let credOffer = null, credBusy = false, credMode = 'save', credSelectedToken = '', credTitleValue = '', credUserValue = '';
-  let credDismissTimer, lastCaptureOwner = null, lastCaptureAt = 0;
+  let credDismissTimer, lastCaptureOwner = null, lastCaptureAt = 0, lastStageOwner = null, lastStageAt = 0;
   let anchor, selection, menu, scheduled, frameId, observer = null, disposed = false;
   let appearance, appearanceRequested = false, cancelledTarget, hoverField, toastTimer;
   let placeSeq = 0, focusSeq = 0, pendingPositionOnly = true, pendingForceScan = false;
@@ -70,6 +74,7 @@
     document.removeEventListener?.('load', onDocumentLoad, true);
     document.removeEventListener?.('submit', onFormSubmit, true);
     document.removeEventListener?.('click', onDocumentClick, true);
+    document.removeEventListener?.('keydown', onDocumentKeyDown, true);
     document.removeEventListener?.('visibilitychange', onVisibilityChange);
     window.removeEventListener?.('scroll', onViewportChange, true);
     window.removeEventListener?.('resize', onViewportChange);
@@ -87,6 +92,8 @@
     credBusy = false;
     lastCaptureOwner = null;
     lastCaptureAt = 0;
+    lastStageOwner = null;
+    lastStageAt = 0;
     if (trigger) trigger.hidden = true;
     if (panel) panel.hidden = true;
     if (toast) toast.hidden = true;
@@ -1242,42 +1249,47 @@
     void dismissCredentialBanner();
   }
 
-  async function captureSubmittedGroup(target) {
+  async function captureSubmittedGroup(target, { actionLabel = '' } = {}) {
     if (disposed || isOpaqueOrigin() || !target) return;
     const extracted = collectCaptureGroupFor(target, host);
     if (!extracted || !extracted.visibleFields.length) return;
+    const snapshotValues = extracted.visibleFields.map((f) => String(f.value || ''));
+    const hasPassword = extracted.visibleFields.some((f) => f.type === 'password' && f.value);
     const now = Date.now();
+    if (!hasPassword) {
+      const hasTextValue = extracted.visibleFields.some(
+        (f) => !['checkbox', 'radio', 'hidden'].includes(f.type) && String(f.value || '').trim().length > 0,
+      );
+      if (!hasTextValue) return;
+      if (extracted.owner === lastStageOwner && now - lastStageAt < 500) return;
+      lastStageOwner = extracted.owner;
+      lastStageAt = now;
+      void send({
+        action: 'webCredential',
+        op: 'stageUsername',
+        group: extracted.group,
+        values: snapshotValues,
+        ...(actionLabel ? { actionLabel } : {}),
+      });
+      return;
+    }
     if (extracted.owner === lastCaptureOwner && now - lastCaptureAt < 500) return;
-    if (!extracted.visibleFields.some((f) => f.type === 'password' && f.value)) return;
     lastCaptureOwner = extracted.owner;
     lastCaptureAt = now;
-    const snapshotValues = extracted.visibleFields.map((f) => String(f.value || ''));
-    const inspection = await send({ action: 'classifyCaptureForm', group: extracted.group });
-    if (disposed || !inspection || !['login', 'signup', 'changePassword'].includes(inspection.kind)) return;
-    if (!Number.isInteger(inspection.newPassword)) return;
-    const password = snapshotValues[inspection.newPassword] || '';
-    if (!password) return;
-    if (Number.isInteger(inspection.confirmPassword)) {
-      const confirm = snapshotValues[inspection.confirmPassword] || '';
-      if (confirm !== password) {
-        if (lastCaptureOwner === extracted.owner) lastCaptureOwner = null;
-        return;
-      }
-    }
-    const username = Number.isInteger(inspection.username) ? snapshotValues[inspection.username] || '' : '';
-    const currentPassword = Number.isInteger(inspection.currentPassword)
-      ? snapshotValues[inspection.currentPassword] || ''
-      : '';
     const view = await send({
       action: 'webCredential',
-      op: 'offer',
-      kind: inspection.kind,
-      username,
-      password,
-      currentPassword,
+      op: 'capture',
+      group: extracted.group,
+      values: snapshotValues,
+      ...(extracted.hiddenRawFields?.length
+        ? { hiddenFields: extracted.hiddenRawFields, hiddenValues: extracted.hiddenValues }
+        : {}),
+      ...(actionLabel ? { actionLabel } : {}),
     });
     if (!disposed && view?.status === 'offer' && (!credOffer || credOffer.offerId !== view.offerId)) {
       applyCredentialPrompt(view);
+    } else if (view?.status === 'noop' || view?.status === 'cancelled') {
+      if (lastCaptureOwner === extracted.owner) lastCaptureOwner = null;
     }
   }
 
@@ -1291,10 +1303,19 @@
     if (disposed || !event.isTrusted || isOpaqueOrigin() || event.target === host) return;
     const raw = event.composedPath?.()[0] ?? event.target;
     if (!raw || typeof raw.closest !== 'function') return;
-    const button = raw.matches?.(SUBMIT_BUTTON_SEL) ? raw : raw.closest(SUBMIT_BUTTON_SEL);
-    if (!button) return;
-    if (button.form || button.closest?.('form')) return;
-    void captureSubmittedGroup(button);
+    const selector = ACTION_BUTTON_SEL || SUBMIT_BUTTON_SEL;
+    const button = raw.matches?.(selector) ? raw : raw.closest(selector);
+    if (!button || isToggleOrResetButton(button) || isNativeFormSubmitButton(button)) return;
+    void captureSubmittedGroup(button, { actionLabel: extractActionLabel(button) });
+  }
+
+  function onDocumentKeyDown(event) {
+    if (disposed || !event.isTrusted || isOpaqueOrigin() || menu || event.key !== 'Enter') return;
+    const raw = event.composedPath?.()[0] ?? event.target;
+    if (!(raw instanceof HTMLInputElement)) return;
+    if (['checkbox', 'radio', 'submit', 'button', 'reset'].includes(raw.type)) return;
+    if (raw.form && typeof raw.form.checkValidity === 'function' && !raw.form.checkValidity()) return;
+    void captureSubmittedGroup(raw);
   }
 
   function onPointerDown(event) {
@@ -1354,6 +1375,7 @@
   document.addEventListener('load', onDocumentLoad, true);
   document.addEventListener('submit', onFormSubmit, true);
   document.addEventListener('click', onDocumentClick, true);
+  document.addEventListener('keydown', onDocumentKeyDown, true);
   window.addEventListener('scroll', onViewportChange, true);
   window.addEventListener('resize', onViewportChange);
   window.addEventListener('pagehide', onPageHide);

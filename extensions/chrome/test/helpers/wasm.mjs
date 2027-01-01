@@ -1,6 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { ensureProtocolConfig, protocolConfig } from '../../protocol.mjs';
-import { inspectWebCaptureForm, inspectWebForms } from '../../crypto/noise.mjs';
+import {
+  inspectWebCaptureForm,
+  inspectWebForms,
+  isNonSubmitAction,
+  pickHiddenCaptureUsername,
+  registrableDomain,
+} from '../../crypto/noise.mjs';
 
 export const wasmUrl = new URL('../../crypto/noise.wasm', import.meta.url);
 
@@ -44,6 +50,36 @@ export async function inspectCaptureFormWithWasm(group) {
   try {
     await ensureProtocolConfig();
     return await inspectWebCaptureForm(group);
+  } finally {
+    restore();
+  }
+}
+
+export async function isNonSubmitActionWithWasm(label) {
+  const restore = installWasmFetch();
+  try {
+    await ensureProtocolConfig();
+    return await isNonSubmitAction(label);
+  } finally {
+    restore();
+  }
+}
+
+export async function pickHiddenCaptureUsernameWithWasm(fields) {
+  const restore = installWasmFetch();
+  try {
+    await ensureProtocolConfig();
+    return await pickHiddenCaptureUsername(fields);
+  } finally {
+    restore();
+  }
+}
+
+export async function registrableDomainWithWasm(host) {
+  const restore = installWasmFetch();
+  try {
+    await ensureProtocolConfig();
+    return await registrableDomain(host);
   } finally {
     restore();
   }

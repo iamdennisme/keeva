@@ -1593,6 +1593,305 @@ function renderPasskeyEdge(mount, scenario) {
   mount.append(controls, resultBox);
 }
 
+const U4_SESSION_KEY = 'keeva_autofill_lab_u4_flow_v1';
+
+function loadU4FlowState() {
+  try {
+    const raw = sessionStorage.getItem(U4_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveU4FlowState(flow) {
+  try {
+    // Store only non-secret flow state and synthetic username; never persist passwords.
+    sessionStorage.setItem(
+      U4_SESSION_KEY,
+      JSON.stringify({
+        stepIdx: flow.stepIdx,
+        username: flow.username,
+        jsButtonMode: flow.jsButtonMode,
+        includeHiddenUser: flow.includeHiddenUser,
+        fullPageNav: flow.fullPageNav,
+        pwLen: flow.pwLen,
+      }),
+    );
+  } catch { /* ignore */ }
+}
+
+function clearU4FlowState() {
+  try {
+    sessionStorage.removeItem(U4_SESSION_KEY);
+  } catch { /* ignore */ }
+}
+
+function renderCaptureMultiStep(mount, scenario) {
+  const saved = loadU4FlowState();
+  const flow = {
+    stepIdx: Number.isInteger(saved?.stepIdx) && saved.stepIdx >= 0 && saved.stepIdx <= scenario.steps.length
+      ? saved.stepIdx
+      : 0,
+    username: typeof saved?.username === 'string' ? saved.username : '',
+    jsButtonMode: typeof saved?.jsButtonMode === 'boolean' ? saved.jsButtonMode : true,
+    includeHiddenUser: typeof saved?.includeHiddenUser === 'boolean' ? saved.includeHiddenUser : true,
+    fullPageNav: typeof saved?.fullPageNav === 'boolean' ? saved.fullPageNav : false,
+    pwLen: Number.isInteger(saved?.pwLen) && saved.pwLen >= 0 ? saved.pwLen : 0,
+  };
+  let presetPair = null;
+
+  const controls = document.createElement('div');
+  controls.className = 'control-bar';
+
+  const presetBtn = document.createElement('button');
+  presetBtn.type = 'button';
+  presetBtn.className = 'primary';
+  presetBtn.textContent = '填入当前步合成新账号';
+
+  const makeToggle = (labelText, checked, onChange) => {
+    const wrap = document.createElement('label');
+    wrap.className = 'field-check';
+    wrap.style.margin = '0';
+    wrap.style.fontSize = '12px';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = checked;
+    input.addEventListener('change', () => onChange(Boolean(input.checked)));
+    wrap.append(input, document.createTextNode(labelText));
+    return wrap;
+  };
+
+  const jsToggle = makeToggle(
+    'Google 风格 JS 按钮（<button type="button">，不触发原生 submit）',
+    flow.jsButtonMode,
+    (val) => {
+      flow.jsButtonMode = val;
+      if (flow.fullPageNav) saveU4FlowState(flow);
+      addLog('mode', `U4 提交模式切换为 ${val ? 'JS button[type="button"]' : '原生 form submit'}`);
+      renderStep();
+    },
+  );
+  const hiddenToggle = makeToggle(
+    '密码页附带隐藏用户名框（Google 风格 hidden email）',
+    flow.includeHiddenUser,
+    (val) => {
+      flow.includeHiddenUser = val;
+      if (flow.fullPageNav) saveU4FlowState(flow);
+      addLog('mode', `U4 Step 3 隐藏用户名框：${val ? '开启' : '移除'}`);
+      renderStep();
+    },
+  );
+  const navToggle = makeToggle(
+    '真实同源整页跳转（跨 documentId / pagehide）',
+    flow.fullPageNav,
+    (val) => {
+      flow.fullPageNav = val;
+      if (val) saveU4FlowState(flow);
+      else clearU4FlowState();
+      addLog('mode', `U4 跳转模式切换为 ${val ? '真实同源整页跳转' : 'SPA 原地切换 DOM'}`);
+    },
+  );
+
+  controls.append(presetBtn);
+  const toggles = document.createElement('div');
+  toggles.className = 'control-bar';
+  toggles.append(jsToggle, hiddenToggle, navToggle);
+
+  const bar = document.createElement('div');
+  bar.className = 'step-bar';
+  const body = document.createElement('div');
+  let activeOwner = null;
+
+  function ensurePresetPair() {
+    if (!presetPair) {
+      const rand = Math.floor(100 + Math.random() * 900);
+      presetPair = {
+        username: flow.username || `step.${rand}@localhost`,
+        password: `StepDemo!${rand}`,
+      };
+    }
+    return presetPair;
+  }
+
+  function setInputValue(el, value) {
+    el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  presetBtn.addEventListener('click', () => {
+    if (!activeOwner) return;
+    const pair = ensurePresetPair();
+    if (flow.stepIdx === 0) {
+      const idInput = activeOwner.querySelector('#u4-identifier');
+      if (idInput) setInputValue(idInput, pair.username);
+      flow.username = pair.username;
+      addLog('preset', `已填入 Step 1 合成账号 ${pair.username}（点击 Next 继续）`);
+    } else if (flow.stepIdx === 1) {
+      const capInput = activeOwner.querySelector('#u4-captcha-code');
+      const chk = activeOwner.querySelector('#u4-human-check');
+      if (capInput) setInputValue(capInput, 'KVA7');
+      if (chk) {
+        chk.checked = true;
+        chk.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      addLog('preset', '已填入 Step 2 合成人机验证（KVA7 + 勾选）');
+    } else if (flow.stepIdx === 2) {
+      const pwInput = activeOwner.querySelector('#u4-password');
+      if (pwInput) setInputValue(pwInput, pair.password);
+      addLog('preset', `已填入 Step 3 合成密码（len=${pair.password.length}，点击 Next 提交）`);
+    }
+  });
+
+  function advanceFromOwner(owner, via) {
+    if (flow.stepIdx === 0) {
+      const val = owner.querySelector('#u4-identifier')?.value?.trim() || '';
+      if (val) flow.username = val;
+      addLog('u4:step1', `通过 ${via} 离开 Step 1（username=${flow.username || '(empty)'}）`);
+    } else if (flow.stepIdx === 1) {
+      const code = owner.querySelector('#u4-captcha-code')?.value?.trim() || '';
+      const checked = Boolean(owner.querySelector('#u4-human-check')?.checked);
+      addLog('u4:step2', `通过 ${via} 完成人机验证（captcha=${code || '(empty)'}, checked=${checked}）`);
+    } else if (flow.stepIdx === 2) {
+      const pw = owner.querySelector('#u4-password')?.value || '';
+      flow.pwLen = pw.length;
+      const hiddenUser = owner.querySelector('#u4-hidden-username');
+      addLog(
+        'u4:step3',
+        `通过 ${via} 提交密码（username=${flow.username || '(empty)'}, hiddenUserInput=${Boolean(hiddenUser)}, passwordLen=${flow.pwLen}）`,
+        'pass',
+      );
+      setScenarioStatus(scenario.id, 'filled');
+    }
+
+    flow.stepIdx += 1;
+    if (flow.fullPageNav) {
+      saveU4FlowState(flow);
+      location.assign('./?case=U4');
+      return;
+    }
+    renderStep();
+    if (state.showAttrs) renderAttrInspector();
+  }
+
+  function renderStep() {
+    presetBtn.disabled = flow.stepIdx >= scenario.steps.length;
+    bar.innerHTML = '';
+    scenario.steps.forEach((step, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `tab-btn${idx === flow.stepIdx ? ' active' : ''}`;
+      btn.textContent = step.label;
+      btn.addEventListener('click', () => {
+        flow.stepIdx = idx;
+        if (flow.fullPageNav) saveU4FlowState(flow);
+        renderStep();
+        if (state.showAttrs) renderAttrInspector();
+      });
+      bar.append(btn);
+    });
+
+    body.innerHTML = '';
+    activeOwner = null;
+    if (flow.stepIdx >= scenario.steps.length) {
+      const done = document.createElement('div');
+      done.className = 'form-box';
+      const title = document.createElement('h2');
+      title.textContent = '登录完成（模拟已登录主页）';
+      const info = document.createElement('p');
+      info.className = 'hint-text';
+      info.textContent =
+        `已采集：username=${flow.username || '(empty)'}，passwordLen=${flow.pwLen}，` +
+        `submitMode=${flow.jsButtonMode ? 'JS button[type="button"]' : 'native submit'}，` +
+        `hiddenUser=${flow.includeHiddenUser}，fullPageNav=${flow.fullPageNav}`;
+      const note = document.createElement('p');
+      note.className = 'hint-text';
+      note.textContent = '观察右上角是否弹出 Keeva「保存登录信息」提示条，以及用户名是否保留。';
+      const restart = document.createElement('button');
+      restart.type = 'button';
+      restart.className = 'primary';
+      restart.style.marginTop = '10px';
+      restart.textContent = '重新开始分步流程';
+      restart.addEventListener('click', () => {
+        clearU4FlowState();
+        flow.stepIdx = 0;
+        flow.username = '';
+        flow.pwLen = 0;
+        presetPair = null;
+        renderStep();
+        if (state.showAttrs) renderAttrInspector();
+      });
+      done.append(title, info, note, restart);
+      body.append(done);
+      setScenarioStatus(scenario.id, 'filled');
+      return;
+    }
+
+    const baseSpec = scenario.steps[flow.stepIdx];
+    const stepSpec = flow.stepIdx === 2
+      ? {
+          ...baseSpec,
+          fields: baseSpec.fields
+            .filter((f) => flow.includeHiddenUser || f.id !== 'u4-hidden-username')
+            .map((f) => (f.id === 'u4-hidden-username'
+              ? { ...f, value: flow.username || '' }
+              : f)),
+        }
+      : baseSpec;
+
+    const { box, owner } = buildFormBox(stepSpec, scenario, {
+      extraTag: `[U4 Step ${flow.stepIdx + 1}]`,
+      onSubmit: (submittedOwner) => {
+        if (flow.jsButtonMode) return;
+        advanceFromOwner(submittedOwner, 'native submit');
+      },
+    });
+    activeOwner = owner;
+
+    if (flow.stepIdx === 1) {
+      const challengeBox = document.createElement('div');
+      challengeBox.className = 'mirror-box';
+      challengeBox.style.marginBottom = '10px';
+      challengeBox.textContent = '合成验证码：KVA7（模拟 Google 登录中间人机验证步骤）';
+      const firstField = owner.querySelector('.field');
+      if (firstField) owner.insertBefore(challengeBox, firstField);
+      else owner.append(challengeBox);
+    }
+
+    if (flow.stepIdx === 2) {
+      const chip = document.createElement('div');
+      chip.className = 'mirror-box';
+      chip.style.marginBottom = '10px';
+      chip.textContent = `当前账号：${flow.username || '(未在 Step 1 输入)'}`;
+      const firstField = owner.querySelector('.field');
+      if (firstField) owner.insertBefore(chip, firstField);
+      else owner.append(chip);
+    }
+
+    if (flow.jsButtonMode) {
+      const btn = owner.querySelector('button.primary');
+      if (btn) {
+        btn.type = 'button';
+        btn.addEventListener('click', () => advanceFromOwner(owner, 'JS button[type="button"] click'));
+      }
+      owner.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && event.target instanceof HTMLInputElement && event.target.type !== 'checkbox') {
+          event.preventDefault();
+          advanceFromOwner(owner, 'JS Enter keydown');
+        }
+      });
+    }
+
+    body.append(box);
+  }
+
+  mount.append(controls, toggles, bar, body);
+  renderStep();
+}
+
 function mountScenario(scenario) {
   runCleanups();
   $('stageTitle').textContent = `${scenario.id} · ${scenario.title}`;
@@ -1750,6 +2049,9 @@ function mountScenario(scenario) {
       mount.append(controls, box);
       break;
     }
+    case 'capture-multistep':
+      renderCaptureMultiStep(mount, scenario);
+      break;
     case 'passkey-create':
       renderPasskeyCreate(mount, scenario);
       break;

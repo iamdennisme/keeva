@@ -3,7 +3,47 @@
   const { editable, extractFieldInput, materializeForm, planFor } = KeevaForms;
   const CONTAINER_SEL = '[role="form"],dialog,fieldset,section,main';
   const SUBMIT_BUTTON_SEL = 'button[type="submit"],button:not([type]),input[type="submit"]';
+  const ACTION_BUTTON_SEL = 'button[type="submit"],button[type="button"],button:not([type]),input[type="submit"],[role="button"]';
   const OWNER_SEL = `input,form,${CONTAINER_SEL}`;
+
+  function isToggleOrResetButton(button) {
+    if (!button || button.disabled || button.matches?.(':disabled')) return true;
+    const rawType = String(button.type || button.getAttribute?.('type') || '').toLowerCase();
+    if (rawType === 'reset') return true;
+    if (button.getAttribute?.('aria-disabled') === 'true') return true;
+    if (typeof button.getAttribute === 'function') {
+      for (const attr of ['aria-pressed', 'aria-expanded', 'aria-haspopup']) {
+        if (button.getAttribute(attr) !== null) return true;
+      }
+    }
+    return false;
+  }
+
+  function isNativeFormSubmitButton(button) {
+    if (!button || !(button.form || button.closest?.('form'))) return false;
+    const tag = String(button.tagName || '').toUpperCase();
+    const attrType = String(button.getAttribute?.('type') || '').toLowerCase();
+    if (tag === 'BUTTON') {
+      return button.type !== 'button' && attrType !== 'button' && attrType !== 'reset';
+    }
+    if (tag === 'INPUT') {
+      return button.type === 'submit' || attrType === 'submit';
+    }
+    return false;
+  }
+
+  function extractActionLabel(button) {
+    if (!button) return '';
+    const tag = String(button.tagName || '').toUpperCase();
+    const primary = tag === 'INPUT' ? button.value : button.textContent;
+    const aria = button.getAttribute?.('aria-label');
+    const title = button.getAttribute?.('title');
+    return [primary, aria, title]
+      .filter(Boolean)
+      .map((item) => String(item).trim())
+      .filter(Boolean)
+      .join(' ');
+  }
 
   function captureVisible(field) {
     if (!field || field.disabled || field.hidden || (field.type === 'password' && field.readOnly)) {
@@ -126,9 +166,20 @@
       return fieldOwner === owner;
     });
     const visibleFields = fields.filter(captureVisible);
+    const hiddenFields = fields.filter(
+      (field) =>
+        field &&
+        !field.disabled &&
+        field.type !== 'password' &&
+        !visibleFields.includes(field) &&
+        String(field.value || '').trim().length > 0,
+    );
     return {
       owner,
       visibleFields,
+      hiddenFields,
+      hiddenRawFields: hiddenFields.map(extractFieldInput),
+      hiddenValues: hiddenFields.map((field) => String(field.value || '')),
       group: {
         context: extractGroupContext(owner),
         fields: visibleFields.map(extractFieldInput),
@@ -339,7 +390,11 @@
     plan,
     webTotpFields,
     isRelevantMutation,
+    isToggleOrResetButton,
+    isNativeFormSubmitButton,
+    extractActionLabel,
     RELEVANT_ATTRS,
     SUBMIT_BUTTON_SEL,
+    ACTION_BUTTON_SEL,
   });
 })();

@@ -446,3 +446,86 @@ pub extern "C" fn probe_totp_qr(width: usize, height: usize) -> i32 {
         if matched { 1 } else { 0 }
     })
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn is_non_submit_action(len: usize) -> i32 {
+    if len > MAX_PACKET {
+        return ERROR;
+    }
+    INPUT.with_borrow(|input| {
+        let Ok(label) = std::str::from_utf8(&input[..len]) else {
+            return ERROR;
+        };
+        i32::from(form_classifier::is_non_submit_action_label(label))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn pick_hidden_capture_username(len: usize) -> i32 {
+    if len > MAX_PACKET {
+        return ERROR;
+    }
+    INPUT.with_borrow(|input| {
+        let mut cursor = &input[..len];
+        let Some(field_count) = read_u16_le(&mut cursor) else {
+            return ERROR;
+        };
+        if field_count > MAX_WEB_FIELDS {
+            return ERROR;
+        }
+        let mut fields = Vec::with_capacity(field_count);
+        for _ in 0..field_count {
+            let Some(field) = read_web_field(&mut cursor) else {
+                return ERROR;
+            };
+            fields.push(field);
+        }
+        if !cursor.is_empty() {
+            return ERROR;
+        }
+        let idx = form_classifier::pick_hidden_capture_username(&fields);
+        let mut out = String::with_capacity(24);
+        out.push_str("{\"index\":");
+        push_opt_usize(&mut out, idx);
+        out.push('}');
+        let bytes = out.as_bytes();
+        if bytes.len() > MAX_PACKET {
+            return ERROR;
+        }
+        OUTPUT.with_borrow_mut(|dst| dst[..bytes.len()].copy_from_slice(bytes));
+        bytes.len() as i32
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn registrable_domain(len: usize) -> i32 {
+    if len > MAX_PACKET {
+        return ERROR;
+    }
+    INPUT.with_borrow(|input| {
+        let Ok(host) = std::str::from_utf8(&input[..len]) else {
+            return ERROR;
+        };
+        let trimmed = host.trim_end_matches('.');
+        if trimmed.is_empty()
+            || !trimmed.is_ascii()
+            || trimmed.bytes().any(|b| b <= 0x20 || b == 0x7f)
+            || trimmed.contains([':', '[', ']'])
+            || trimmed.eq_ignore_ascii_case("localhost")
+            || trimmed.to_ascii_lowercase().ends_with(".localhost")
+            || trimmed.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+        {
+            return 0;
+        }
+        let Some(domain) = super::psl::domain_str(trimmed) else {
+            return 0;
+        };
+        let lowered = domain.to_ascii_lowercase();
+        let bytes = lowered.as_bytes();
+        if bytes.len() > MAX_PACKET {
+            return ERROR;
+        }
+        OUTPUT.with_borrow_mut(|dst| dst[..bytes.len()].copy_from_slice(bytes));
+        bytes.len() as i32
+    })
+}

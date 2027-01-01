@@ -287,6 +287,8 @@ export function createRouter(
   }
 
   async function handleWebCredential(msg, sender) {
+    if (msg.op === 'stageUsername') return broker.stageWebCredentialUsername(sender, msg);
+    if (msg.op === 'capture') return broker.captureWebCredential(sender, msg);
     if (msg.op === 'offer') return broker.offerWebCredential(sender, msg);
     if (msg.op === 'queryOffer' || msg.op === 'ready') return broker.queryWebCredentialOffer(sender);
     if (msg.op === 'begin') return broker.beginWebCredential(sender, msg.offerId);

@@ -6,6 +6,7 @@ const MAX_WEB_FIELDS = 128;
 
 let modulePromise;
 let utilityInstancePromise;
+let loadedUtilityApi;
 let cachedConfig;
 
 function deepFreeze(value) {
@@ -59,10 +60,15 @@ async function instantiateModule() {
 
 function loadUtilityInstance() {
   if (!utilityInstancePromise) {
-    const pending = instantiateModule().catch((error) => {
-      if (utilityInstancePromise === pending) utilityInstancePromise = undefined;
-      throw error;
-    });
+    const pending = instantiateModule()
+      .then((api) => {
+        loadedUtilityApi = api;
+        return api;
+      })
+      .catch((error) => {
+        if (utilityInstancePromise === pending) utilityInstancePromise = undefined;
+        throw error;
+      });
     utilityInstancePromise = pending;
   }
   return utilityInstancePromise;
@@ -280,6 +286,79 @@ export async function probeTotpQr(luma, width, height) {
   } finally {
     new Uint8Array(api.memory.buffer, inputPtr, luma.length).fill(0);
   }
+}
+
+export async function isNonSubmitAction(label) {
+  if (typeof label !== 'string' || !label.trim()) return false;
+  const api = await loadUtilityInstance();
+  if (typeof api.is_non_submit_action !== 'function') {
+    throw new Error('WASM module missing is_non_submit_action export; rebuild noise.wasm');
+  }
+  const bytes = truncateUtf8(label, 512);
+  if (bytes.length === 0) return false;
+  const inputPtr = api.noise_input();
+  try {
+    new Uint8Array(api.memory.buffer, inputPtr, bytes.length).set(bytes);
+    return api.is_non_submit_action(bytes.length) === 1;
+  } finally {
+    new Uint8Array(api.memory.buffer, inputPtr, bytes.length).fill(0);
+  }
+}
+
+export async function pickHiddenCaptureUsername(fields) {
+  if (!Array.isArray(fields) || fields.length === 0) return null;
+  const api = await loadUtilityInstance();
+  const config = cachedConfig ?? readProtocolConfigFromApi(api);
+  const maxPacket = config.MAX_NOISE_BYTES;
+  const limited = fields.slice(0, MAX_WEB_FIELDS);
+
+  const encoder = createFrameEncoder();
+  encoder.pushU16(limited.length);
+  for (const field of limited) encoder.pushField(field);
+  const total = encoder.total;
+  if (total > maxPacket) return null;
+
+  const inputPtr = api.noise_input();
+  const outputPtr = api.noise_output();
+  let outLen = -1;
+  try {
+    encoder.writeTo(api.memory, inputPtr);
+    if (typeof api.pick_hidden_capture_username !== 'function') {
+      throw new Error('WASM module missing pick_hidden_capture_username export; rebuild noise.wasm');
+    }
+    outLen = api.pick_hidden_capture_username(total);
+    if (outLen <= 0) return null;
+    const parsed = JSON.parse(decodeUtf8.decode(new Uint8Array(api.memory.buffer, outputPtr, outLen)));
+    return Number.isInteger(parsed?.index) ? parsed.index : null;
+  } finally {
+    new Uint8Array(api.memory.buffer, inputPtr, total).fill(0);
+    new Uint8Array(api.memory.buffer, outputPtr, outLen > 0 ? outLen : 0).fill(0);
+  }
+}
+
+export function registrableDomainSync(host) {
+  if (!loadedUtilityApi || typeof host !== 'string' || !host) return null;
+  if (typeof loadedUtilityApi.registrable_domain !== 'function') return null;
+  const bytes = truncateUtf8(host, 512);
+  if (bytes.length === 0) return null;
+  const inputPtr = loadedUtilityApi.noise_input();
+  const outputPtr = loadedUtilityApi.noise_output();
+  let outLen = -1;
+  try {
+    new Uint8Array(loadedUtilityApi.memory.buffer, inputPtr, bytes.length).set(bytes);
+    outLen = loadedUtilityApi.registrable_domain(bytes.length);
+    if (outLen <= 0) return null;
+    return decodeUtf8.decode(new Uint8Array(loadedUtilityApi.memory.buffer, outputPtr, outLen));
+  } finally {
+    new Uint8Array(loadedUtilityApi.memory.buffer, inputPtr, bytes.length).fill(0);
+    new Uint8Array(loadedUtilityApi.memory.buffer, outputPtr, outLen > 0 ? outLen : 0).fill(0);
+  }
+}
+
+export async function registrableDomain(host) {
+  if (typeof host !== 'string' || !host) return null;
+  await loadUtilityInstance();
+  return registrableDomainSync(host);
 }
 
 export async function computeClientFingerprint(privateKey) {

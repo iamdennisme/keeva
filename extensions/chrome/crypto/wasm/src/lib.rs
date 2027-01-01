@@ -6,5 +6,8 @@ mod form_classifier;
 mod protocol_constants;
 #[cfg(any(target_arch = "wasm32", test))]
 mod provider;
+#[allow(dead_code)]
+#[path = "../../../../../crates/keeva_core/src/psl.rs"]
+mod psl;
 #[cfg(target_arch = "wasm32")]
 mod wasm;

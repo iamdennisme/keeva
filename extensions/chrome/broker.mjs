@@ -17,7 +17,7 @@ import {
 export { cancelPairing, connectionView };
 
 export class AutofillBroker {
-  constructor(browser, channel, { onTiming, onWebTotp = () => {}, onPasskeyCreated } = {}) {
+  constructor(browser, channel, { onTiming, onWebTotp = () => {}, onPasskeyCreated, webCredentialOptions = {} } = {}) {
     this.onTiming = onTiming;
     this.onWebTotp = onWebTotp;
     this.browser = browser;
@@ -32,6 +32,7 @@ export class AutofillBroker {
       connectionView,
     });
     this.webCredentialBroker = new WebCredentialBroker(browser, channel, {
+      ...webCredentialOptions,
       resolveContext: (sender, signal) => this.context(sender, signal),
       makeRequestId: requestId,
     });
@@ -109,6 +110,14 @@ export class AutofillBroker {
 
   unlockWebTotp(contextKey, options) {
     return this.webTotpBroker.unlock(contextKey, options);
+  }
+
+  stageWebCredentialUsername(sender, msg) {
+    return this.webCredentialBroker.stageUsername(sender, msg);
+  }
+
+  captureWebCredential(sender, msg) {
+    return this.webCredentialBroker.capture(sender, msg);
   }
 
   offerWebCredential(sender, msg) {

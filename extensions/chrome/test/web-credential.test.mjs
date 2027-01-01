@@ -5,9 +5,10 @@ import { AutofillBroker } from '../broker.mjs';
 import { createRouter } from '../router.mjs';
 import { EncryptedConnection } from '../crypto/connection.mjs';
 import { requiredRequestCapabilities } from '../crypto/codec.mjs';
-import { initTestProtocol } from './helpers/wasm.mjs';
+import { initTestProtocol, installWasmFetch } from './helpers/wasm.mjs';
 
 await initTestProtocol();
+installWasmFetch();
 
 const reqId = (n) => Buffer.alloc(16, n).toString('base64url');
 
@@ -371,12 +372,62 @@ test('WebCredentialBroker preserves offer across same-origin redirect via queryO
   assert.equal(queried.status, 'offer');
   assert.equal(queried.offerId, offer.offerId);
 
-  // Cross-origin navigation immediately clears RAM offer.
-  f.broker.navigate(7, 0, 'https://other.fixture.test/home');
+  // Same-site HTTPS redirect (accounts.fixture.test -> myaccount.fixture.test) preserves offer
+  // while keeping saved pageUrl/context locked to the original submission origin.
+  f.broker.navigate(7, 0, 'https://myaccount.fixture.test/security');
+  f.top.documentId = 'doc-myaccount';
+  f.top.url = 'https://myaccount.fixture.test/security';
+  const sameSiteSender = {
+    ...f.sender,
+    documentId: 'doc-myaccount',
+    origin: 'https://myaccount.fixture.test',
+    url: 'https://myaccount.fixture.test/security',
+  };
+  const sameSiteQueried = await f.broker.queryWebCredentialOffer(sameSiteSender);
+  assert.equal(sameSiteQueried.status, 'offer');
+  assert.equal(sameSiteQueried.offerId, offer.offerId);
+  assert.equal(sameSiteQueried.origin, 'https://fixture.test');
+  assert.equal(f.broker.webCredentialBroker.offers.get(7).pageUrl, 'https://fixture.test/settings/password');
+
+  // HTTPS -> HTTP downgrade to same site immediately clears RAM offer.
+  f.broker.navigate(7, 0, 'http://myaccount.fixture.test/security');
+  assert.equal(f.broker.webCredentialBroker.offers.size, 0);
+
+  // Cross-site navigation immediately clears RAM offer.
+  f.top.documentId = 'doc-settings';
+  f.top.url = 'https://fixture.test/settings/password';
+  const offerCross = await f.broker.offerWebCredential(redirectedSender, {
+    kind: 'login',
+    username: 'cross@fixture.test',
+    password: 'synthetic-cross-password',
+    currentPassword: '',
+  });
+  assert.equal(offerCross.status, 'offer');
+  f.broker.navigate(7, 0, 'https://other-site.test/home');
   assert.equal(f.broker.webCredentialBroker.offers.size, 0);
   assert.deepEqual(await f.broker.queryWebCredentialOffer(redirectedSender), { status: 'none' });
 
+  // Shared public suffix (a.github.io -> b.github.io) is cross-site and clears RAM offer.
+  f.top.documentId = 'doc-gh-a';
+  f.top.url = 'https://a.github.io/login';
+  const ghSender = {
+    ...f.sender,
+    documentId: 'doc-gh-a',
+    origin: 'https://a.github.io',
+    url: 'https://a.github.io/login',
+  };
+  const offerGh = await f.broker.offerWebCredential(ghSender, {
+    kind: 'login',
+    username: 'gh@example.test',
+    password: 'synthetic-gh-password',
+    currentPassword: '',
+  });
+  assert.equal(offerGh.status, 'offer');
+  f.broker.navigate(7, 0, 'https://b.github.io/home');
+  assert.equal(f.broker.webCredentialBroker.offers.size, 0);
+
   // TTL expiry after 60s clears offer and notifies tab.
+  f.top.documentId = 'doc-settings';
   f.top.url = 'https://fixture.test/settings/password';
   const offer2 = await f.broker.offerWebCredential(redirectedSender, {
     kind: 'signup',
@@ -446,4 +497,162 @@ test('router routes classifyCaptureForm, webCredential, and webCredentialReady f
   assert.equal(ready.status, 'offer');
   assert.equal(ready.offerId, offered.offerId);
   f.broker.dismissWebCredential(f.sender, offered.offerId);
+});
+
+test('U4 separated login flow stages username across CAPTCHA, falls back to hidden username, ignores non-submit actions, and survives immediate navigation', async () => {
+  const f = brokerFixture();
+  const router = createRouter(f.browser, f.broker, f.channel, async () => ({}));
+  const checked = [];
+  f.channel.webCredentialCheck = async (payload) => {
+    checked.push(payload);
+    return {
+      type: 'webCredentialOffer',
+      requestId: payload.requestId,
+      action: 'save',
+      prefillTitle: 'accounts.google.test',
+      entries: [],
+    };
+  };
+
+  f.top.documentId = 'doc-u4-1';
+  f.top.url = 'https://accounts.google.test/v3/signin/identifier';
+  const senderFor = (url, docId) => ({
+    id: 'extension',
+    tab: { id: 7 },
+    frameId: 0,
+    documentId: docId,
+    origin: new URL(url).origin,
+    url,
+  });
+
+  // Non-submit action labels are ignored.
+  assert.deepEqual(
+    await router.message(
+      {
+        action: 'webCredential',
+        op: 'stageUsername',
+        actionLabel: 'Forgot email?',
+        group: {
+          context: { path: '/v3/signin/identifier', controlLabels: ['Next'], ownerMeta: [] },
+          fields: [{ type: 'email', autocomplete: 'username', hints: 'Email', inputMode: '', pattern: '', maxLength: -1 }],
+        },
+        values: ['wrong@localhost'],
+      },
+      senderFor(f.top.url, f.top.documentId),
+    ),
+    { status: 'noop' },
+  );
+
+  // Step 1: stage username.
+  assert.deepEqual(
+    await router.message(
+      {
+        action: 'webCredential',
+        op: 'stageUsername',
+        actionLabel: 'Next / 下一步',
+        group: {
+          context: { path: '/v3/signin/identifier', controlLabels: ['Sign in', 'Next'], ownerMeta: [] },
+          fields: [{ type: 'email', autocomplete: 'username', hints: 'Email', inputMode: '', pattern: '', maxLength: -1 }],
+        },
+        values: ['step.901@localhost'],
+      },
+      senderFor(f.top.url, f.top.documentId),
+    ),
+    { status: 'staged' },
+  );
+
+  // Step 2: CAPTCHA does not overwrite staged username.
+  f.top.documentId = 'doc-u4-2';
+  f.top.url = 'https://accounts.google.test/v3/signin/challenge/captcha';
+  assert.deepEqual(
+    await router.message(
+      {
+        action: 'webCredential',
+        op: 'stageUsername',
+        actionLabel: 'Continue',
+        group: {
+          context: { path: '/v3/signin/challenge/captcha', controlLabels: ['Verify you are human', 'Continue'], ownerMeta: [] },
+          fields: [{ type: 'text', autocomplete: 'off', hints: 'captcha_code', inputMode: '', pattern: '', maxLength: -1 }],
+        },
+        values: ['KVA7'],
+      },
+      senderFor(f.top.url, f.top.documentId),
+    ),
+    { status: 'noop' },
+  );
+
+  // Step 3 (without hidden username) submitted right as top frame navigates same-site to myaccount.google.test.
+  const step3Sender = senderFor('https://accounts.google.test/v3/signin/challenge/pwd', 'doc-u4-3');
+  f.top.documentId = 'doc-u4-done';
+  f.top.url = 'https://myaccount.google.test/';
+
+  const captured = await router.message(
+    {
+      action: 'webCredential',
+      op: 'capture',
+      actionLabel: 'Next / 下一步',
+      group: {
+        context: { path: '/v3/signin/challenge/pwd', controlLabels: ['Welcome', 'Next'], ownerMeta: [] },
+        fields: [{ type: 'password', autocomplete: 'current-password', hints: 'Passwd', inputMode: '', pattern: '', maxLength: -1 }],
+      },
+      values: ['StepDemo!901'],
+    },
+    step3Sender,
+  );
+  assert.equal(captured.status, 'offer');
+  assert.equal(captured.username, 'step.901@localhost');
+  assert.equal(checked.length, 1);
+  assert.equal(checked[0].username, 'step.901@localhost');
+  assert.equal(checked[0].pageUrl, 'https://accounts.google.test/v3/signin/challenge/pwd');
+  assert.equal(checked[0].context.frameOrigin, 'https://accounts.google.test');
+
+  // Querying from destination same-site origin still surfaces the offer.
+  const queried = await router.message(
+    { action: 'webCredential', op: 'queryOffer' },
+    senderFor('https://myaccount.google.test/', 'doc-u4-done'),
+  );
+  assert.equal(queried.status, 'offer');
+  assert.equal(queried.username, 'step.901@localhost');
+  f.broker.dismissWebCredential(step3Sender, captured.offerId);
+
+  // Hidden username takes precedence when present even if staged username is cleared.
+  f.broker.invalidate();
+  f.top.documentId = 'doc-u4-hidden';
+  f.top.url = 'https://accounts.google.test/v3/signin/challenge/pwd';
+  const hiddenCaptured = await router.message(
+    {
+      action: 'webCredential',
+      op: 'capture',
+      actionLabel: 'Next',
+      group: {
+        context: { path: '/v3/signin/challenge/pwd', controlLabels: ['Welcome', 'Next'], ownerMeta: [] },
+        fields: [{ type: 'password', autocomplete: 'current-password', hints: 'Passwd', inputMode: '', pattern: '', maxLength: -1 }],
+      },
+      values: ['StepDemo!902'],
+      hiddenFields: [{ type: 'email', autocomplete: 'username', hints: 'Username', inputMode: '', pattern: '', maxLength: -1 }],
+      hiddenValues: ['hidden.902@localhost'],
+    },
+    senderFor(f.top.url, f.top.documentId),
+  );
+  assert.equal(hiddenCaptured.status, 'offer');
+  assert.equal(hiddenCaptured.username, 'hidden.902@localhost');
+  assert.equal(checked.at(-1).username, 'hidden.902@localhost');
+  f.broker.dismissWebCredential(senderFor(f.top.url, f.top.documentId), hiddenCaptured.offerId);
+
+  // Non-submit action label on capture is ignored.
+  const ignored = await router.message(
+    {
+      action: 'webCredential',
+      op: 'capture',
+      actionLabel: 'Show password',
+      group: {
+        context: { path: '/v3/signin/challenge/pwd', controlLabels: ['Welcome'], ownerMeta: [] },
+        fields: [{ type: 'password', autocomplete: 'current-password', hints: 'Passwd', inputMode: '', pattern: '', maxLength: -1 }],
+      },
+      values: ['StepDemo!903'],
+    },
+    senderFor(f.top.url, f.top.documentId),
+  );
+  assert.deepEqual(ignored, { status: 'noop' });
+  assert.equal(checked.length, 2);
 });

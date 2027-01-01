@@ -4,7 +4,16 @@ import { readFile } from 'node:fs/promises';
 import { inflateSync } from 'node:zlib';
 import test from 'node:test';
 import '../forms.js';
-import { computeClientFingerprint, inspectWebCaptureForm, inspectWebForms, probeTotpQr } from '../crypto/noise.mjs';
+import {
+  computeClientFingerprint,
+  inspectWebCaptureForm,
+  inspectWebForms,
+  isNonSubmitAction,
+  pickHiddenCaptureUsername,
+  probeTotpQr,
+  registrableDomain,
+  registrableDomainSync,
+} from '../crypto/noise.mjs';
 import * as protocol from '../protocol.mjs';
 import { initTestProtocol, installWasmFetch } from './helpers/wasm.mjs';
 
@@ -329,6 +338,40 @@ test('real WASM inspect_web_capture_form classifies change-password, signup, log
   const inputPtr = api.noise_input();
   new Uint8Array(api.memory.buffer, inputPtr, 2).set([50, 0]);
   assert.equal(api.inspect_web_capture_form(2), -1);
+});
+
+test('real WASM isNonSubmitAction, pickHiddenCaptureUsername, and registrableDomain exports', async (t) => {
+  const restore = installWasmFetch();
+  t.after(restore);
+
+  assert.equal(await isNonSubmitAction('Show password'), true);
+  assert.equal(await isNonSubmitAction('忘记密码'), true);
+  assert.equal(await isNonSubmitAction('Cancel'), true);
+  assert.equal(await isNonSubmitAction('Next / 下一步'), false);
+  assert.equal(await isNonSubmitAction('Sign in'), false);
+
+  const hiddenIdx = await pickHiddenCaptureUsername([
+    extractFieldInput({ type: 'hidden', autocomplete: '', name: 'csrf_token', id: '' }),
+    extractFieldInput({ type: 'email', autocomplete: 'username', name: 'Username', id: 'hidden-user' }),
+  ]);
+  assert.equal(hiddenIdx, 1);
+
+  assert.equal(
+    await pickHiddenCaptureUsername([
+      extractFieldInput({ type: 'password', autocomplete: 'username', name: 'fake', id: '' }),
+      extractFieldInput({ type: 'hidden', autocomplete: '', name: 'state', id: '' }),
+    ]),
+    null,
+  );
+
+  assert.equal(await registrableDomain('accounts.google.com'), 'google.com');
+  assert.equal(registrableDomainSync('myaccount.google.com'), 'google.com');
+  assert.equal(await registrableDomain('a.github.io'), 'a.github.io');
+  assert.equal(await registrableDomain('b.github.io'), 'b.github.io');
+  assert.equal(await registrableDomain('auth.example.co.uk'), 'example.co.uk');
+  assert.equal(await registrableDomain('localhost'), null);
+  assert.equal(await registrableDomain('127.0.0.1'), null);
+  assert.equal(await registrableDomain('::1'), null);
 });
 
 function decodeSubFilteredGrayPng(pngBytes) {

@@ -1252,6 +1252,91 @@ pub fn inspect_web_capture_form(
     }
 }
 
+/// Returns true when a button/action label unambiguously represents a non-submit
+/// secondary control (password visibility toggle, cancel, back, reset, help, or recovery link).
+pub fn is_non_submit_action_label(label: &str) -> bool {
+    let trimmed = label.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    const CJK_NON_SUBMIT: &[&str] = &[
+        "显示密码",
+        "隐藏密码",
+        "查看密码",
+        "取消",
+        "返回",
+        "上一步",
+        "关闭",
+        "清除",
+        "重置",
+        "帮助",
+        "了解更多",
+        "隐私",
+        "条款",
+        "重新发送",
+        "换种方式",
+        "使用其他账号",
+        "忘记密码",
+        "找回密码",
+        "忘记邮箱",
+        "忘记账号",
+    ];
+    if contains_any_substr(trimmed, CJK_NON_SUBMIT) {
+        return true;
+    }
+    let words = collect_ascii_words(trimmed);
+    if words.is_empty() {
+        return false;
+    }
+    const SINGLE_WORDS: &[&str] = &[
+        "cancel", "back", "previous", "close", "dismiss", "clear", "reset", "help", "privacy",
+        "terms", "resend",
+    ];
+    if has_ascii_word(&words, SINGLE_WORDS) {
+        return true;
+    }
+    has_ascii_pair(&words, &["show", "hide", "toggle", "reveal"], &["password"])
+        || has_ascii_pair(&words, &["learn"], &["more"])
+        || has_ascii_pair(&words, &["forgot"], &["password", "email", "username"])
+        || has_ascii_triple(&words, &["forgot"], &["your"], &["password"])
+        || has_ascii_triple(&words, &["try"], &["another"], &["way"])
+        || has_ascii_triple(&words, &["use"], &["another"], &["account"])
+}
+
+/// Extracts a high-confidence hidden/readonly username field index for separated
+/// password-step capture forms (for example Google's hidden `autocomplete="username"` email input).
+/// Never returns password, OTP, or generic CSRF/hidden token inputs.
+pub fn pick_hidden_capture_username(fields: &[WebFormFieldInput<'_>]) -> Option<usize> {
+    let eligible = |field: &WebFormFieldInput<'_>| {
+        field.field_type != "password"
+            && !has_disallowed_autocomplete(field.autocomplete)
+            && !has_autocomplete_token(field.autocomplete, "one-time-code")
+            && !is_otp_field_hint(field.hints)
+    };
+
+    if let Some(idx) = fields
+        .iter()
+        .position(|field| eligible(field) && has_autocomplete_token(field.autocomplete, "username"))
+    {
+        return Some(idx);
+    }
+
+    if let Some(idx) = fields.iter().position(|field| {
+        eligible(field)
+            && (field.field_type == "email" || has_autocomplete_token(field.autocomplete, "email"))
+            && !is_hard_negative_username_hint(field.hints)
+    }) {
+        return Some(idx);
+    }
+
+    fields.iter().position(|field| {
+        eligible(field)
+            && is_text_field_type(field.field_type)
+            && is_login_field_name(field.hints)
+            && !is_negative_username_hint(field.hints)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1964,5 +2049,131 @@ mod tests {
                 "expected signup capture username for {hints}"
             );
         }
+    }
+
+    #[test]
+    fn non_submit_action_label_filters_secondary_controls_and_keeps_submit_labels() {
+        for non_submit in [
+            "Show password",
+            "Hide password",
+            "Toggle password",
+            "Reveal password",
+            "显示密码",
+            "隐藏密码",
+            "查看密码",
+            "Cancel",
+            "Back",
+            "Previous",
+            "Close",
+            "Dismiss",
+            "Clear",
+            "Reset",
+            "Help",
+            "Learn more",
+            "Privacy",
+            "Terms",
+            "Resend",
+            "Try another way",
+            "Use another account",
+            "Forgot password?",
+            "Forgot your password",
+            "Forgot email",
+            "Forgot username",
+            "取消",
+            "返回",
+            "上一步",
+            "关闭",
+            "清除",
+            "重置",
+            "帮助",
+            "了解更多",
+            "隐私",
+            "条款",
+            "重新发送",
+            "换种方式",
+            "使用其他账号",
+            "忘记密码",
+            "找回密码",
+            "忘记邮箱",
+            "忘记账号",
+        ] {
+            assert!(
+                is_non_submit_action_label(non_submit),
+                "expected non-submit for {non_submit:?}"
+            );
+        }
+
+        for submit in [
+            "",
+            "   ",
+            "Next",
+            "Next / 下一步",
+            "下一步",
+            "Sign in",
+            "Sign in / 登录",
+            "Log in",
+            "Continue",
+            "Continue / 继续",
+            "Submit",
+            "Create account",
+            "Sign up",
+            "Update password",
+            "Verify",
+            "OK",
+            "确认",
+            "提交",
+            "注册",
+            "登录",
+        ] {
+            assert!(
+                !is_non_submit_action_label(submit),
+                "expected submit-eligible for {submit:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn pick_hidden_capture_username_prefers_explicit_username_and_skips_tokens() {
+        assert_eq!(
+            pick_hidden_capture_username(&[
+                field("hidden", "", "csrf_token"),
+                field("email", "username", "Username"),
+            ]),
+            Some(1)
+        );
+        assert_eq!(
+            pick_hidden_capture_username(&[
+                field("email", "email", "email"),
+                field("text", "username", "identifier"),
+            ]),
+            Some(1)
+        );
+        assert_eq!(
+            pick_hidden_capture_username(&[
+                field("hidden", "", "csrf"),
+                field("email", "", "search email"),
+                field("email", "", "account email"),
+            ]),
+            Some(2)
+        );
+        assert_eq!(
+            pick_hidden_capture_username(&[
+                field("password", "username", "fake_pw"),
+                field("text", "one-time-code", "otp"),
+                field("hidden", "", "state"),
+            ]),
+            None
+        );
+        assert_eq!(
+            pick_hidden_capture_username(&[
+                field("text", "", "username"),
+                field("text", "", "other"),
+            ]),
+            Some(0)
+        );
+        assert_eq!(
+            pick_hidden_capture_username(&[field("text", "", "search username")]),
+            None
+        );
     }
 }

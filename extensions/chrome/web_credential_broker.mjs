@@ -6,16 +6,27 @@ import {
 } from './protocol.mjs';
 import {
   cancelled,
+  framePath,
   frameTargetOptions,
   isFirefoxRuntime,
   isFrameActive,
   origin,
   syntheticDocumentId,
 } from './broker_context.mjs';
+import {
+  inspectWebCaptureForm as wasmInspectWebCaptureForm,
+  inspectWebForms as wasmInspectWebForms,
+  isNonSubmitAction as wasmIsNonSubmitAction,
+  pickHiddenCaptureUsername as wasmPickHiddenCaptureUsername,
+  registrableDomain as wasmRegistrableDomain,
+  registrableDomainSync as wasmRegistrableDomainSync,
+} from './crypto/noise.mjs';
 
 const VALID_KINDS = new Set(['login', 'signup', 'changePassword']);
 const MAX_USERNAME_BYTES = 2048;
 const MAX_PASSWORD_BYTES = 4096;
+const MAX_CAPTURE_FIELDS = 128;
+const STAGED_USERNAME_TTL_MS = 5 * 60 * 1000;
 const utf8 = new TextEncoder();
 
 function hasControlChar(value) {
@@ -37,12 +48,84 @@ function validUtf8Bytes(value, maxBytes, allowEmpty) {
 }
 
 export class WebCredentialBroker {
-  constructor(browser, channel, { resolveContext, makeRequestId } = {}) {
+  constructor(
+    browser,
+    channel,
+    {
+      resolveContext,
+      makeRequestId,
+      inspectWebForms = wasmInspectWebForms,
+      inspectWebCaptureForm = wasmInspectWebCaptureForm,
+      pickHiddenCaptureUsername = wasmPickHiddenCaptureUsername,
+      isNonSubmitAction = wasmIsNonSubmitAction,
+      registrableDomain = wasmRegistrableDomain,
+      registrableDomainSync = wasmRegistrableDomainSync,
+    } = {},
+  ) {
     this.browser = browser;
     this.channel = channel;
     this.resolveContext = resolveContext;
     this.makeRequestId = makeRequestId;
+    this.inspectWebForms = inspectWebForms;
+    this.inspectWebCaptureForm = inspectWebCaptureForm;
+    this.pickHiddenCaptureUsername = pickHiddenCaptureUsername;
+    this.isNonSubmitAction = isNonSubmitAction;
+    this.registrableDomain = registrableDomain;
+    this.registrableDomainSync = registrableDomainSync;
     this.offers = new Map();
+    this.stagedUsernames = new Map();
+  }
+
+  #resolveHttpsSiteSync(originStr) {
+    if (!originStr) return null;
+    try {
+      const parsed = new URL(originStr);
+      if (parsed.protocol !== 'https:' || parsed.port !== '') return null;
+      return this.registrableDomainSync(parsed.hostname) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async #resolveHttpsSite(originStr) {
+    if (!originStr) return null;
+    try {
+      const parsed = new URL(originStr);
+      if (parsed.protocol !== 'https:' || parsed.port !== '') return null;
+      return (await this.registrableDomain(parsed.hostname)) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  #isOriginCompatibleSync(candidateOrigin, baseOrigin, baseSite) {
+    if (!candidateOrigin || !baseOrigin) return false;
+    if (candidateOrigin === baseOrigin) return true;
+    if (!baseSite) return false;
+    const candSite = this.#resolveHttpsSiteSync(candidateOrigin);
+    return Boolean(candSite && candSite === baseSite);
+  }
+
+  #clearStagedUsername(tabId) {
+    const staged = this.stagedUsernames.get(tabId);
+    if (!staged) return;
+    this.stagedUsernames.delete(tabId);
+    clearTimeout(staged.timer);
+    staged.timer = undefined;
+    staged.username = '';
+  }
+
+  #getStagedUsername(tabId, frameOrigin) {
+    const staged = this.stagedUsernames.get(tabId);
+    if (!staged) return null;
+    if (Date.now() >= staged.expires) {
+      this.#clearStagedUsername(tabId);
+      return null;
+    }
+    if (!this.#isOriginCompatibleSync(frameOrigin, staged.frameOrigin, staged.frameSite)) {
+      return null;
+    }
+    return staged.username;
   }
 
   #push(tabId, view) {
@@ -107,6 +190,54 @@ export class WebCredentialBroker {
     return { context, pageUrl };
   }
 
+  async #resolveCaptureBound(sender) {
+    const strict = await this.#resolveBound(sender);
+    if (strict) return strict;
+    const tabId = sender?.tab?.id;
+    const firefox = isFirefoxRuntime(this.browser);
+    if (
+      sender?.id !== this.browser.runtime.id ||
+      !Number.isInteger(tabId) ||
+      sender.frameId !== 0 ||
+      !isValidPageUrl(sender.url)
+    ) {
+      return null;
+    }
+    const senderUrlOrigin = origin(sender.url);
+    const senderOrigin = sender.origin ?? (firefox ? senderUrlOrigin : undefined);
+    const docId =
+      sender.documentId ||
+      (firefox && senderOrigin ? syntheticDocumentId(tabId, 0, senderOrigin) : '');
+    if (!senderOrigin || senderOrigin === 'null' || senderOrigin !== senderUrlOrigin || !docId) {
+      return null;
+    }
+    const [tab, top] = await Promise.all([
+      this.browser.tabs.get(tabId).catch(() => null),
+      this.browser.webNavigation.getFrame({ tabId, frameId: 0 }).catch(() => null),
+    ]);
+    if (!tab?.active || !top || !isFrameActive(this.browser, top)) {
+      return null;
+    }
+    const topOrigin = origin(top.url);
+    const baseSite = await this.#resolveHttpsSite(senderOrigin);
+    if (!this.#isOriginCompatibleSync(topOrigin, senderOrigin, baseSite)) {
+      return null;
+    }
+    const path = framePath(sender.url);
+    return {
+      context: {
+        tabId,
+        frameId: 0,
+        topDocumentId: docId,
+        documentId: docId,
+        frameOrigin: senderOrigin,
+        topOrigin: senderOrigin,
+        ...(path ? { framePath: path } : {}),
+      },
+      pageUrl: sender.url,
+    };
+  }
+
   async #verifyTabSender(sender, offerId, requireOfferId = true) {
     const tabId = sender?.tab?.id;
     const firefox = isFirefoxRuntime(this.browser);
@@ -126,20 +257,153 @@ export class WebCredentialBroker {
     }
     const senderUrlOrigin = origin(sender.url);
     const senderOrigin = sender.origin ?? (firefox ? senderUrlOrigin : undefined);
-    if (senderOrigin !== offer.context.topOrigin || senderUrlOrigin !== offer.context.topOrigin) {
+    if (
+      !senderOrigin ||
+      senderOrigin !== senderUrlOrigin ||
+      !this.#isOriginCompatibleSync(senderOrigin, offer.context.topOrigin, offer.topSite)
+    ) {
       return null;
     }
     const top = await this.browser.webNavigation
       .getFrame({ tabId, frameId: 0 })
       .catch(() => null);
-    if (!top || !isFrameActive(this.browser, top) || origin(top.url) !== offer.context.topOrigin) {
+    if (
+      !top ||
+      !isFrameActive(this.browser, top) ||
+      !this.#isOriginCompatibleSync(origin(top.url), offer.context.topOrigin, offer.topSite)
+    ) {
       return null;
     }
     return offer;
   }
 
+  async stageUsername(sender, msg) {
+    if (
+      !msg?.group ||
+      typeof msg.group !== 'object' ||
+      !Array.isArray(msg.values) ||
+      msg.values.length > MAX_CAPTURE_FIELDS
+    ) {
+      return { status: 'noop' };
+    }
+    const bound = await this.#resolveCaptureBound(sender);
+    if (!bound) return { status: 'noop' };
+    if (
+      typeof msg.actionLabel === 'string' &&
+      msg.actionLabel.trim() &&
+      (await this.isNonSubmitAction(msg.actionLabel).catch(() => false))
+    ) {
+      return { status: 'noop' };
+    }
+    let inspected;
+    try {
+      inspected = await this.inspectWebForms({ groups: [msg.group], fallbackField: null });
+    } catch {
+      return { status: 'noop' };
+    }
+    const first = inspected?.groups?.[0];
+    if (
+      !first ||
+      !Number.isInteger(first.username) ||
+      first.password !== null ||
+      first.totp !== null
+    ) {
+      return { status: 'noop' };
+    }
+    const username = String(msg.values[first.username] || '').trim();
+    if (hasControlChar(username) || !validUtf8Bytes(username, MAX_USERNAME_BYTES, false)) {
+      return { status: 'noop' };
+    }
+    const { context } = bound;
+    const [topSite, frameSite] = await Promise.all([
+      this.#resolveHttpsSite(context.topOrigin),
+      this.#resolveHttpsSite(context.frameOrigin),
+    ]);
+    this.#clearStagedUsername(context.tabId);
+    const entry = {
+      username,
+      frameOrigin: context.frameOrigin,
+      topOrigin: context.topOrigin,
+      frameSite,
+      topSite,
+      expires: Date.now() + STAGED_USERNAME_TTL_MS,
+      timer: undefined,
+    };
+    entry.timer = setTimeout(() => {
+      if (this.stagedUsernames.get(context.tabId) === entry) {
+        this.#clearStagedUsername(context.tabId);
+      }
+    }, STAGED_USERNAME_TTL_MS);
+    entry.timer.unref?.();
+    this.stagedUsernames.set(context.tabId, entry);
+    return { status: 'staged' };
+  }
+
+  async capture(sender, msg) {
+    if (
+      !msg?.group ||
+      typeof msg.group !== 'object' ||
+      !Array.isArray(msg.values) ||
+      msg.values.length > MAX_CAPTURE_FIELDS
+    ) {
+      return cancelled();
+    }
+    const bound = await this.#resolveCaptureBound(sender);
+    if (!bound) return cancelled();
+    if (
+      typeof msg.actionLabel === 'string' &&
+      msg.actionLabel.trim() &&
+      (await this.isNonSubmitAction(msg.actionLabel).catch(() => false))
+    ) {
+      return { status: 'noop' };
+    }
+    let inspection;
+    try {
+      inspection = await this.inspectWebCaptureForm(msg.group);
+    } catch {
+      return { status: 'noop' };
+    }
+    if (!inspection || !VALID_KINDS.has(inspection.kind) || !Number.isInteger(inspection.newPassword)) {
+      return { status: 'noop' };
+    }
+    const password = String(msg.values[inspection.newPassword] || '');
+    if (!password) return { status: 'noop' };
+    if (Number.isInteger(inspection.confirmPassword)) {
+      const confirm = String(msg.values[inspection.confirmPassword] || '');
+      if (confirm !== password) return { status: 'noop' };
+    }
+    let username = Number.isInteger(inspection.username)
+      ? String(msg.values[inspection.username] || '').trim()
+      : '';
+    if (
+      !username &&
+      Array.isArray(msg.hiddenFields) &&
+      msg.hiddenFields.length > 0 &&
+      msg.hiddenFields.length <= MAX_CAPTURE_FIELDS &&
+      Array.isArray(msg.hiddenValues)
+    ) {
+      try {
+        const hiddenIdx = await this.pickHiddenCaptureUsername(msg.hiddenFields);
+        if (Number.isInteger(hiddenIdx)) {
+          username = String(msg.hiddenValues[hiddenIdx] || '').trim();
+        }
+      } catch { /* ignore */ }
+    }
+    if (!username && (inspection.kind === 'login' || inspection.kind === 'signup')) {
+      username = this.#getStagedUsername(bound.context.tabId, bound.context.frameOrigin) || '';
+    }
+    const currentPassword = Number.isInteger(inspection.currentPassword)
+      ? String(msg.values[inspection.currentPassword] || '')
+      : '';
+    return this.#offerBound(bound.context, bound.pageUrl, {
+      kind: inspection.kind,
+      username,
+      password,
+      currentPassword,
+    });
+  }
+
   async offer(sender, msg) {
-    const { REQUEST_LIFETIME_MS } = await ensureProtocolConfig();
     const kind = msg?.kind;
     const username = typeof msg?.username === 'string' ? msg.username : '';
     const password = msg?.password;
@@ -155,7 +419,25 @@ export class WebCredentialBroker {
     }
     const bound = await this.#resolveBound(sender);
     if (!bound) return cancelled();
-    const { context, pageUrl } = bound;
+    return this.#offerBound(bound.context, bound.pageUrl, {
+      kind,
+      username,
+      password,
+      currentPassword,
+    });
+  }
+
+  async #offerBound(context, pageUrl, { kind, username, password, currentPassword }) {
+    const { REQUEST_LIFETIME_MS } = await ensureProtocolConfig();
+    if (
+      !VALID_KINDS.has(kind) ||
+      hasControlChar(username) ||
+      !validUtf8Bytes(username, MAX_USERNAME_BYTES, true) ||
+      !validUtf8Bytes(password, MAX_PASSWORD_BYTES, false) ||
+      !validUtf8Bytes(currentPassword, MAX_PASSWORD_BYTES, true)
+    ) {
+      return cancelled();
+    }
     const state =
       this.channel.state?.status === 'ready'
         ? this.channel.state
@@ -163,6 +445,10 @@ export class WebCredentialBroker {
     if (state.status !== 'ready') {
       return { status: 'offline' };
     }
+    const [topSite, frameSite] = await Promise.all([
+      this.#resolveHttpsSite(context.topOrigin),
+      this.#resolveHttpsSite(context.frameOrigin),
+    ]);
     let reply;
     try {
       reply = await this.channel.webCredentialCheck({
@@ -235,6 +521,8 @@ export class WebCredentialBroker {
       offerId,
       context,
       pageUrl,
+      topSite,
+      frameSite,
       kind,
       username,
       password,
@@ -404,68 +692,6 @@ export class WebCredentialBroker {
     }
   }
 
-  async commit(sender, msg) {
-    await ensureProtocolConfig();
-    const offerId = msg?.offerId;
-    if (typeof offerId !== 'string' || !offerId) return cancelled();
-    const offer = await this.#verifyTabSender(sender, offerId, true);
-    if (!offer || offer.view.status !== 'offer' || offer.busy) return cancelled();
-    const targetMode =
-      msg.targetMode === 'existing' || msg.targetMode === 'newLogin' ? msg.targetMode : undefined;
-    const entryToken =
-      typeof msg.entryToken === 'string' && msg.entryToken ? msg.entryToken : undefined;
-    const title = typeof msg.title === 'string' ? msg.title.trim() : undefined;
-    const username =
-      typeof msg.username === 'string' && !hasControlChar(msg.username)
-        ? msg.username.trim()
-        : offer.username;
-    if (
-      (title !== undefined && (hasControlChar(title) || !validUtf8Bytes(title, 1024, true))) ||
-      !validUtf8Bytes(username, MAX_USERNAME_BYTES, true)
-    ) {
-      return this.#failOffer(offer, 'invalidCredential');
-    }
-    offer.busy = true;
-    try {
-      const state =
-        this.channel.state?.status === 'ready'
-          ? this.channel.state
-          : await this.channel.connect({ pair: false }).catch(() => ({ status: 'offline' }));
-      if (this.offers.get(offer.tabId) !== offer) return cancelled();
-      if (state.status !== 'ready') {
-        return this.#failOffer(offer, 'unavailable');
-      }
-      const reqId = this.makeRequestId();
-      offer.activeRequestId = reqId;
-      offer.view = { ...offer.view, username, ...(title ? { prefillTitle: title } : {}) };
-      const reply = await this.channel.webCredentialCommit({
-        requestId: reqId,
-        context: offer.context,
-        pageUrl: offer.pageUrl,
-        kind: offer.kind,
-        username,
-        password: offer.password,
-        ...(offer.currentPassword ? { currentPassword: offer.currentPassword } : {}),
-        ...(targetMode ? { targetMode } : {}),
-        ...(entryToken ? { entryToken } : {}),
-        ...(title !== undefined ? { title } : {}),
-      });
-      if (this.offers.get(offer.tabId) !== offer || offer.activeRequestId !== reqId) {
-        return cancelled();
-      }
-      if (reply.requestId !== reqId) {
-        return this.#failOffer(offer, 'unavailable');
-      }
-      return this.#handleBeginOrUnlockReply(offer, reqId, reply);
-    } catch {
-      return this.offers.get(offer.tabId) === offer
-        ? this.#failOffer(offer, 'unavailable')
-        : cancelled();
-    } finally {
-      offer.busy = false;
-    }
-  }
-
   #handleBeginOrUnlockReply(offer, reqId, reply) {
     if (reply.type === 'locked') {
       clearTimeout(offer.timer);
@@ -495,6 +721,7 @@ export class WebCredentialBroker {
         username: offer.view.username || '',
         origin: offer.view.origin || '',
       };
+      this.#clearStagedUsername(offer.tabId);
       this.#clearOffer(offer.tabId, false);
       this.#push(offer.tabId, savedView);
       return savedView;
@@ -512,6 +739,7 @@ export class WebCredentialBroker {
       const reply = await this.channel.awaitWebCredential(reqId);
       if (this.offers.get(offer.tabId) !== offer || offer.activeRequestId !== reqId) return;
       if (reply.requestId === reqId && reply.type === 'webCredentialSaved') {
+        this.#clearStagedUsername(offer.tabId);
         this.#clearOffer(offer.tabId, false);
         this.#push(offer.tabId, {
           status: 'saved',
@@ -560,6 +788,17 @@ export class WebCredentialBroker {
   }
 
   navigate(tabId, frameId, url) {
+    const staged = this.stagedUsernames.get(tabId);
+    if (staged) {
+      if (!url) {
+        this.#clearStagedUsername(tabId);
+      } else if (!frameId) {
+        const nextOrigin = origin(url);
+        if (!this.#isOriginCompatibleSync(nextOrigin, staged.topOrigin, staged.topSite)) {
+          this.#clearStagedUsername(tabId);
+        }
+      }
+    }
     const offer = this.offers.get(tabId);
     if (!offer) return;
     if (!url) {
@@ -568,7 +807,7 @@ export class WebCredentialBroker {
     }
     if (!frameId) {
       const nextOrigin = origin(url);
-      if (!nextOrigin || nextOrigin !== offer.context.topOrigin) {
+      if (!this.#isOriginCompatibleSync(nextOrigin, offer.context.topOrigin, offer.topSite)) {
         this.#clearOffer(tabId, true);
         return;
       }
@@ -583,6 +822,11 @@ export class WebCredentialBroker {
   }
 
   invalidate(preserveRequestId) {
+    if (!preserveRequestId) {
+      for (const tabId of [...this.stagedUsernames.keys()]) {
+        this.#clearStagedUsername(tabId);
+      }
+    }
     for (const [tabId, offer] of [...this.offers.entries()]) {
       if (preserveRequestId && offer.activeRequestId === preserveRequestId) continue;
       this.#clearOffer(tabId, true);

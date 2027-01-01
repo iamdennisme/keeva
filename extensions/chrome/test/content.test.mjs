@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { setImmediate as settle } from 'node:timers/promises';
-import { initTestProtocol, inspectCaptureFormWithWasm, inspectFormsWithWasm } from './helpers/wasm.mjs';
+import {
+  initTestProtocol,
+  inspectCaptureFormWithWasm,
+  inspectFormsWithWasm,
+  isNonSubmitActionWithWasm,
+  pickHiddenCaptureUsernameWithWasm,
+} from './helpers/wasm.mjs';
 import { createChromeI18n } from './helpers/i18n.mjs';
 
 await initTestProtocol();
@@ -1428,7 +1434,17 @@ test('submit capture ignores mismatched confirm password, offers valid change-pa
   page.ctx.chrome.runtime.sendMessage = async (m) => {
     if (m.action === 'webCredential') {
       webCredSent.push(m);
-      if (m.op === 'offer') {
+      if (m.op === 'capture') {
+        const inspection = await inspectCaptureFormWithWasm(m.group);
+        if (!['login', 'signup', 'changePassword'].includes(inspection.kind) || !Number.isInteger(inspection.newPassword)) {
+          return { status: 'noop' };
+        }
+        const pw = m.values[inspection.newPassword] || '';
+        if (!pw) return { status: 'noop' };
+        if (Number.isInteger(inspection.confirmPassword) && (m.values[inspection.confirmPassword] || '') !== pw) {
+          return { status: 'noop' };
+        }
+        const username = Number.isInteger(inspection.username) ? m.values[inspection.username] || '' : '';
         return {
           status: 'offer',
           offerId: 'offer-1',
@@ -1440,13 +1456,13 @@ test('submit capture ignores mismatched confirm password, offers valid change-pa
             {
               entryToken: 'tok-1',
               title: 'Fixture Site',
-              username: m.username,
+              username,
               matchLevel: 'host',
               sameUsername: true,
             },
           ],
-          username: m.username,
-          passwordLength: m.password.length,
+          username,
+          passwordLength: pw.length,
           origin: 'https://site.fixture.test',
         };
       }
@@ -1473,22 +1489,25 @@ test('submit capture ignores mismatched confirm password, offers valid change-pa
   const collectText = (node) =>
     !node ? '' : `${node.textContent || ''} ${(node.children || []).map(collectText).join(' ')}`;
 
-  // 1. Mismatched confirm password must NOT send offer.
+  // 1. Mismatched confirm password sends capture to worker and returns noop (no banner).
   page.doc.emit('submit', { target: formEl });
   await settle();
-  assert.equal(webCredSent.length, 0);
+  assert.equal(webCredSent.length, 1);
+  assert.equal(webCredSent[0].op, 'capture');
   assert.equal(page.credBanner.hidden, true);
 
   // 2. Fix confirm password and submit -> shows redesigned update banner.
   confirmPw.value = 'synthetic-new-pw';
   page.doc.emit('submit', { target: formEl });
   await settle();
-  assert.equal(webCredSent.length, 1);
-  assert.equal(webCredSent[0].op, 'offer');
-  assert.equal(webCredSent[0].kind, 'changePassword');
-  assert.equal(webCredSent[0].username, 'alice@fixture.test');
-  assert.equal(webCredSent[0].password, 'synthetic-new-pw');
-  assert.equal(webCredSent[0].currentPassword, 'synthetic-old-pw');
+  assert.equal(webCredSent.length, 2);
+  assert.equal(webCredSent[1].op, 'capture');
+  assert.deepEqual([...webCredSent[1].values], [
+    'alice@fixture.test',
+    'synthetic-old-pw',
+    'synthetic-new-pw',
+    'synthetic-new-pw',
+  ]);
   assert.equal(page.credBanner.hidden, false);
 
   const headingEl = page.credBanner.children[0].children[1].children[0];
@@ -1501,14 +1520,14 @@ test('submit capture ignores mismatched confirm password, offers valid change-pa
   // 3. Untrusted click is ignored.
   primaryBtn.emit('click', { isTrusted: false });
   await settle();
-  assert.equal(webCredSent.length, 1);
+  assert.equal(webCredSent.length, 2);
 
   // 4. Trusted click commits directly -> locked auto-triggers unlock -> saved in-place strip!
   primaryBtn.emit('click', { isTrusted: true });
   await settle();
-  assert.deepEqual(webCredSent.slice(1).map((m) => m.op), ['commit', 'unlock']);
-  assert.equal(webCredSent[1].targetMode, 'existing');
-  assert.equal(webCredSent[1].entryToken, 'tok-1');
+  assert.deepEqual(webCredSent.slice(2).map((m) => m.op), ['commit', 'unlock']);
+  assert.equal(webCredSent[2].targetMode, 'existing');
+  assert.equal(webCredSent[2].entryToken, 'tok-1');
   assert.equal(page.credBanner.hidden, false);
   const savedText = collectText(page.credBanner);
   assert.ok(savedText.includes('已更新密码'));
@@ -1552,7 +1571,7 @@ test('non-form SPA container trusted submit button click captures signup credent
         offerId: 'spa-offer',
         action: 'save',
         suggestedTitle: '',
-        username: m.username,
+        username: m.values?.[0] || '',
         origin: 'https://site.fixture.test',
       };
     }
@@ -1569,9 +1588,103 @@ test('non-form SPA container trusted submit button click captures signup credent
   page.doc.emit('click', { target: submitBtn, isTrusted: true });
   await settle();
   assert.equal(webCredSent.length, 1);
-  assert.equal(webCredSent[0].kind, 'signup');
-  assert.equal(webCredSent[0].username, 'new@fixture.test');
-  assert.equal(webCredSent[0].password, 'synthetic-spa-pass');
+  assert.equal(webCredSent[0].op, 'capture');
+  assert.equal(webCredSent[0].actionLabel, 'Sign up');
+  assert.deepEqual([...webCredSent[0].values], ['new@fixture.test', 'synthetic-spa-pass', 'synthetic-spa-pass']);
   assert.equal(page.credBanner.hidden, false);
   assert.equal(page.credBanner.children[0].children[1].children[0].textContent, '保存登录信息');
+});
+
+test('Google-style JS button[type="button"], Enter keydown, and hidden username capture work while toggle/reset buttons are ignored', async () => {
+  const page = documentPort();
+  await settle();
+  page.fields.length = 0;
+  page.ctx.location = new URL('https://accounts.google.test/v3/signin/identifier');
+
+  const webCredSent = [];
+  const origSend = page.ctx.chrome.runtime.sendMessage;
+  page.ctx.chrome.runtime.sendMessage = async (m) => {
+    if (m.action === 'webCredential') {
+      webCredSent.push(m);
+      if (m.op === 'stageUsername') return { status: 'staged' };
+      if (m.op === 'capture') {
+        const hiddenIdx = m.hiddenFields ? await pickHiddenCaptureUsernameWithWasm(m.hiddenFields) : null;
+        const hiddenUser = Number.isInteger(hiddenIdx) ? m.hiddenValues[hiddenIdx] : '';
+        return {
+          status: 'offer',
+          offerId: 'google-offer',
+          action: 'save',
+          suggestedTitle: '',
+          username: hiddenUser,
+          origin: 'https://accounts.google.test',
+        };
+      }
+    }
+    return origSend(m);
+  };
+
+  // Step 1: <form> containing <button type="button">Next</button> + toggle/reset buttons
+  const step1Form = new page.Element('form');
+  const nextBtn1 = new page.Element('button');
+  nextBtn1.type = 'button';
+  nextBtn1.textContent = 'Next / 下一步';
+  nextBtn1.form = step1Form;
+  nextBtn1.matches = (sel) => sel.includes('button[type="button"]');
+  const toggleBtn = new page.Element('button');
+  toggleBtn.type = 'button';
+  toggleBtn.textContent = 'Show';
+  toggleBtn.form = step1Form;
+  toggleBtn.matches = (sel) => sel.includes('button[type="button"]');
+  toggleBtn.getAttribute = (name) => (name === 'aria-pressed' ? 'false' : null);
+  const resetBtn = new page.Element('button');
+  resetBtn.type = 'reset';
+  resetBtn.textContent = 'Reset';
+  resetBtn.form = step1Form;
+  resetBtn.matches = (sel) => sel.includes('button');
+
+  const idInput = new page.ctx.HTMLInputElement('username', 'email');
+  idInput.value = 'step.901@localhost';
+  idInput.form = step1Form;
+  step1Form.contains = (el) => el === idInput;
+  step1Form.querySelectorAll = () => [nextBtn1];
+  page.fields.push(idInput);
+
+  // Toggle and reset buttons must be ignored.
+  page.doc.emit('click', { target: toggleBtn, isTrusted: true });
+  page.doc.emit('click', { target: resetBtn, isTrusted: true });
+  await settle();
+  assert.equal(webCredSent.length, 0);
+
+  // Trusted click on JS Next button stages username.
+  page.doc.emit('click', { target: nextBtn1, isTrusted: true });
+  await settle();
+  assert.equal(webCredSent.length, 1);
+  assert.equal(webCredSent[0].op, 'stageUsername');
+  assert.equal(webCredSent[0].actionLabel, 'Next / 下一步');
+  assert.deepEqual([...webCredSent[0].values], ['step.901@localhost']);
+
+  // Step 3: password + hidden email input, submitted via trusted Enter keydown.
+  page.fields.length = 0;
+  const step3Form = new page.Element('form');
+  const hiddenUser = new page.ctx.HTMLInputElement('username', 'email');
+  hiddenUser.hidden = true;
+  hiddenUser.readOnly = true;
+  hiddenUser.value = 'step.901@localhost';
+  hiddenUser.form = step3Form;
+  hiddenUser.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 });
+  const pwInput = new page.ctx.HTMLInputElement('current-password', 'password');
+  pwInput.value = 'StepDemo!901';
+  pwInput.form = step3Form;
+  step3Form.contains = (el) => [hiddenUser, pwInput].includes(el);
+  step3Form.querySelectorAll = () => [];
+  page.fields.push(hiddenUser, pwInput);
+
+  page.doc.emit('keydown', { key: 'Enter', target: pwInput, isTrusted: true });
+  await settle();
+  assert.equal(webCredSent.length, 2);
+  assert.equal(webCredSent[1].op, 'capture');
+  assert.equal(webCredSent[1].hiddenFields.length, 1);
+  assert.deepEqual([...webCredSent[1].hiddenValues], ['step.901@localhost']);
+  assert.equal(await isNonSubmitActionWithWasm(webCredSent[0].actionLabel), false);
+  assert.equal(page.credBanner.hidden, false);
 });
