@@ -12,7 +12,6 @@ use keeva_platform::FileError;
 
 #[cfg(any(target_os = "macos", test))]
 use crate::protocol::HELPER_BINARY_NAME_UNIX;
-#[cfg(any(target_os = "windows", test))]
 use crate::protocol::HELPER_BINARY_NAME_WIN;
 
 pub const DEFAULT_APP_NAME: &str = "Keeva";
@@ -928,7 +927,6 @@ mod windows_registry {
     }
 }
 
-#[cfg(any(target_os = "windows", test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowsBrowserHostError {
     HelperMissing,
@@ -936,7 +934,6 @@ pub enum WindowsBrowserHostError {
     Io,
 }
 
-#[cfg(any(target_os = "windows", test))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WindowsBrowserHostState {
     Registered,
@@ -945,7 +942,6 @@ pub enum WindowsBrowserHostState {
     Failed(WindowsBrowserHostError),
 }
 
-#[cfg(any(target_os = "windows", test))]
 pub trait WindowsRegistryStore: Send + Sync {
     fn read_default_string(
         &self,
@@ -988,14 +984,12 @@ impl WindowsRegistryStore for SystemWindowsRegistry {
     }
 }
 
-#[cfg(any(target_os = "windows", test))]
 struct WindowsBrowserSpec {
     subkey: &'static str,
     manifest_filename: &'static str,
     is_firefox: bool,
 }
 
-#[cfg(any(target_os = "windows", test))]
 const WINDOWS_BROWSER_SPECS: [WindowsBrowserSpec; 3] = [
     WindowsBrowserSpec {
         subkey: CHROME_WINDOWS_REGISTRY_SUBKEY,
@@ -1014,7 +1008,6 @@ const WINDOWS_BROWSER_SPECS: [WindowsBrowserSpec; 3] = [
     },
 ];
 
-#[cfg(any(target_os = "windows", test))]
 fn strip_verbatim_prefix(raw: &str) -> String {
     if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
         format!(r"\\{rest}")
@@ -1025,7 +1018,6 @@ fn strip_verbatim_prefix(raw: &str) -> String {
     }
 }
 
-#[cfg(any(target_os = "windows", test))]
 fn normalize_windows_path(path: &Path) -> String {
     let resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let text = strip_verbatim_prefix(&resolved.to_string_lossy());
@@ -1034,24 +1026,20 @@ fn normalize_windows_path(path: &Path) -> String {
     trimmed.to_ascii_lowercase()
 }
 
-#[cfg(any(target_os = "windows", test))]
 pub fn paths_match_windows(a: &Path, b: &Path) -> bool {
     normalize_windows_path(a) == normalize_windows_path(b)
 }
 
-#[cfg(any(target_os = "windows", test))]
 fn display_clean_windows_path(path: &Path) -> String {
     let resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     strip_verbatim_prefix(&resolved.to_string_lossy())
 }
 
-#[cfg(any(target_os = "windows", test))]
 struct ManifestInspection {
     helper_path: PathBuf,
     allowed_id_current: bool,
 }
 
-#[cfg(any(target_os = "windows", test))]
 fn inspect_manifest_file(manifest_path: &Path, is_firefox: bool) -> Option<ManifestInspection> {
     let meta = fs::symlink_metadata(manifest_path).ok()?;
     if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > MAX_MANIFEST_BYTES {
@@ -1095,7 +1083,6 @@ fn inspect_manifest_file(manifest_path: &Path, is_firefox: bool) -> Option<Manif
     })
 }
 
-#[cfg(any(target_os = "windows", test))]
 fn map_file_error(err: FileError) -> WindowsBrowserHostError {
     match err {
         FileError::PermissionDenied => WindowsBrowserHostError::PermissionDenied,
@@ -1103,7 +1090,6 @@ fn map_file_error(err: FileError) -> WindowsBrowserHostError {
     }
 }
 
-#[cfg(any(target_os = "windows", test))]
 pub fn inspect_windows_portable_hosts(
     portable_dir: &Path,
     registry: &dyn WindowsRegistryStore,
@@ -1157,7 +1143,6 @@ pub fn inspect_windows_portable_hosts(
     }
 }
 
-#[cfg(any(target_os = "windows", test))]
 pub fn register_windows_portable_hosts(
     portable_dir: &Path,
     registry: &dyn WindowsRegistryStore,
@@ -1196,7 +1181,6 @@ pub fn register_windows_portable_hosts(
     inspect_windows_portable_hosts(portable_dir, registry)
 }
 
-#[cfg(any(target_os = "windows", test))]
 pub fn unregister_owned_windows_portable_hosts(
     portable_dir: &Path,
     registry: &dyn WindowsRegistryStore,
