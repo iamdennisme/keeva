@@ -26,7 +26,7 @@ void main() {
       for (final contrast in [false, true]) {
         final name =
             '${material.name}-${brightness.name}${contrast ? '-hc' : ''}';
-        testWidgets('工作区复制倒计时、操作失败和撤销 / $name', (t) async {
+        testWidgets('工作区复制倒计时、操作失败和移入回收站 / $name', (t) async {
           t.platformDispatcher.accessibilityFeaturesTestValue =
               FakeAccessibilityFeatures(highContrast: contrast);
           addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
@@ -71,8 +71,12 @@ void main() {
           await tapWorkspace(t, 'workspace-entry-actions');
           await tapWorkspace(t, 'workspace-entry-remove');
           expect(
-            find.descendant(of: toast, matching: find.text('撤销')),
+            find.descendant(of: toast, matching: find.text('已移入回收站')),
             findsOneWidget,
+          );
+          expect(
+            find.descendant(of: toast, matching: find.text('撤销')),
+            findsNothing,
           );
           await capture(t, boundary, 'undo-$name', prefix: 'toast-');
           await t.pumpWidget(const SizedBox.shrink());

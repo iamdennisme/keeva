@@ -119,7 +119,7 @@ void main() {
       size: minimumSettingsWindowSize,
       textScale: 1.3,
     );
-    expect(find.text('允许新的 Chrome 扩展连接？'), findsOneWidget);
+    expect(find.text('允许浏览器扩展连接？'), findsOneWidget);
     await capture(
       tester,
       boundary,
@@ -155,7 +155,12 @@ void main() {
         phase: phase,
         biometricAvailable: biometric,
       );
-      await selectSettingsCategory(tester, 'security');
+      if (phase == AccessPhase.locked) {
+        expect(workspaceKey('settings-category-security'), findsNothing);
+        expect(workspaceKey('settings-locked-notice'), findsOneWidget);
+      } else {
+        await selectSettingsCategory(tester, 'security');
+      }
       await capture(
         tester,
         boundary,
@@ -165,7 +170,7 @@ void main() {
     }
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
-  testWidgets('无库诊断空态与锁定时清除确认', (tester) async {
+  testWidgets('无库诊断空态与清除确认', (tester) async {
     await tester.runAsync(loadFonts);
     api.hasLogs = false;
     var boundary = await mountSettingsShot(
@@ -176,7 +181,11 @@ void main() {
     await selectSettingsCategory(tester, 'advanced');
     await capture(tester, boundary, 'diagnostics-empty', prefix: 'settings-');
     api.hasLogs = true;
-    boundary = await mountSettingsShot(tester, api, phase: AccessPhase.locked);
+    boundary = await mountSettingsShot(
+      tester,
+      api,
+      phase: AccessPhase.unlocked,
+    );
     await selectSettingsCategory(tester, 'advanced');
     await tapWorkspace(tester, 'diagnostics-clear');
     await capture(tester, boundary, 'diagnostics-confirm', prefix: 'settings-');
@@ -258,9 +267,10 @@ void main() {
     ];
     final boundary = await mountSettingsShot(tester, api);
     api
-      ..target = cloudVault
+      ..recent = const [cloudVault]
       ..startup = cloudVault.id
-      ..recent = const [cloudVault];
+      ..target = cloudVault
+      ..phase = AccessPhase.unlocked;
     api.uiHub.bumpAll();
     await tester.pumpAndSettle();
     await selectSettingsCategory(tester, 'storage');

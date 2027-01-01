@@ -482,7 +482,11 @@ void main() {
       await tapWorkspace(t, 'entry-synthetic');
       await tapWorkspace(t, 'workspace-edit-entry');
       await tapWorkspace(t, 'workspace-draft-group');
-      expect(find.text(surface == 'phone' ? '所属分组' : '选择分组'), findsOneWidget);
+      if (surface == 'phone') {
+        expect(find.text('所属分组'), findsOneWidget);
+      } else {
+        expect(workspaceKey('draft-group-work'), findsOneWidget);
+      }
       await capture(t, boundary, 'draft-group-$surface');
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await t.pumpAndSettle();
