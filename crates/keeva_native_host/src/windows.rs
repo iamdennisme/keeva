@@ -535,11 +535,7 @@ fn verified_server_pid(pipe: Handle) -> Option<Dword> {
     Some(pid)
 }
 
-fn verify_server_peer(pipe: Handle) -> bool {
-    verified_server_pid(pipe).is_some()
-}
-
-fn connect_pipe(pipe_path: &str) -> Option<Handle> {
+fn connect_pipe_verified(pipe_path: &str) -> Option<(Handle, Dword)> {
     let w = wide_null(pipe_path);
     for attempt in 0..2 {
         let pipe = unsafe {
@@ -554,8 +550,8 @@ fn connect_pipe(pipe_path: &str) -> Option<Handle> {
             )
         };
         if pipe != INVALID_HANDLE_VALUE && !pipe.is_null() {
-            if verify_server_peer(pipe) {
-                return Some(pipe);
+            if let Some(pid) = verified_server_pid(pipe) {
+                return Some((pipe, pid));
             }
             unsafe { CloseHandle(pipe) };
             return None;
@@ -568,6 +564,10 @@ fn connect_pipe(pipe_path: &str) -> Option<Handle> {
         }
     }
     None
+}
+
+fn connect_pipe(pipe_path: &str) -> Option<Handle> {
+    connect_pipe_verified(pipe_path).map(|(pipe, _)| pipe)
 }
 
 fn write_frame_pipe_deadline(pipe: Handle, payload: &[u8]) -> Result<(), FileError> {
@@ -771,13 +771,9 @@ pub(crate) fn run_helper() -> c_int {
     drop(stdin);
 
     if crate::protocol::is_host_allow_foreground_command(&first) {
-        let reason = if let Some(pipe) = connect_pipe(&pipe_name) {
-            if let Some(pid) = verified_server_pid(pipe) {
-                unsafe {
-                    AllowSetForegroundWindow(pid);
-                }
-            }
+        let reason = if let Some((pipe, pid)) = connect_pipe_verified(&pipe_name) {
             unsafe {
+                AllowSetForegroundWindow(pid);
                 CloseHandle(pipe);
             }
             HostStatusReason::Ready

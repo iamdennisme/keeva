@@ -1251,6 +1251,16 @@ mod tests {
         let clock = Arc::new(FakeClock::new(NOW));
         let fixture = crate::session::tests::fixture();
         let (core, _directory, mut client) = setup_with_fixture(clock.clone(), 31, &fixture);
+        // Complete the startup keychain sweep emitted by Core::start so auto quick unlock is unblocked.
+        if let Some(sweep_token) = core.with(|s| s.quick.sweep) {
+            core.report(
+                Outcome::KeychainListed {
+                    token: sweep_token,
+                    result: Ok(vec![]),
+                },
+                NOW,
+            );
+        }
         // Report biometric capability and enroll quick unlock while unlocked.
         let cap_reply = core.system_event(crate::SystemEvent::AppActivated);
         if let Some(cap_token) = cap_reply.effects.iter().find_map(|e| match e {
@@ -1401,6 +1411,112 @@ mod tests {
                 .any(|e| matches!(e, Effect::ActivateWindow)),
             "NotForeground on external headless unlock must fall back to ActivateWindow"
         );
+        // Simulate the activated main window becoming foreground; auto quick unlock must be armed.
+        let activate_reply = core.system_event(crate::SystemEvent::AppActivated);
+        if let Some(cap_token) = activate_reply.effects.iter().find_map(|e| match e {
+            Effect::BiometricCapability { token } => Some(*token),
+            _ => None,
+        }) {
+            core.report(
+                Outcome::BiometricCapability {
+                    token: cap_token,
+                    method: Some(crate::BiometricMethod::TouchId),
+                },
+                NOW + 21,
+            );
+        }
+        core.report_window_visibility(crate::WindowVisibility::Foreground, true);
+        assert!(
+            core.access_view().auto_quick_unlock_ready,
+            "NotForeground fallback must arm auto quick unlock for the activated main window"
+        );
+        let auto_unlock_reply = core.try_auto_quick_unlock(crate::UnlockPresentation {
+            intro_done: true,
+            page_unobstructed: true,
+            has_password_draft: false,
+        });
+        let fg_token = auto_unlock_reply
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::KeychainGet {
+                    token,
+                    interaction: crate::KeychainInteraction::ForegroundInteractive,
+                    ..
+                } => Some(*token),
+                _ => None,
+            })
+            .expect("NotForeground fallback must trigger ForegroundInteractive auto quick unlock");
+        let fg_cancel_frames = deliver(
+            &core,
+            core.report(
+                Outcome::KeychainRead {
+                    token: fg_token,
+                    result: Err(crate::KeychainError::Cancelled),
+                },
+                NOW + 22,
+            ),
+        );
+        for frame in fg_cancel_frames {
+            plaintext(&mut client, &frame);
+        }
+
+        // 3b. Genuine biometric failure falls back to ActivateWindow with auto quick unlock disarmed.
+        let req_id_err = "DDDDDDDDDDDDDDDDDDDDDA";
+        let locked_err = deliver(
+            &core,
+            receive(
+                &core,
+                command(
+                    &mut client,
+                    json!({
+                        "type": "query",
+                        "requestId": req_id_err,
+                        "context": ctx,
+                        "intent": "fill",
+                        "fieldSet": "password"
+                    }),
+                ),
+            ),
+        );
+        assert_eq!(plaintext(&mut client, &locked_err[0])["type"], "locked");
+        let unlock_err_start = receive(
+            &core,
+            command(
+                &mut client,
+                json!({"type": "unlock", "requestId": req_id_err, "context": ctx}),
+            ),
+        );
+        let bio_token_err = unlock_err_start
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::KeychainGet {
+                    token,
+                    interaction: crate::KeychainInteraction::ExternalInteractive,
+                    ..
+                } => Some(*token),
+                _ => None,
+            })
+            .expect("error case unlock emits ExternalInteractive");
+        let fail_reply = core.report(
+            Outcome::KeychainRead {
+                token: bio_token_err,
+                result: Err(crate::KeychainError::Failed),
+            },
+            NOW + 25,
+        );
+        assert!(
+            fail_reply
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::ActivateWindow)),
+            "KeychainError::Failed on external headless unlock must fall back to ActivateWindow"
+        );
+        assert!(
+            !core.access_view().auto_quick_unlock_ready,
+            "KeychainError::Failed fallback must keep auto quick unlock disarmed"
+        );
 
         // 4. New request with explicit openWindow: true skips headless biometric and opens window.
         let req_id_2 = "BBBBBBBBBBBBBBBBBBBBBA";
@@ -1538,4 +1654,5 @@ mod tests {
         assert_eq!(resumed_msg["type"], "candidates");
         assert_eq!(resumed_msg["requestId"], req_id_3);
     }
+
 }

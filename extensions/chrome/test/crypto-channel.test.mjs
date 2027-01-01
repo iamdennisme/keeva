@@ -853,3 +853,30 @@ test('NativeChannel.allowForeground sends strict one-shot allowForeground comman
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0].message, {v: 1, kind: 'allowForeground'});
 });
+
+test('NativeChannel.allowForeground waits past 300ms for a delayed native callback', async t => {
+  const {NativeChannel} = await import('../crypto/channel.mjs');
+  const origChrome = globalThis.chrome;
+  t.after(() => {
+    if (origChrome === undefined) delete globalThis.chrome;
+    else globalThis.chrome = origChrome;
+  });
+  let callbackFinished = false;
+  globalThis.chrome = {
+    runtime: {
+      sendNativeMessage(_host, _message, cb) {
+        const timer = setTimeout(() => {
+          callbackFinished = true;
+          cb({v: 1, kind: 'hostStatus', reason: 'ready'});
+        }, 400);
+        timer.unref?.();
+      },
+    },
+  };
+  const channel = new NativeChannel();
+  const started = Date.now();
+  await channel.allowForeground({force: true});
+  const elapsed = Date.now() - started;
+  assert.equal(callbackFinished, true);
+  assert.ok(elapsed >= 350, `expected allowForeground to wait for delayed callback, got ${elapsed}ms`);
+});

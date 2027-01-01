@@ -391,6 +391,7 @@ impl Core {
             };
             let external_headless = origin == QuickUnlockOrigin::ExternalHeadless;
             let was_cancelled = matches!(result, Err(KeychainError::Cancelled));
+            let was_not_foreground = matches!(result, Err(KeychainError::NotForeground));
             let Some(digest) = self.decode_quick_read(
                 s,
                 op_id,
@@ -406,7 +407,15 @@ impl Core {
                     if was_cancelled {
                         s.quick.external_unlock_cancelled = true;
                     } else {
-                        s.quick.auto_unlock.disarm();
+                        if was_not_foreground {
+                            s.quick.auto_unlock.arm_for_external_activation(
+                                s.phase(),
+                                s.close_coordination_active(),
+                                self.clock.monotonic_ms(),
+                            );
+                        } else {
+                            s.quick.auto_unlock.disarm();
+                        }
                         reply.effects.push(Effect::ActivateWindow);
                     }
                 }
@@ -488,10 +497,7 @@ impl Core {
                     QuickUnlockOrigin::AutoForeground => {
                         s.quick.auto_unlock.defer_until_foreground();
                     }
-                    QuickUnlockOrigin::ExternalHeadless => {
-                        s.quick.auto_unlock.disarm();
-                    }
-                    QuickUnlockOrigin::Manual => {}
+                    QuickUnlockOrigin::ExternalHeadless | QuickUnlockOrigin::Manual => {}
                 }
                 self.diagnostics.record(
                     DiagnosticEvent::new(

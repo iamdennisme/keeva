@@ -1044,9 +1044,9 @@ HWND CreateTransientHelloAnchor() {
   }
   ::SetLayeredWindowAttributes(anchor, 0, 0, LWA_ALPHA);
   ::ShowWindow(anchor, SW_SHOW);
-  const BOOL fg_ok = ::SetForegroundWindow(anchor);
+  ForceWindowToForeground(anchor);
   const BOOL allow_ok = ::AllowSetForegroundWindow(ASFW_ANY);
-  if (fg_ok == FALSE && ::GetForegroundWindow() != anchor && allow_ok == FALSE) {
+  if (::GetForegroundWindow() != anchor && allow_ok == FALSE) {
     ::DestroyWindow(anchor);
     return nullptr;
   }

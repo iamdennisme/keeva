@@ -207,7 +207,7 @@ export class NativeChannel {
             resolve();
           }
         };
-        const timer = setTimeout(finish, 300);
+        const timer = setTimeout(finish, 1500);
         timer.unref?.();
         try {
           const maybePromise = chrome.runtime.sendNativeMessage(
