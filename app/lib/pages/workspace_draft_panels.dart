@@ -38,7 +38,7 @@ KConfirmation buildDraftDiscardDialog({
     detail: l.draftDiscardDetail,
     cancel: l.commonKeepEditing,
     action: l.draftDiscardAction,
-    danger: true,
+    danger: false,
     onCancel: onCancel,
     onAction: onDiscard,
   );
@@ -346,6 +346,7 @@ class DraftDetailsPanel extends StatelessWidget {
       slowSaveWarning: file.slowSaveWarning,
       l10n: l,
     );
+    final isReplacement = file.state == DraftAttachmentStateView.replacement;
     final indent = compact
         ? KIconSize.fieldMarkCompact + KSpace.md
         : KIconSize.fieldMark + KSpace.lg;
@@ -355,7 +356,7 @@ class DraftDetailsPanel extends StatelessWidget {
         decoration: kCornerDecoration(
           color: c.container,
           borderRadius: BorderRadius.circular(KRadius.control),
-          side: BorderSide(color: c.outline),
+          side: BorderSide(color: isReplacement ? c.orange : c.outline),
         ),
         padding: const EdgeInsetsDirectional.fromSTEB(
           KSpace.sm,
@@ -368,22 +369,31 @@ class DraftDetailsPanel extends StatelessWidget {
             IdentityGlyphIcon(
               IdentityGlyph.note,
               size: KIconSize.sm,
-              color: c.onSurfaceVariant,
+              color: isReplacement ? c.orange : c.onSurfaceVariant,
             ),
             const SizedBox(width: KSpace.sm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: KSpace.xs,
                 children: [
                   AttachmentName(name: file.name),
-                  Text(
-                    file.state == DraftAttachmentStateView.replacement
-                        ? l.draftAttachmentPendingOverwrite(sizeText)
-                        : sizeText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ui.style(ui.type.caption, color: c.onSurfaceVariant),
-                  ),
+                  if (isReplacement)
+                    KStatusChip(
+                      label: l.draftAttachmentPendingOverwrite(sizeText),
+                      tone: KStatusTone.warning,
+                      pill: true,
+                    )
+                  else
+                    Text(
+                      sizeText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.style(
+                        ui.type.caption,
+                        color: c.onSurfaceVariant,
+                      ),
+                    ),
                 ],
               ),
             ),

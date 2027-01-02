@@ -125,7 +125,11 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
   ) {
     final query = controls.searchController.text.trim();
     final empty = page == null || (page.groups.isEmpty && page.entries.isEmpty);
-    final banner = !inRecycle && query.isEmpty ? widget.topBanner : null;
+    final banner = widget.topBanner;
+    final showBanner =
+        banner != null &&
+        model.scope.kind == ScopeKindView.all &&
+        query.isEmpty;
     const horizontal = KSpace.lg;
     final startInset = horizontal + (model.compact ? chrome.start : 0);
     final endInset = horizontal + (model.single ? chrome.end : 0);
@@ -170,7 +174,11 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(padding: horizontalPad, child: banner),
+        Visibility(
+          visible: showBanner,
+          maintainState: true,
+          child: Padding(padding: horizontalPad, child: banner),
+        ),
         Expanded(child: content),
       ],
     );
@@ -182,7 +190,21 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     final isTotp = model.scope.kind == ScopeKindView.totp;
     final isPasskey = model.scope.kind == ScopeKindView.passkey;
     if (model.error != null) {
-      return WorkspaceMessage(_emptyMessage(l, query), retry: actions.onRetry);
+      return KEmptyState(
+        title: _emptyMessage(l, query),
+        iconFill: ui.colors.errorContainer,
+        icon: GlyphIcon(
+          Glyph.error,
+          color: ui.colors.error,
+          size: KIconSize.lg,
+        ),
+        action: KButton(
+          l.commonRetry,
+          key: const Key('workspace-error-retry'),
+          kind: KButtonKind.tonal,
+          onPressed: actions.onRetry,
+        ),
+      );
     }
     if (query.isNotEmpty) {
       return KEmptyState(
@@ -225,6 +247,20 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
           Glyph.fingerprint,
           color: ui.colors.onOrangeC,
           size: KIconSize.lg,
+        ),
+      );
+    }
+    if (model.canWrite &&
+        (model.scope.kind == ScopeKindView.all ||
+            model.scope.kind == ScopeKindView.group)) {
+      return KEmptyState(
+        title: _emptyMessage(l, query),
+        action: KButton(
+          l.listNewEntry,
+          key: const Key('workspace-empty-new-entry'),
+          glyph: Glyph.plus,
+          kind: KButtonKind.primary,
+          onPressed: actions.onBeginNewEntry,
         ),
       );
     }
@@ -371,7 +407,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     final keyboardOpen =
         MediaQuery.viewInsetsOf(context).bottom > 0 ||
         KAmbientCanvas.viewInsetsBottomOf(context) > 0;
-    if (keyboardOpen) return const SizedBox.shrink();
+    if (keyboardOpen || inRecycle) return const SizedBox.shrink();
     final ui = KUi.of(context);
     final c = ui.colors;
     final fabAction = _resolveBottomFabAction(l, inRecycle);
@@ -397,6 +433,24 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
           ),
         ),
         KFloatingNavItem(
+          key: const Key('workspace-bottom-nav-favorites'),
+          label: l.commonFavorites,
+          icon: IdentityGlyphIcon(
+            IdentityGlyph.star,
+            size: KIconSize.md,
+            color: c.onSurfaceVariant,
+          ),
+          selectedIcon: IdentityGlyphIcon(
+            IdentityGlyph.star,
+            size: KIconSize.md,
+            color: c.onPrimaryContainer,
+          ),
+          selected: model.scope.kind == ScopeKindView.favorites,
+          onPressed: () => actions.onNavigateScope(
+            const BrowseScopeView(kind: ScopeKindView.favorites),
+          ),
+        ),
+        KFloatingNavItem(
           key: const Key('workspace-bottom-nav-totp'),
           label: l.navTotpShort,
           semanticsLabel: l.commonTotp,
@@ -413,24 +467,6 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
           selected: model.scope.kind == ScopeKindView.totp,
           onPressed: () => actions.onNavigateScope(
             const BrowseScopeView(kind: ScopeKindView.totp),
-          ),
-        ),
-        KFloatingNavItem(
-          key: const Key('workspace-bottom-nav-favorites'),
-          label: l.commonFavorites,
-          icon: IdentityGlyphIcon(
-            IdentityGlyph.star,
-            size: KIconSize.md,
-            color: c.onSurfaceVariant,
-          ),
-          selectedIcon: IdentityGlyphIcon(
-            IdentityGlyph.star,
-            size: KIconSize.md,
-            color: c.onPrimaryContainer,
-          ),
-          selected: model.scope.kind == ScopeKindView.favorites,
-          onPressed: () => actions.onNavigateScope(
-            const BrowseScopeView(kind: ScopeKindView.favorites),
           ),
         ),
       ],

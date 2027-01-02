@@ -94,7 +94,7 @@ class VaultInfoBody extends StatelessWidget {
   Widget _versionChip(AppLocalizations l, KUi ui) {
     final colors = ui.colors;
     final minor = vault.kdbxMinor;
-    final versionLabel = minor == null ? l.commonUnknown : '4.$minor';
+    final versionLabel = minor == null ? l.commonUnknown : 'KDBX 4.$minor';
     return DecoratedBox(
       key: minor == null
           ? const Key('vault-info-version-unknown')
@@ -279,42 +279,57 @@ class VaultInfoBody extends StatelessWidget {
             KControlShared.menuPadH,
             KSpace.sm,
           ),
-          child: Row(
-            spacing: KSpace.sm,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: KSpace.xs,
             children: [
-              buildVaultSourceMark(vault, l),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      vault.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: ui
-                          .style(ui.type.control, color: colors.onSurface)
-                          .copyWith(fontWeight: KTypeTokens.semibold),
-                    ),
-                    if (webDavLabel != null)
-                      Text(
-                        webDavLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: ui.style(
-                          ui.type.caption,
-                          color: colors.onSurfaceVariant,
+              Row(
+                spacing: KSpace.sm,
+                children: [
+                  buildVaultSourceMark(vault, l),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          vault.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ui
+                              .style(ui.type.control, color: colors.onSurface)
+                              .copyWith(fontWeight: KTypeTokens.semibold),
                         ),
-                      ),
-                  ],
-                ),
+                        if (webDavLabel != null)
+                          Text(
+                            webDavLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ui.style(
+                              ui.type.caption,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (!isReadOnly) _versionChip(l, ui),
+                ],
               ),
-              _versionChip(l, ui),
               if (isReadOnly)
-                KStatusChip(
-                  label: l.commonReadOnly,
-                  tone: KStatusTone.warning,
-                  pill: true,
+                Wrap(
+                  spacing: KSpace.xs,
+                  runSpacing: KSpace.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _versionChip(l, ui),
+                    KStatusChip(
+                      label: l.commonReadOnly,
+                      tone: KStatusTone.warning,
+                      pill: true,
+                    ),
+                  ],
                 ),
             ],
           ),

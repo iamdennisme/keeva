@@ -11,6 +11,7 @@ import '../theme/theme.dart';
 import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'access_feedback.dart';
+import 'shared/attachment_labels.dart';
 import 'shared/wipe_bytes.dart';
 import 'workspace_media_requests.dart';
 
@@ -287,9 +288,30 @@ class _WorkspaceAttachmentPreviewState
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final ui = KUi.of(context);
+    final sizeText = formatAttachmentSize(
+      widget.request.attachment.size,
+      l10n: l,
+    );
+    final canExport =
+        widget.onExport != null && (_image != null || _text != null);
+    final trailingActions = <Widget>[
+      if (canExport)
+        KIconAction(
+          key: const Key('workspace-attachment-header-export'),
+          label: l.mediaSaveToDevice,
+          glyph: Glyph.download,
+          style: KIconActionStyle.frostedClose,
+          onPressed: _exporting ? null : () => unawaited(_export()),
+        ),
+    ];
     return KDialogShell(
       title: widget.request.attachment.name,
+      subtitle: Text(
+        sizeText,
+        style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
+      ),
       maxWidth: KReadMedia.historyWidth,
       maxHeight: KReadMedia.historyHeight,
       scrollable: false,
@@ -298,14 +320,13 @@ class _WorkspaceAttachmentPreviewState
       closeKey: const Key('workspace-media-close'),
       focusClose: true,
       onClose: widget.onClose,
-      trailing: widget.onExport != null && (_image != null || _text != null)
-          ? KIconAction(
-              key: const Key('workspace-attachment-header-export'),
-              label: context.l10n.mediaSaveToDevice,
-              glyph: Glyph.download,
-              onPressed: _exporting ? null : () => unawaited(_export()),
-            )
-          : null,
+      trailing: trailingActions.isEmpty
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: KSpace.xs,
+              children: trailingActions,
+            ),
       child: ClipRSuperellipse(
         borderRadius: BorderRadius.circular(KRadius.row),
         child: ColoredBox(color: ui.colors.container, child: _content(ui)),

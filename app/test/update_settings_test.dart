@@ -322,7 +322,7 @@ void main() {
     api.uiHub.bump(update: true);
     await tester.pumpAndSettle();
     expect(find.text('新版本 v1.2.0'), findsOneWidget);
-    expect(find.text('18.0 MiB'), findsOneWidget);
+    expect(find.text('18.0 MB'), findsOneWidget);
     expect(find.textContaining('新增跨平台自动更新'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('update-download-button')));
@@ -350,7 +350,7 @@ void main() {
     api.uiHub.bump(update: true);
     await tester.pumpAndSettle();
     expect(find.text('50%'), findsOneWidget);
-    expect(find.text('9.0 MiB / 18.0 MiB'), findsOneWidget);
+    expect(find.text('9.0 MB / 18.0 MB'), findsOneWidget);
     await tester.tap(find.byKey(const Key('update-cancel-button')));
     await tester.pumpAndSettle();
     expect(api.cancelCalls, 1);
@@ -1148,7 +1148,7 @@ void main() {
     },
   );
 
-  testWidgets('mobile UpdateBanner hides close button on compact viewport', (
+  testWidgets('mobile UpdateBanner shows close button on compact viewport', (
     tester,
   ) async {
     final host = makeHost(tester);
@@ -1182,7 +1182,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('update-banner-open')), findsOneWidget);
-    expect(find.byKey(const Key('update-banner-remind')), findsNothing);
+    expect(find.byKey(const Key('update-banner-remind')), findsOneWidget);
   });
 
   testWidgets('UpdateDetailSheet uses accurate error titles', (tester) async {

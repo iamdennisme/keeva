@@ -618,7 +618,11 @@ class _WorkspaceNavigationPaneState extends State<WorkspaceNavigationPane> {
         key: const Key('lock'),
         label: l.commonLock,
         tooltip: l.commonLock,
-        icon: GlyphIcon(Glyph.lock, size: KIconSize.md, color: c.onRoseC),
+        icon: GlyphIcon(
+          Glyph.lock,
+          size: KIconSize.md,
+          color: c.onSurfaceVariant,
+        ),
         onPressed: widget.actions.onLock,
       ),
     ];

@@ -215,7 +215,7 @@ parseAutofillClientId(String raw, {AppLocalizations? l10n}) {
   final shortId = fingerprint.isNotEmpty
       ? fingerprint
       : body.length > 8
-      ? body.substring(0, 8)
+      ? '${body.substring(0, 8)}…'
       : body;
   return (
     browserLabel: label,

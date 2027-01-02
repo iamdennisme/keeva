@@ -254,7 +254,7 @@ class GeneratorRandomOptions extends StatelessWidget {
                       semanticLabel: _semanticLabel(l, choice.key),
                       pill: true,
                       compact: true,
-                      showCheck: false,
+                      showCheck: true,
                       value: generatorCharacterClassesContains(
                         classes: classes,
                         class_: choice.key,

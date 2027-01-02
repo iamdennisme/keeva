@@ -377,7 +377,7 @@ void main() {
 
       expect(find.text('KDBX 4.0'), findsOneWidget);
       expect(find.text('升级到 4.1'), findsOneWidget);
-      expect(find.text('升级本地文件'), findsOneWidget);
+      expect(find.text('升级其他旧版文件'), findsOneWidget);
       expect(find.text('支持 KDBX 3.0–4.0，不修改原文件'), findsOneWidget);
       final upgradeRow = find.byKey(
         const Key('transfer-upgrade-current-vault'),

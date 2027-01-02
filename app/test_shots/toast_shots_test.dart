@@ -76,7 +76,7 @@ void main() {
           );
           expect(
             find.descendant(of: toast, matching: find.text('撤销')),
-            findsNothing,
+            findsOneWidget,
           );
           await capture(t, boundary, 'undo-$name', prefix: 'toast-');
           await t.pumpWidget(const SizedBox.shrink());

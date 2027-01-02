@@ -240,6 +240,12 @@ class KDialogShell extends StatelessWidget {
     final sheetMaxWidth = isCompact ? double.infinity : maxWidth;
     final chrome = KWindowChrome.paddingOf(context);
     final inset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomSafe = isCompact && inset == 0
+        ? math.max(chrome.bottom, MediaQuery.viewPaddingOf(context).bottom)
+        : 0.0;
+    final effectiveMaxHeight = isCompact && maxHeight.isFinite && inset == 0
+        ? maxHeight + bottomSafe
+        : maxHeight;
     final routeLabel = semanticLabel ?? title;
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -255,7 +261,7 @@ class KDialogShell extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: sheetMaxWidth,
-            maxHeight: maxHeight,
+            maxHeight: effectiveMaxHeight,
           ),
           child: KGlassSurface(
             kind: KGlassKind.dialog,
@@ -269,6 +275,7 @@ class KDialogShell extends StatelessWidget {
                 left: isCompact,
                 right: isCompact,
                 bottom: isCompact,
+                minimum: EdgeInsets.only(bottom: bottomSafe),
                 child: MediaQuery.removePadding(
                   context: context,
                   removeTop: true,

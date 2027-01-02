@@ -95,6 +95,7 @@ class KMenuRow extends StatelessWidget {
   const KMenuRow({
     super.key,
     required this.label,
+    this.subtitle,
     this.onPressed,
     this.selected = false,
     this.showSelectedCheck = true,
@@ -122,6 +123,7 @@ class KMenuRow extends StatelessWidget {
   final List<Widget> trailingActions;
 
   final String label;
+  final String? subtitle;
   final VoidCallback? onPressed;
   final bool leadingCheck, reserveLeading;
   final bool selected,
@@ -213,6 +215,43 @@ class KMenuRow extends StatelessWidget {
     ];
   }
 
+  Widget _buildLabel(KUi ui, Color ink) {
+    final title = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: ui
+          .style(
+            settingsRow ? ui.settingsRowTitle : ui.type.control,
+            color: ink,
+          )
+          .copyWith(
+            fontWeight: selected && !showSelectedCheck
+                ? KTypeTokens.medium
+                : null,
+          ),
+    );
+    if (subtitle == null || subtitle!.isEmpty) return title;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        title,
+        Text(
+          subtitle!,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: ui.style(
+            ui.type.caption,
+            color: selected
+                ? ui.colors.onPrimaryContainer
+                : ui.colors.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildRowContent(
     KUi ui,
     Color ink,
@@ -235,23 +274,7 @@ class KMenuRow extends StatelessWidget {
         child: Row(
           children: [
             ..._buildLeading(ui, ink),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: ui
-                    .style(
-                      settingsRow ? ui.settingsRowTitle : ui.type.control,
-                      color: ink,
-                    )
-                    .copyWith(
-                      fontWeight: selected && !showSelectedCheck
-                          ? KTypeTokens.medium
-                          : null,
-                    ),
-              ),
-            ),
+            Expanded(child: _buildLabel(ui, ink)),
             ..._buildTrailing(ui, extent, inSheet: inSheet, inGroup: inGroup),
           ],
         ),
@@ -364,25 +387,7 @@ class KMenuRow extends StatelessWidget {
                   child: Row(
                     children: [
                       ..._buildLeading(ui, ink),
-                      Expanded(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: ui
-                              .style(
-                                settingsRow
-                                    ? ui.settingsRowTitle
-                                    : ui.type.control,
-                                color: ink,
-                              )
-                              .copyWith(
-                                fontWeight: selected && !showSelectedCheck
-                                    ? KTypeTokens.medium
-                                    : null,
-                              ),
-                        ),
-                      ),
+                      Expanded(child: _buildLabel(ui, ink)),
                       if (status != null) ...[
                         const SizedBox(width: KSpace.sm),
                         DefaultTextStyle.merge(

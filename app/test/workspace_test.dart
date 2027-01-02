@@ -610,7 +610,7 @@ void main() {
     );
     await t.pumpAndSettle();
     final card = workspaceKey('vault-info-panel');
-    for (final value in ['4.1', '当前位置不支持保存']) {
+    for (final value in ['KDBX 4.1', '当前位置不支持保存']) {
       expect(
         find.descendant(of: card, matching: find.text(value)),
         findsOneWidget,

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:material_ui/material_ui.dart' show EditableText, Key, UniqueKey;
 
+import '../l10n/l10n.dart';
 import '../src/rust/api/access.dart';
 import '../src/rust/api/remote.dart';
 import '../src/rust/api/session_views.dart';
@@ -163,11 +164,12 @@ class AppShellCoordinator extends ChangeNotifier {
 
   void handleCreateFailedEvent(
     OpenErrorView error,
-    CreatedKeyFileStateView? keyFile,
-  ) {
+    CreatedKeyFileStateView? keyFile, {
+    AppLocalizations? l10n,
+  }) {
     _creatingBusy = false;
     if (_creating) {
-      _createError = createFailureText(error, keyFile);
+      _createError = createFailureText(error, keyFile, l10n: l10n);
       _createErrorCode = error;
       _createErrorSeq++;
     }

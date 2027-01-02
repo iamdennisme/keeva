@@ -350,7 +350,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
                               ),
                               name: group.name,
                               minHeight: KControlShared.sheetOptionHeight,
-                              showChevron: group.hasChildren,
+                              showChevron: true,
                               onPressed: _saving || _submitBlocked
                                   ? null
                                   : () => _loadTargets(group.id),
@@ -370,7 +370,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
                           key: Key('workspace-structure-target-${group.id}'),
                           name: group.name,
                           minHeight: KControlShared.moveGroupRow,
-                          showChevron: group.hasChildren,
+                          showChevron: true,
                           onPressed: _saving || _submitBlocked
                               ? null
                               : () => _loadTargets(group.id),
@@ -425,6 +425,7 @@ class WorkspaceStructureTaskState extends State<WorkspaceStructureTask> {
         KSpace.xs,
       ),
       showClose: false,
+      showHandle: false,
       footer: _footerActions([
         _cancelButton(),
         KButton(

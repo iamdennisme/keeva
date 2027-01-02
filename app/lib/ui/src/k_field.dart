@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/theme.dart';
+import '../glyphs.dart';
 import 'k_context.dart';
 import 'k_surface.dart' show KGlassSurface, KSurfaceGradient;
 
@@ -545,6 +546,7 @@ class KField extends StatelessWidget {
     this.sensitive = false,
     this.enabled = true,
     this.autofocus = false,
+    this.keyboardType,
     this.trailing,
     this.besideInput,
     this.reserveValidationSpace = true,
@@ -559,6 +561,7 @@ class KField extends StatelessWidget {
   final FocusNode? focusNode;
   final String? error, hint;
   final bool obscure, sensitive, enabled, autofocus;
+  final TextInputType? keyboardType;
   final Widget? trailing;
 
   /// 输入框外的同行操作，与输入框垂直居中。
@@ -583,6 +586,7 @@ class KField extends StatelessWidget {
       sensitive: sensitive,
       enabled: enabled,
       autofocus: autofocus,
+      keyboardType: keyboardType,
       error: error != null,
       hint: hint,
       trailing: trailing,
@@ -624,9 +628,25 @@ class KField extends StatelessWidget {
                 ? null
                 : Semantics(
                     liveRegion: true,
-                    child: Text(
-                      error!,
-                      style: ui.style(caption, color: c.error),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: KSpace.xs,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: KStroke.border),
+                          child: GlyphIcon(
+                            Glyph.error,
+                            size: KIconSize.sm,
+                            color: c.error,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            error!,
+                            style: ui.style(caption, color: c.error),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
           ),

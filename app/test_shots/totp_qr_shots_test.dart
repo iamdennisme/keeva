@@ -120,9 +120,7 @@ void main() {
         for (final MapEntry(key: state, value: view) in buildStates().entries) {
           api.webTotpBind = view;
           api.canSaveWebTotpBindOverride =
-              !(state == 'pending' ||
-                  state == 'cross-site' ||
-                  state == 'no-match');
+              !(state == 'pending' || state == 'cross-site');
           final boundary = await mountWorkspace(
             t,
             api,

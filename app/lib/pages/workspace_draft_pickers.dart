@@ -230,6 +230,16 @@ class _DraftTagPickerState extends State<DraftTagPicker> {
           : null,
       onClose: _done,
       trailing: trailing,
+      footer: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: KButton(
+          l.commonDone,
+          key: const Key('draft-tag-done'),
+          kind: KButtonKind.primary,
+          capsule: true,
+          onPressed: _done,
+        ),
+      ),
       child: body,
     );
   }

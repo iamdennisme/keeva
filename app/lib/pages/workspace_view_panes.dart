@@ -505,6 +505,7 @@ Widget buildWorkspaceScaffold({
   required VoidCallback onLock,
   required VoidCallback? onSettings,
   required VoidCallback? onEditMenuChanged,
+  ValueChanged<bool>? onDrawerChanged,
   Widget? listTopBanner,
   required KUi ui,
   required double width,
@@ -569,6 +570,7 @@ Widget buildWorkspaceScaffold({
         drawerEdgeDragWidth: compact ? width : null,
         onDrawerChanged: (opened) {
           if (!opened) controller.dismissVaultInfo();
+          onDrawerChanged?.call(opened);
         },
         drawer: drawer,
         body: body,

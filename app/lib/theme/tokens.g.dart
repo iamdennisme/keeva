@@ -1269,7 +1269,7 @@ abstract final class KConfirm {
 abstract final class KGenerator {
   static const double desktopWidth = 416.0;
   static const double desktopHeight = 452.0;
-  static const double compactHeight = 480.0;
+  static const double compactHeight = 520.0;
   static const double candidateMinHeight = 60.0;
   static const double candidateMaxHeight = 60.0;
 }

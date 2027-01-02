@@ -97,6 +97,12 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
   final _url = TextEditingController();
   final _username = TextEditingController();
   final _password = TextEditingController();
+  late final Listenable _webdavFormListenable = Listenable.merge([
+    _name,
+    _url,
+    _username,
+    _password,
+  ]);
   final _moreFocus = <String, FocusNode>{};
 
   late final RemoteSourcesController _controller;
@@ -277,7 +283,12 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
     if (outcome.closed) widget.onClose();
   }
 
+  bool _canSubmitWebdav() => _controller.reauthorizing
+      ? _username.text.trim().isNotEmpty || _password.text.isNotEmpty
+      : _name.text.trim().isNotEmpty && _url.text.trim().isNotEmpty;
+
   Future<void> _submitWebdav() async {
+    if (_controller.busy || !_canSubmitWebdav()) return;
     final activeFocus = _activeWebdavFieldFocus();
     if (_revealPassword) {
       setState(() => _revealPassword = false);
@@ -516,6 +527,8 @@ class _RemoteSourcesPanelState extends State<RemoteSourcesPanel> {
         busy: _controller.busy,
         busyKind: _controller.busyKind,
         showCancel: !compact || widget.reauthorizeConnectionId != null,
+        formListenable: _webdavFormListenable,
+        canSubmit: _canSubmitWebdav,
         onSubmit: _submitWebdav,
         onCancel: _cancelWebdav,
       );

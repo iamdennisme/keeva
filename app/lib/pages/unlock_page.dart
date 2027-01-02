@@ -346,8 +346,11 @@ class _UnlockPageState extends State<UnlockPage> with TickerProviderStateMixin {
           (issue.id == null || issue.id == _selected)) {
         final message = accessToastText(
           issue,
-          biometricName(widget.view.biometric),
-          unavailableReason: widget.view.target?.unavailableReason,
+          biometricName(widget.view.biometric, l10n: context.l10n),
+          unavailableReason:
+              widget.view.recovery?.reason ??
+              widget.view.target?.unavailableReason,
+          l10n: context.l10n,
         );
         if (message != null) {
           KStatusToast.show(context, message, tone: KToastTone.error);
@@ -624,11 +627,11 @@ class _UnlockPageState extends State<UnlockPage> with TickerProviderStateMixin {
             issueForTarget &&
             issue.kind == AccessIssueKind.password &&
             issue.serial != _editedSinceIssue
-        ? errorText(issue.openError)
+        ? errorText(issue.openError, l10n: context.l10n)
         : null;
     final keyFileError =
         !_busy && issueForTarget && issue.kind == AccessIssueKind.keyFile
-        ? keyFileOpenErrorText(issue.openError)
+        ? keyFileOpenErrorText(issue.openError, l10n: context.l10n)
         : null;
     final unavailableReason = recovery?.reason ?? current?.unavailableReason;
     final unavailable = current != null && unavailableReason != null;

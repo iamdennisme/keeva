@@ -58,6 +58,7 @@ void main() {
       remoteKey('webdav-password'),
       'synthetic-credential',
     );
+    await tester.pump();
   }
 
   for (final compact in [false, true]) {
@@ -1178,12 +1179,15 @@ void main() {
       expect(remoteInput(tester, 'webdav-name').focusNode.hasFocus, isTrue);
       for (final field in [
         'webdav-name',
-        'webdav-url',
         'webdav-username',
         'webdav-password',
       ]) {
         expect(tester.widget<KInputSurface>(remoteKey(field)).hint, isNull);
       }
+      expect(
+        tester.widget<KInputSurface>(remoteKey('webdav-url')).hint,
+        'https://example.com/dav/',
+      );
       await tapRemote(tester, 'webdav-cancel');
       expect(remoteKey('remote-add-storage'), findsOneWidget);
       expect(remoteKey('add-webdav'), findsOneWidget);
@@ -1429,7 +1433,7 @@ void main() {
       );
       final versionValueFinder = find.descendant(
         of: infoPanel,
-        matching: find.text('4.1'),
+        matching: find.text('KDBX 4.1'),
       );
       expect(
         find.descendant(of: infoPanel, matching: find.text('来源')),
@@ -1518,9 +1522,9 @@ void main() {
       await tapRemote(tester, 'create-step2-next');
       await tapRemote(tester, 'create-key-mode-generate');
       expect(remoteKey('create-key-local-only-tip'), findsOneWidget);
-      expect(find.textContaining('仅保存在本机'), findsNothing);
+      expect(remoteKey('create-key-local-only-notice'), findsOneWidget);
       await tapRemote(tester, 'create-key-local-only-tip');
-      expect(find.textContaining('仅保存在本机'), findsOneWidget);
+      expect(remoteKey('create-key-local-only-popover'), findsOneWidget);
       await tapRemote(tester, 'create-key-local-only-tip');
       expect(
         tester.widget<KButton>(remoteKey('create-submit')).onPressed,
@@ -1967,8 +1971,9 @@ void main() {
       expect(remoteKey('webdav-lan-http-warning'), findsOneWidget);
       expect(
         tester.widget<KButton>(remoteKey('webdav-submit')).onPressed,
-        isNotNull,
-        reason: 'LAN HTTP warning must not add a blocking gate',
+        isNull,
+        reason:
+            'Required fields remain empty before filling name and credentials',
       );
 
       await tester.enterText(remoteKey('webdav-name'), '内网 NAS');
@@ -1976,6 +1981,12 @@ void main() {
       await tester.enterText(
         remoteKey('webdav-password'),
         'synthetic-credential',
+      );
+      await tester.pump();
+      expect(
+        tester.widget<KButton>(remoteKey('webdav-submit')).onPressed,
+        isNotNull,
+        reason: 'LAN HTTP warning must not add a blocking gate once fields are filled',
       );
       await tapRemote(tester, 'webdav-submit');
       expect(api.additions.single.baseUrl, 'http://192.168.1.20:5005/dav/');

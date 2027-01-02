@@ -65,13 +65,31 @@ class VaultPickerTrigger extends StatelessWidget {
     final target = current;
     final needsAccess =
         target?.unavailableReason == UnavailableReasonView.permissionDenied;
-    final trailingBadge = target != null
+    final sourceMark = target != null
         ? KRemoteInlineMark(
             key: const Key('target-source'),
             kind: target.sourceKind,
             tooltip: target.sourceLabel,
           )
         : null;
+    final trailingBadge = switch ((target, sourceMark)) {
+      (final t?, final mark?) when t.readOnly && t.unavailableReason == null =>
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: KSpace.xs,
+          children: [
+            KStatusChip(
+              key: const Key('target-read-only'),
+              label: context.l10n.commonReadOnly,
+              tone: KStatusTone.warning,
+              pill: true,
+            ),
+            mark,
+          ],
+        ),
+      (_, final mark?) => mark,
+      _ => null,
+    };
     final titleMode = target != null;
     final label = vaultPickerTriggerLabel(
       target,
@@ -170,6 +188,10 @@ class VaultPickerMenuContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final ui = KUi.of(context);
+    final labelCounts = <String, int>{};
+    for (final v in recent) {
+      labelCounts[v.label] = (labelCounts[v.label] ?? 0) + 1;
+    }
     return Column(
       key: menuHeadingKey,
       mainAxisSize: MainAxisSize.min,
@@ -184,7 +206,15 @@ class VaultPickerMenuContent extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [for (final v in recent) _buildRecentRow(l, ui, v)],
+              children: [
+                for (final v in recent)
+                  _buildRecentRow(
+                    l,
+                    ui,
+                    v,
+                    duplicateLabel: (labelCounts[v.label] ?? 0) > 1,
+                  ),
+              ],
             ),
           ),
         ),
@@ -216,8 +246,18 @@ class VaultPickerMenuContent extends StatelessWidget {
     );
   }
 
-  Widget _buildRecentRow(AppLocalizations l, KUi ui, VaultSummary v) {
+  Widget _buildRecentRow(
+    AppLocalizations l,
+    KUi ui,
+    VaultSummary v, {
+    bool duplicateLabel = false,
+  }) {
     final isSelected = v.id == selectedId;
+    final dir = v.directory.trim();
+    final source = v.sourceLabel?.trim();
+    final subtitle = duplicateLabel
+        ? (dir.isNotEmpty ? dir : (source?.isNotEmpty == true ? source : null))
+        : null;
     final statusChip = v.unavailableReason != null || v.readOnly
         ? KStatusChip(
             key: Key('status-${v.id}'),
@@ -239,6 +279,7 @@ class VaultPickerMenuContent extends StatelessWidget {
       child: KMenuRow(
         key: Key('recent-${v.id}'),
         label: v.label,
+        subtitle: subtitle,
         muted: v.unavailableReason != null,
         selected: isSelected,
         showSelectedCheck: false,

@@ -1119,7 +1119,7 @@ void main() {
       closeTo(menu.right + KPopover.anchorGap, 1),
     );
     expect(
-      find.descendant(of: panel, matching: find.text('4.1')),
+      find.descendant(of: panel, matching: find.text('KDBX 4.1')),
       findsOneWidget,
     );
     expect(
@@ -1471,7 +1471,7 @@ void main() {
       _v('b'),
     ]);
     expect(find.text('需要文件访问权限'), findsOneWidget);
-    expect(find.text('Keeva 无权读取此密码库'), findsOneWidget);
+    expect(find.textContaining('Keeva 无权读取此密码库'), findsOneWidget);
     expect(find.text('a.kdbx'), findsOneWidget);
     expectUnlockFormHidden();
     expect(recoveryOrder(tester), ['reauthorize']);

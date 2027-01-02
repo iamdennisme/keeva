@@ -17,7 +17,7 @@ String formatUpdateBytes(BigInt bytes) {
   const kb = 1024;
   const mb = 1024 * 1024;
   if (value >= mb) {
-    return '${(value / mb).toStringAsFixed(1)} MiB';
+    return '${(value / mb).toStringAsFixed(1)} MB';
   }
   final kilobytes = value / kb;
   return kilobytes < 10
@@ -51,8 +51,7 @@ String updateErrorTitle(UpdateStateView state, {AppLocalizations? l10n}) {
     UpdateErrorView.checksumMismatch ||
     UpdateErrorView.cancelled ||
     UpdateErrorView.io => l.updateDownloadFailedTitle,
-    UpdateErrorView.signatureInvalid when state.available != null =>
-      l.updateVerifyFailedTitle,
+    UpdateErrorView.signatureInvalid => l.updateVerifyFailedTitle,
     _ => l.updateCheckFailedTitle,
   };
 }
@@ -112,6 +111,83 @@ String selectLocalizedUpdateNotes(String notes, String languageCode) {
   return languageCode.toLowerCase().startsWith('zh') ? zhPart : enPart;
 }
 
+/// Filters out desktop-only implementation bullets when rendering update notes
+/// on mobile platforms, falling back to [notes] if every bullet is filtered.
+String filterUpdateNotesForPlatform(String notes, TargetPlatform platform) {
+  if (platform != TargetPlatform.android) return notes;
+  final desktopOnlyPattern = RegExp(
+    r'\b(windows|macos|linux|authenticode|forcewindowtoforeground|allowforeground|keeva_facade|dmg|msi|exe|win32|pid)\b',
+    caseSensitive: false,
+  );
+  final lines = notes.split('\n');
+  final filtered = <String>[];
+  var keptBullets = 0;
+  for (final line in lines) {
+    final trimmed = line.trimLeft();
+    final isBullet =
+        trimmed.startsWith('• ') ||
+        trimmed.startsWith('- ') ||
+        trimmed.startsWith('* ');
+    if (isBullet) {
+      if (desktopOnlyPattern.hasMatch(trimmed)) continue;
+      keptBullets++;
+    }
+    filtered.add(line);
+  }
+  if (keptBullets == 0) return notes;
+  // Drop markdown headings that ended up with no bullets before the next
+  // same-or-higher-level heading, while preserving prose and multi-level titles.
+  int headingLevel(String trimmed) {
+    var level = 0;
+    while (level < trimmed.length && trimmed.codeUnitAt(level) == 0x23) {
+      level++;
+    }
+    return (level > 0 &&
+            level < trimmed.length &&
+            trimmed.codeUnitAt(level) == 0x20)
+        ? level
+        : 0;
+  }
+
+  final cleaned = <String>[];
+  for (var i = 0; i < filtered.length; i++) {
+    final line = filtered[i];
+    final trimmed = line.trim();
+    final isBullet =
+        trimmed.startsWith('• ') ||
+        trimmed.startsWith('- ') ||
+        trimmed.startsWith('* ');
+    final level = headingLevel(trimmed);
+    final isPlainSectionHeader =
+        level == 0 &&
+        trimmed.isNotEmpty &&
+        !isBullet &&
+        (i == 0 || filtered[i - 1].trim().isEmpty) &&
+        i + 1 < filtered.length &&
+        filtered[i + 1].trim().isEmpty;
+    if (level > 0 || isPlainSectionHeader) {
+      var hasBulletUnderHeading = false;
+      for (var j = i + 1; j < filtered.length; j++) {
+        final next = filtered[j].trim();
+        if (next.isEmpty) continue;
+        if (next.startsWith('• ') ||
+            next.startsWith('- ') ||
+            next.startsWith('* ')) {
+          hasBulletUnderHeading = true;
+          break;
+        }
+        final nextLevel = headingLevel(next);
+        if (level > 0 && nextLevel > 0 && nextLevel <= level) break;
+        if (level == 0 && nextLevel > 0) break;
+      }
+      if (!hasBulletUnderHeading) continue;
+    }
+    cleaned.add(line);
+  }
+  final result = cleaned.join('\n').trim();
+  return result.isEmpty ? notes : result;
+}
+
 class UpdateNotesBox extends StatefulWidget {
   const UpdateNotesBox({
     super.key,
@@ -162,7 +238,10 @@ class _UpdateNotesBoxState extends State<UpdateNotesBox> {
     final ui = KUi.of(context);
     final languageCode =
         Localizations.maybeLocaleOf(context)?.languageCode ?? 'en';
-    final displayNotes = selectLocalizedUpdateNotes(widget.notes, languageCode);
+    final displayNotes = filterUpdateNotesForPlatform(
+      selectLocalizedUpdateNotes(widget.notes, languageCode),
+      Theme.of(context).platform,
+    );
     final radius = BorderRadius.circular(KRadius.row);
     return DecoratedBox(
       decoration: kCornerDecoration(
@@ -495,7 +574,7 @@ class _AboutUpdateSettingsState extends State<AboutUpdateSettings> {
             SettingsRows(
               children: [
                 SettingsActionRow(
-                  title: _l10n.updateCheckButton,
+                  title: _l10n.updateSoftwareSectionTitle,
                   actions: [?trailingAction],
                 ),
                 autoCheckRow,

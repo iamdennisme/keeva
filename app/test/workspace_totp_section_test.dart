@@ -310,7 +310,7 @@ void main() {
 
     api.configure(writable: false, empty: true);
     await mountWorkspace(t, api, size: const Size(1280, 800));
-    expect(find.text('还没有二次验证码'), findsOneWidget);
+    expect(find.text('还没有验证码'), findsOneWidget);
     expect(find.text('当前密码库为只读，无法新增条目。'), findsOneWidget);
     expect(workspaceKey('workspace-totp-empty-add'), findsNothing);
   });
@@ -710,7 +710,7 @@ void main() {
     await t.ensureVisible(trigger);
     await t.tap(trigger);
     await t.pumpAndSettle();
-    await t.tap(find.text('二次验证码').last);
+    await t.tap(find.text('验证码').last);
     await t.pumpAndSettle();
     expect(picked, UnlockLandingView.totp);
   });

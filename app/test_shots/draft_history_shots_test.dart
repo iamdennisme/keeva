@@ -44,7 +44,10 @@ void main() {
                 templateFieldKind: TemplateFieldKindView.password,
               ),
             ],
-            available: const [DraftStandardFieldView.password],
+            available: const [
+              DraftStandardFieldView.password,
+              DraftStandardFieldView.notes,
+            ],
           ),
           DraftChangeKindView.undo => draftProjection(
             reply,

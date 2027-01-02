@@ -659,14 +659,22 @@ class WorkspaceDraftFieldsSection extends StatelessWidget {
       glyph: Glyph.plus,
       onPressed: controller.isBusy || controller.customField ? null : action,
     );
-    if (draft.availableStandardFields.isEmpty) return button(onOpenCustomField);
+    final removedNames = {
+      for (final f in draft.orderedFields)
+        if (f.isRemoved) f.name,
+    };
+    final addableStandard = [
+      for (final f in draft.availableStandardFields)
+        if (!removedNames.contains(_standardFieldInfo(f).$1)) f,
+    ];
+    if (addableStandard.isEmpty) return button(onOpenCustomField);
     return KMenuAnchor(
       childFocusNode: addFieldFocus,
       alignEnd: true,
       adaptiveSheet: true,
       sheetTitle: l10n.draftAddField,
       menuChildren: [
-        for (final field in draft.availableStandardFields)
+        for (final field in addableStandard)
           (() {
             final (suffix, kind) = _standardFieldInfo(field);
             return KMenuRow(
@@ -1533,7 +1541,7 @@ class _AutoTypeDisclosureHeaderState extends State<_AutoTypeDisclosureHeader> {
                               overflow: TextOverflow.ellipsis,
                               style: ui.style(ui.type.rowTitle),
                             ),
-                            ?widget.subtitle,
+                            if (widget.trailing == null) ?widget.subtitle,
                           ],
                         ),
                       ),
@@ -1558,23 +1566,37 @@ class _AutoTypeDisclosureHeaderState extends State<_AutoTypeDisclosureHeader> {
         child: Row(children: [togglePart]),
       );
     }
+    final headerRow = Row(
+      spacing: KSpace.sm,
+      children: [
+        togglePart,
+        widget.trailing!,
+        KIconAction(
+          glyph: widget.expanded ? Glyph.chevron : Glyph.chevronRight,
+          style: KIconActionStyle.compact,
+          label: widget.expanded
+              ? context.l10n.navCollapseItemA11y(widget.title)
+              : context.l10n.navExpandItemA11y(widget.title),
+          onPressed: widget.onToggle,
+        ),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: KSpace.xs),
-      child: Row(
-        spacing: KSpace.sm,
-        children: [
-          togglePart,
-          widget.trailing!,
-          KIconAction(
-            glyph: widget.expanded ? Glyph.chevron : Glyph.chevronRight,
-            style: KIconActionStyle.compact,
-            label: widget.expanded
-                ? context.l10n.navCollapseItemA11y(widget.title)
-                : context.l10n.navExpandItemA11y(widget.title),
-            onPressed: widget.onToggle,
-          ),
-        ],
-      ),
+      child: widget.subtitle == null
+          ? headerRow
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              spacing: KSpace.xs,
+              children: [
+                headerRow,
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: KSpace.xs),
+                  child: widget.subtitle!,
+                ),
+              ],
+            ),
     );
   }
 }

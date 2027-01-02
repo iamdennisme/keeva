@@ -111,7 +111,9 @@ void main() {
 
   testWidgets('桌面首次浏览器连接授权', (tester) async {
     await tester.runAsync(loadFonts);
-    api.pending = const AutofillPairingView(id: 'synthetic-request');
+    api.pending = const AutofillPairingView(
+      id: 'synthetic:c3ludGhldGlj#A1B2-C3D4',
+    );
     final boundary = await mountWorkspace(
       tester,
       api,

@@ -237,11 +237,12 @@ class _WorkspaceReaderState extends State<WorkspaceReader> {
         runSpacing: KSpace.xs,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          _WorkspaceReadingLocation(
-            entry.groupName.isNotEmpty
-                ? entry.groupName
-                : context.l10n.commonVaultRoot,
-          ),
+          if (!entry.recycled)
+            _WorkspaceReadingLocation(
+              entry.groupName.isNotEmpty
+                  ? entry.groupName
+                  : context.l10n.commonVaultRoot,
+            ),
           if (entry.recycled)
             KStatusChip(
               key: const Key('workspace-reader-recycle-badge'),

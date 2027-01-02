@@ -162,12 +162,13 @@ class WebTotpTargetSelector extends StatelessWidget {
             selected: !createNew && targetId == entry.entryId,
             onPressed: busy ? null : () => onSelectExisting(entry.entryId),
           ),
-        KChoice(
-          key: const Key('workspace-web-totp-target-new'),
-          label: l.listNewEntry,
-          selected: createNew,
-          onPressed: busy ? null : onSelectNew,
-        ),
+        if (entries.isNotEmpty)
+          KChoice(
+            key: const Key('workspace-web-totp-target-new'),
+            label: l.listNewEntry,
+            selected: createNew,
+            onPressed: busy ? null : onSelectNew,
+          ),
       ],
     );
   }

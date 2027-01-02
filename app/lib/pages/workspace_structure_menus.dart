@@ -88,6 +88,23 @@ class StructureMenu extends StatelessWidget {
           onPressed: menu.open,
         );
       }
+      final ui = KUi.of(context);
+      final target = menu.isOpen
+          ? DecoratedBox(
+              key: const Key('structure-menu-target-highlight'),
+              position: DecorationPosition.foreground,
+              decoration: kCornerDecoration(
+                borderRadius: BorderRadius.circular(
+                  ui.liquid ? KRadius.liquidRow : KRadius.row,
+                ),
+                side: BorderSide(
+                  color: ui.colors.primary,
+                  width: KStroke.focus,
+                ),
+              ),
+              child: row,
+            )
+          : row;
       return CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.contextMenu): menu.open,
@@ -96,10 +113,10 @@ class StructureMenu extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onSecondaryTapUp: (event) => menu.open(position: event.localPosition),
-          onLongPressStart: KUi.of(context).touch
+          onLongPressStart: ui.touch
               ? (event) => menu.open(position: event.localPosition)
               : null,
-          child: row,
+          child: target,
         ),
       );
     },
@@ -121,7 +138,7 @@ KMenuRow _removeMenuRow(
     RemoveMenuKindView.deletePermanently =>
       compact ? l10n.structureActionDelete : l10n.structureActionDeleteEllipsis,
   },
-  destructive: true,
+  destructive: removeMenu == RemoveMenuKindView.deletePermanently,
   leading: const GlyphIcon(Glyph.trash),
   onPressed: onPressed,
 );

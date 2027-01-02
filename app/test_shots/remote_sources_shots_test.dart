@@ -171,6 +171,16 @@ void main() {
 
         testWidgets('远端授权与网络恢复 / $name', (tester) async {
           await tester.runAsync(_loadFonts);
+          api.connections = const [
+            ConnectionSummaryView(
+              id: 'dav-synthetic',
+              kind: ConnectionKindView.webDav,
+              displayName: '合成 WebDAV',
+              subtitle: 'https://dav.example.test/vaults/',
+              authExpired: true,
+            ),
+            syntheticDropbox,
+          ];
           api.recent = [
             remoteVault(
               sourceKind: VaultSourceKindView.webDav,

@@ -50,7 +50,7 @@ void main() {
     api.setReadOnly(true);
     await tester.pumpAndSettle();
     await selectSettingsCategory(tester, 'transfer');
-    expect(workspaceKey('transfer-import-notice'), findsNothing);
+    expect(workspaceKey('transfer-import-notice'), findsOneWidget);
     expect(find.byType(KNotice), findsOneWidget);
     await capture(tester, boundary, 'readonly', prefix: 'transfer-');
 

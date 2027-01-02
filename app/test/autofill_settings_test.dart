@@ -370,7 +370,7 @@ void main() {
       expect(find.text('Firefox'), findsOneWidget);
       expect(find.text('9C01-7D4E'), findsOneWidget);
       expect(find.text('浏览器扩展'), findsOneWidget);
-      expect(find.text('LegacyId'), findsOneWidget);
+      expect(find.text('LegacyId…'), findsOneWidget);
       expect(find.textContaining('扩展标识'), findsNothing);
     },
     variant: TargetPlatformVariant({
@@ -416,7 +416,7 @@ void main() {
     await mount(tester);
     expect(settingsKey('settings-category-autofill'), findsOneWidget);
     expect(settingsKey('settings-autofill-attention'), findsOneWidget);
-    expect(find.text('需设置'), findsNothing);
+    expect(find.text('需设置'), findsOneWidget);
     await tapSettings(tester, 'settings-category-autofill');
     expect(find.text('系统自动填充'), findsOneWidget);
     expect(find.text('说明'), findsNothing);
@@ -495,7 +495,7 @@ void main() {
 
     await mount(tester);
     expect(settingsKey('settings-autofill-attention'), findsOneWidget);
-    expect(find.text('需设置'), findsNothing);
+    expect(find.text('需设置'), findsOneWidget);
     await tapSettings(tester, 'settings-category-autofill');
     expect(settingsKey('android-autofill-notice'), findsNothing);
     expect(settingsKey('android-autofill-recheck'), findsNothing);
@@ -1005,10 +1005,13 @@ void main() {
     ]) {
       await tester.pumpWidget(buildList(scope, hasEntries: hasEntries));
       await tester.pump();
-      expect(find.text('未开启自动填充'), findsOneWidget);
+      expect(
+        find.text('未开启自动填充'),
+        scope.kind == ScopeKindView.all ? findsOneWidget : findsNothing,
+      );
       expect(
         identical(
-          tester.state(find.byType(AndroidAutofillBanner)),
+          tester.state(find.byType(AndroidAutofillBanner, skipOffstage: false)),
           initialState,
         ),
         isTrue,

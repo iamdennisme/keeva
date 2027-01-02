@@ -16,6 +16,7 @@ import 'package:keeva/pages/workspace_reader_reveals.dart';
 import 'package:keeva/pages/workspace_totp_list.dart';
 import 'package:keeva/src/rust/api/access.dart';
 import 'package:keeva/src/rust/api/remote.dart';
+import 'package:keeva/src/rust/api/session_views.dart';
 import 'package:keeva/src/rust/api/totp.dart';
 import 'package:keeva/src/rust/api/ui.dart';
 import 'package:keeva/src/rust/api/vault.dart';
@@ -612,6 +613,32 @@ void main() {
         ),
         isNull,
         reason: '$reason 已由恢复卡展示，不得重复弹 toast',
+      );
+      expect(
+        accessToastText(
+          AccessIssue(
+            serial: BigInt.one,
+            kind: AccessIssueKind.open,
+            openError: OpenErrorView.networkUnavailable,
+          ),
+          null,
+          unavailableReason: UnavailableReasonView.networkUnavailable,
+        ),
+        isNull,
+        reason: 'networkUnavailable 恢复卡已展示，同源 open 错误不得重复弹 toast',
+      );
+      expect(
+        accessToastText(
+          AccessIssue(
+            serial: BigInt.one,
+            kind: AccessIssueKind.open,
+            openError: OpenErrorView.notKdbx,
+          ),
+          null,
+          unavailableReason: reason,
+        ),
+        isNotNull,
+        reason: '与恢复卡无关的本地文件打开错误仍应提示',
       );
     }
 

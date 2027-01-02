@@ -65,6 +65,7 @@ class RemoteConnectionsView extends StatelessWidget {
     required Key key,
     required ConnectionKindView kind,
     required String label,
+    String? subtitle,
     required VoidCallback onPressed,
     bool loading = false,
     Key? loadingKey,
@@ -88,16 +89,34 @@ class RemoteConnectionsView extends StatelessWidget {
           children: [
             KRemoteMark.provider(kind),
             Expanded(
-              child: Text(
-                label,
-                style: ui
-                    .style(
-                      ui.type.control,
-                      color: enabled || loading
-                          ? ui.colors.onSurface
-                          : ui.disabled,
-                    )
-                    .copyWith(fontWeight: KTypeTokens.medium),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: ui
+                        .style(
+                          ui.type.control,
+                          color: enabled || loading
+                              ? ui.colors.onSurface
+                              : ui.disabled,
+                        )
+                        .copyWith(fontWeight: KTypeTokens.medium),
+                  ),
+                  if (subtitle case final sub? when sub.isNotEmpty)
+                    Text(
+                      sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.style(
+                        ui.type.caption,
+                        color: enabled
+                            ? ui.colors.onSurfaceVariant
+                            : ui.disabled,
+                      ),
+                    ),
+                ],
               ),
             ),
             if (loading)
@@ -512,6 +531,7 @@ class RemoteConnectionsView extends StatelessWidget {
           key: const Key('add-webdav'),
           kind: ConnectionKindView.webDav,
           label: 'WebDAV',
+          subtitle: 'Nextcloud / NAS',
           onPressed: onAddWebdav,
           enabled: !busy,
         ),

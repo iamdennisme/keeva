@@ -420,10 +420,13 @@ class _ToastOverlayState extends State<_ToastOverlay> {
         ),
       );
     }
+    final wide = MediaQuery.sizeOf(context).width >= KBreakpoint.medium;
     return IgnorePointer(
       ignoring: !interactive,
       child: Align(
-        alignment: Alignment.bottomCenter,
+        alignment: wide
+            ? AlignmentDirectional.bottomEnd
+            : Alignment.bottomCenter,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             KSpace.lg + padding.left,

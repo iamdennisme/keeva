@@ -6,6 +6,7 @@ import '../l10n/l10n.dart';
 import '../src/rust/api/workspace_save.dart';
 import '../src/rust/api/workspace_transfer.dart';
 import '../theme/theme.dart';
+import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'draft_save_feedback.dart';
 import 'workspace_library_transfer_copy.dart';
@@ -302,6 +303,11 @@ class _WorkspaceImportDialogState extends State<WorkspaceImportDialog> {
       );
     }
 
+    final displayLabel = importSlotLabel(
+      slot,
+      isCsv: _preview.isCsv,
+      l10n: l10n,
+    );
     return ConstrainedBox(
       key: Key('transfer-slot-row-${slot.slotId}'),
       constraints: const BoxConstraints(minHeight: KLayout.historyRowHeight),
@@ -316,7 +322,7 @@ class _WorkspaceImportDialogState extends State<WorkspaceImportDialog> {
             Expanded(
               child: sample == null
                   ? Text(
-                      slot.label,
+                      displayLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: labelStyle,
@@ -333,7 +339,7 @@ class _WorkspaceImportDialogState extends State<WorkspaceImportDialog> {
                             ConstrainedBox(
                               constraints: BoxConstraints(maxWidth: labelCap),
                               child: Text(
-                                slot.label,
+                                displayLabel,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: labelStyle,
@@ -417,10 +423,24 @@ class _WorkspaceImportDialogState extends State<WorkspaceImportDialog> {
     required bool flexibleList,
     required double slotListMaxHeight,
   }) {
+    final unimportableParts = <String>[
+      for (final slot in _preview.slots)
+        if (slot.unimportable != null)
+          if (slotSampleText(slot, l10n: l10n) case final reason?)
+            '${importSlotLabel(slot, isCsv: _preview.isCsv, l10n: l10n)}: $reason',
+    ];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (unimportableParts.isNotEmpty) ...[
+          KNotice(
+            key: const Key('transfer-import-unimportable-notice'),
+            tone: KNoticeTone.warning,
+            body: unimportableParts.join(' · '),
+          ),
+          const SizedBox(height: KSpace.sm),
+        ],
         Row(
           spacing: KSpace.sm,
           children: [
@@ -441,13 +461,11 @@ class _WorkspaceImportDialogState extends State<WorkspaceImportDialog> {
                 onPressed: _controlsLocked ? null : _onResetMappings,
               ),
             if (_preview.isCsv)
-              Flexible(
-                child: KCompactSwitch(
-                  key: const Key('transfer-import-csv-header'),
-                  label: l10n.transferCsvHeaderRow,
-                  value: _preview.csvHasHeader,
-                  onChanged: _controlsLocked ? null : _onToggleCsvHeader,
-                ),
+              KCompactSwitch(
+                key: const Key('transfer-import-csv-header'),
+                label: l10n.transferCsvHeaderRow,
+                value: _preview.csvHasHeader,
+                onChanged: _controlsLocked ? null : _onToggleCsvHeader,
               ),
           ],
         ),
@@ -472,9 +490,10 @@ class _WorkspaceImportDialogState extends State<WorkspaceImportDialog> {
         if (_preview.anomalies.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(
-              top: KSpace.xs,
+              top: KSpace.sm,
               left: KSpace.xs,
               right: KSpace.xs,
+              bottom: KSpace.xs,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -484,12 +503,17 @@ class _WorkspaceImportDialogState extends State<WorkspaceImportDialog> {
                 Row(
                   spacing: KSpace.xs,
                   children: [
+                    GlyphIcon(
+                      Glyph.error,
+                      size: KIconSize.sm,
+                      color: ui.colors.orange,
+                    ),
                     Flexible(
                       child: Text(
                         l10n.transferAnomaliesCount(_preview.anomalies.length),
                         style: ui.style(
                           KTypeTokens.infoLabel,
-                          color: ui.colors.onSurfaceVariant,
+                          color: ui.colors.orange,
                         ),
                       ),
                     ),

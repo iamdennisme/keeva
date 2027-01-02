@@ -2008,7 +2008,7 @@ void main() {
     expect(workspaceKey('workspace-vault-read-only'), findsNothing);
     expect(find.text('只读'), findsNothing);
     await tapWorkspace(t, 'workspace-library-info');
-    expect(find.text('此 WebDAV 未提供强版本校验，请避免多端同时保存'), findsOneWidget);
+    expect(find.text('此 WebDAV 未提供同步版本校验，请避免多端同时保存'), findsOneWidget);
   });
 
   testWidgets('移动端可写列表底部胶囊导航与圆形新建按钮在全部/验证码/收藏间位置稳定且不跳动', (t) async {

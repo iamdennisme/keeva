@@ -16,6 +16,7 @@ class LibrarySettingsFeedbackPanel extends StatelessWidget {
     required this.editable,
     required this.busy,
     required this.showCredentials,
+    this.showTransfer = false,
     required this.hasRetryEdit,
     this.saveBlock,
     this.pendingSettingsReadback,
@@ -34,6 +35,7 @@ class LibrarySettingsFeedbackPanel extends StatelessWidget {
       editable,
       busy,
       showCredentials,
+      showTransfer,
       hasRetryEdit;
   final SaveBlockKindView? saveBlock;
   final BigInt? pendingSettingsReadback, pendingCredentialsReadback;
@@ -97,7 +99,12 @@ class LibrarySettingsFeedbackPanel extends StatelessWidget {
           ),
         ),
       if (!writable && saveBlock == null)
-        KNotice(tone: KNoticeTone.warning, body: l.libraryReadOnlyNotice),
+        KNotice(
+          tone: KNoticeTone.warning,
+          body: showTransfer
+              ? l.transferReadOnlyImportNotice
+              : l.libraryReadOnlyNotice,
+        ),
       if (saveBlock case final block?)
         _recovery(
           ui,
@@ -253,34 +260,44 @@ class LibraryHistoryLimitRow extends StatelessWidget {
           Text(label, style: ui.style(ui.settingsRowTitle)),
           SizedBox(
             width: KControlShared.numberFieldWidth + KSpace.xl,
-            child: KInputSurface(
-              key: Key('library-settings-$fieldKey'),
-              controller: controller,
-              focusNode: focusNode,
-              semanticLabel: '$label（$unit）',
-              enabled: editable,
-              pill: true,
-              compact: true,
-              hint: context.l10n.libraryUnlimitedHint,
-              textAlign: TextAlign.end,
-              keyboardType: TextInputType.numberWithOptions(decimal: decimal),
-              trailing: Padding(
-                padding: const EdgeInsets.only(
-                  left: KSpace.xs,
-                  right: KSpace.xs,
-                ),
-                child: Text(
-                  unit,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: ui.style(
-                    ui.type.caption,
-                    color: ui.colors.onSurfaceVariant,
+            child: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller,
+              builder: (context, value, _) {
+                final hasValue = value.text.trim().isNotEmpty;
+                return KInputSurface(
+                  key: Key('library-settings-$fieldKey'),
+                  controller: controller,
+                  focusNode: focusNode,
+                  semanticLabel: '$label（$unit）',
+                  enabled: editable,
+                  pill: true,
+                  compact: true,
+                  hint: context.l10n.libraryUnlimitedHint,
+                  textAlign: TextAlign.end,
+                  keyboardType: TextInputType.numberWithOptions(
+                    decimal: decimal,
                   ),
-                ),
-              ),
-              onSubmitted: (_) => onSubmitted(),
-              onChanged: (_) => onChanged(),
+                  trailing: hasValue
+                      ? Padding(
+                          padding: const EdgeInsets.only(
+                            left: KSpace.xs,
+                            right: KSpace.xs,
+                          ),
+                          child: Text(
+                            unit,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: ui.style(
+                              ui.type.caption,
+                              color: ui.colors.onSurfaceVariant,
+                            ),
+                          ),
+                        )
+                      : null,
+                  onSubmitted: (_) => onSubmitted(),
+                  onChanged: (_) => onChanged(),
+                );
+              },
             ),
           ),
         ],

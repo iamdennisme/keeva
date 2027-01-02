@@ -240,7 +240,7 @@ pub(crate) fn entry_detail(e: &EntryRef<'_>) -> EntryDetail {
     let mut fields: Vec<FieldView> = e
         .fields
         .iter()
-        .filter(|(k, _)| !reserved_field(k))
+        .filter(|(k, v)| !reserved_field(k) && !v.get().is_empty())
         .map(|(k, v)| FieldView {
             key: k.clone(),
             protected: v.is_protected() || k.eq_ignore_ascii_case("password"),
@@ -384,5 +384,29 @@ mod tests {
             .position(|f| f.role() == FieldRole::Custom)
             .unwrap();
         assert!(detail.fields[custom_pos].key < detail.fields[custom_pos + 1].key);
+    }
+
+    #[test]
+    fn empty_protected_fields_are_omitted_from_entry_detail() {
+        let mut db = Database::new();
+        let id = {
+            let mut root = db.root_mut();
+            let mut entry = root.add_entry();
+            entry.set_unprotected(fields::TITLE, "No Secret");
+            entry.set_protected(fields::PASSWORD, "");
+            entry.set_protected("EmptySecret", "");
+            entry.set_protected("RealSecret", "synthetic-value");
+            entry.id()
+        };
+        let entry = db.entry(id).unwrap();
+        let detail = entry_detail(&entry);
+        assert!(!detail.fields.iter().any(|f| f.key == fields::PASSWORD));
+        assert!(!detail.fields.iter().any(|f| f.key == "EmptySecret"));
+        assert!(
+            detail
+                .fields
+                .iter()
+                .any(|f| f.key == "RealSecret" && f.protected && f.value.is_none())
+        );
     }
 }

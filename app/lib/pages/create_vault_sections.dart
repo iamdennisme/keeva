@@ -163,7 +163,7 @@ class CreateChosenLocationRow extends StatelessWidget {
         ? l10n.commonLocal
         : '${remote.connection.displayName} · ${remote.displayPath}';
     final leading = remote == null
-        ? GlyphIcon(Glyph.folder, size: KIconSize.sm, color: c.onSurfaceVariant)
+        ? const KRemoteMark.folder(compact: true)
         : KRemoteMark.provider(remote.connection.kind, compact: true);
     final radius = ui.liquid ? KRadius.liquidField : KRadius.control;
     final fill = ui.liquid
@@ -481,6 +481,12 @@ class CreateKeyFileStep extends StatelessWidget {
             ui,
             fileName: existingFileName!,
             tooltip: existingTooltip!,
+          ),
+        if (mode != CreateKeyFileModeView.none)
+          KNotice(
+            key: const Key('create-key-local-only-notice'),
+            tone: KNoticeTone.warning,
+            body: l10n.createKeyLocalOnlyNote,
           ),
         if (existingKeyError case final error?)
           KNotice(tone: KNoticeTone.error, body: error),

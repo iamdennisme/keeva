@@ -96,7 +96,13 @@ class _ReaderFieldListState extends State<ReaderFieldList>
         return (value: grant.value, deadlineMs: grant.deadlineMs.toInt());
       }, hideRevealed: widget.hideRevealed);
     } on OpenErrorView catch (error) {
-      if (mounted) showToast(context, errorText(error), tone: KToastTone.error);
+      if (mounted) {
+        showToast(
+          context,
+          errorText(error, l10n: context.l10n),
+          tone: KToastTone.error,
+        );
+      }
     }
   }
 
@@ -341,6 +347,12 @@ class _ReaderFieldListState extends State<ReaderFieldList>
       );
     }
     if (f.protected) {
+      if (value.isEmpty) {
+        return Text(
+          '—',
+          style: ui.style(ui.type.body, color: c.onSurfaceVariant),
+        );
+      }
       return Text(value, style: ui.monospace(ui.type.body));
     }
     if (f.role == FieldRoleView.notes) {
@@ -497,6 +509,10 @@ class _ReaderUrlValue extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final display = _singleLineText(url);
+    final touchWrap =
+        KUi.of(context).touch &&
+        MediaQuery.sizeOf(context).width < KBreakpoint.medium;
+    final lineCap = touchWrap ? 3 : 1;
     return LayoutBuilder(
       builder: (context, box) {
         final effectiveStyle = DefaultTextStyle.of(context).style.merge(style);
@@ -504,7 +520,7 @@ class _ReaderUrlValue extends StatelessWidget {
             box.maxWidth.isFinite &&
             textExceedsMaxLines(
               text: display,
-              maxLines: 1,
+              maxLines: lineCap,
               maxWidth: box.maxWidth,
               style: effectiveStyle,
               textDirection: Directionality.of(context),
@@ -517,8 +533,8 @@ class _ReaderUrlValue extends StatelessWidget {
           return KInlineLink(
             key: const Key('workspace-open-website-link'),
             text: display,
-            maxLines: 1,
-            softWrap: false,
+            maxLines: lineCap,
+            softWrap: touchWrap,
             overflow: TextOverflow.ellipsis,
             tooltip: truncated ? _tooltipPreview(display) : openLabel,
             semanticLabel: openLabel,
@@ -528,8 +544,8 @@ class _ReaderUrlValue extends StatelessWidget {
         }
         final text = Text(
           display,
-          maxLines: 1,
-          softWrap: false,
+          maxLines: lineCap,
+          softWrap: touchWrap,
           overflow: TextOverflow.ellipsis,
           style: style,
         );

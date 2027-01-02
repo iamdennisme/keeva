@@ -515,6 +515,9 @@ class _VaultBackupDialogState extends State<VaultBackupDialog> {
               KStatusChip(
                 key: const Key('vault-backup-auto-badge'),
                 label: l.vaultBackupAutoBadge,
+                glyph: backup.status == BackupStatusKindView.synced
+                    ? Glyph.check
+                    : null,
                 tone: backup.status == BackupStatusKindView.synced
                     ? KStatusTone.success
                     : KStatusTone.neutral,

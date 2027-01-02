@@ -755,19 +755,19 @@ void main() {
         );
       }
       for (final (index, card) in cards.indexed) {
-        expect(card.top, cards.first.top);
-        expect(card.size.width, closeTo(cards.first.width, 0.01));
-        expect(card.size.height, closeTo(cards.first.height, 0.01));
-        if (index > 0) {
+        expect(card.size.width, closeTo(cards.first.width, 0.5));
+        expect(card.size.height, closeTo(cards.first.height, 0.5));
+        if (index % 3 == 0) {
+          expect(card.left, closeTo(cards.first.left, 0.5));
+        } else {
           expect(card.left, greaterThan(cards[index - 1].left));
+          expect(card.top, closeTo(cards[index - 1].top, 0.5));
         }
       }
       expect(find.text('配色主题'), findsOneWidget);
-      for (final hidden in ['海蓝', '鸢尾紫', '明萌实心', '日蚀双色']) {
-        expect(find.text(hidden), findsNothing);
+      for (final visible in ['海蓝', '鸢尾紫', '明萌实心', '日蚀双色']) {
+        expect(find.text(visible), findsOneWidget);
       }
-      expect(find.bySemanticsLabel('海蓝'), findsOneWidget);
-      expect(find.bySemanticsLabel('明萌实心'), findsOneWidget);
       final modeRow = [
         for (final mode in AppearanceModeView.values)
           tester.getRect(keyed('settings-mode-${mode.name}')),
@@ -1545,7 +1545,7 @@ void main() {
       expect(
         find.descendant(
           of: keyed('settings-dropbox-app-key'),
-          matching: find.text('Dropbox 密钥'),
+          matching: find.text('Dropbox App Key'),
         ),
         findsOneWidget,
       );
@@ -1918,12 +1918,12 @@ void main() {
     }
   });
 
-  testWidgets('快速解锁不可用且未配置时置底，可用或已配置时保持首位', (tester) async {
+  testWidgets('快速解锁无论是否可用均保持首位，避免安全设置分组跳位', (tester) async {
     api.unlocked = true;
     await pump(tester, openSecurity: true, quickUnlockMethod: null);
     expect(
-      tester.getTopLeft(keyed('settings-idle')).dy,
-      lessThan(tester.getTopLeft(keyed('quick-unlock-unavailable')).dy),
+      tester.getTopLeft(keyed('quick-unlock-unavailable')).dy,
+      lessThan(tester.getTopLeft(keyed('settings-idle')).dy),
     );
 
     api.configured = true;

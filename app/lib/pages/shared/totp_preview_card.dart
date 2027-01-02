@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/l10n.dart';
 import '../../theme/theme.dart';
+import '../../ui/glyphs.dart';
 import '../../ui/ui.dart';
 
 /// Formats a TOTP digit string into two space-separated halves, or `'—'` when
@@ -261,17 +262,31 @@ class TotpPreviewCard extends StatelessWidget {
                             letterSpacing: KTypeTokens.totpCodeSpacing,
                           ),
                     ),
-                    Text(
-                      amount > 0
-                          ? l10n.totpRemainingShort(displaySeconds)
-                          : l10n.totpWaitingRefresh,
-                      key: Key('$keyPrefix-countdown'),
-                      style: ui
-                          .style(
-                            ui.type.caption,
-                            color: urgent ? c.error : c.onSurfaceVariant,
-                          )
-                          .copyWith(fontFeatures: tabular),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: KSpace.xs,
+                      children: [
+                        if (urgent)
+                          GlyphIcon(
+                            Glyph.error,
+                            size: KIconSize.sm,
+                            color: c.error,
+                          ),
+                        Flexible(
+                          child: Text(
+                            amount > 0
+                                ? l10n.totpRemainingShort(displaySeconds)
+                                : l10n.totpWaitingRefresh,
+                            key: Key('$keyPrefix-countdown'),
+                            style: ui
+                                .style(
+                                  ui.type.caption,
+                                  color: urgent ? c.error : c.onSurfaceVariant,
+                                )
+                                .copyWith(fontFeatures: tabular),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

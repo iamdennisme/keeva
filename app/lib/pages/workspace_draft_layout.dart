@@ -174,70 +174,108 @@ class WorkspaceDraftShell extends StatelessWidget {
         ),
   );
 
+  bool get _showAutoTypeSection {
+    final template = controller.draft.template;
+    if (template == DraftTemplateView.login ||
+        template == DraftTemplateView.server) {
+      return true;
+    }
+    final autotype = controller.draft.autotype;
+    return autotype.policyId != null ||
+        autotype.urlMatchMode != null ||
+        !autotype.enabled ||
+        autotype.defaultSequence.trim().isNotEmpty ||
+        autotype.associations.isNotEmpty;
+  }
+
   Widget _buildScrollBody(BuildContext context, bool singleCompact) {
+    final l10n = context.l10n;
+    final ui = KUi.of(context);
+    final list = ListView(
+      key: PageStorageKey('draft-${controller.draft.draftId}'),
+      padding: workspaceEntryPadding(context, ui, hasToolbar: singleCompact),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: [
+        if (saveBlock case final kind?) ...[
+          SaveBlockBanner(
+            kind: kind,
+            onReload: onReloadLatest,
+            onDiscard: onDiscard,
+            busy: controller.isBusy,
+          ),
+          const SizedBox(height: KSpace.lg),
+        ],
+        WorkspaceDraftIdentity(
+          session: session,
+          controller: controller,
+          focus: focus,
+          templateLabels: templateLabels ?? localizedDraftTemplateLabels(l10n),
+          entry: entry,
+          onApply: onApply,
+          onSelectGroup: onSelectGroup,
+          onSelectTemplate: onSelectTemplate,
+          actions: null,
+        ),
+        const SizedBox(height: KSpace.fieldGap),
+        _buildFieldsSection(),
+        const SizedBox(height: KSpace.lg),
+        _buildDetailsPanel(),
+        if (_showAutoTypeSection) ...[
+          const SizedBox(height: KSpace.lg),
+          WorkspaceDraftAutoTypeSection(
+            draftId: controller.draft.draftId,
+            autotype: controller.draft.autotype,
+            readOnly: controller.isBusy,
+            onChanged: controller.updateAutoType,
+            policies: safeReadFillPolicies(session),
+            inherited: controller.draft.inheritedFillPolicy,
+            customFieldNames: [
+              for (final field in controller.draft.orderedFields)
+                if (!field.isRemoved && field.role == FieldRoleView.custom)
+                  field.name,
+            ],
+            showAutoTypeControls: usesDesktopWindows(
+              Theme.of(context).platform,
+            ),
+            onSaveAsPolicy: controller.isBusy
+                ? null
+                : () => _saveDraftAsPolicy(context, session),
+          ),
+        ],
+      ],
+    );
     return FocusScope(
       node: focus.form,
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: KLayout.editorMax),
-          child: ListView(
-            key: PageStorageKey('draft-${controller.draft.draftId}'),
-            padding: workspaceEntryPadding(
-              context,
-              KUi.of(context),
-              hasToolbar: singleCompact,
-            ),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            children: [
-              if (saveBlock case final kind?) ...[
-                SaveBlockBanner(
-                  kind: kind,
-                  onReload: onReloadLatest,
-                  onDiscard: onDiscard,
-                  busy: controller.isBusy,
+          child: compact
+              ? list
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: list),
+                    Divider(
+                      height: KStroke.border,
+                      thickness: KStroke.border,
+                      color: ui.colors.outline,
+                    ),
+                    Padding(
+                      key: const Key('workspace-draft-sticky-bar'),
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        ui.metrics.pageInset,
+                        KSpace.sm,
+                        ui.metrics.pageInset,
+                        KSpace.sm + KWindowChrome.paddingOf(context).bottom,
+                      ),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: _buildDesktopActions(l10n),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: KSpace.lg),
-              ],
-              WorkspaceDraftIdentity(
-                session: session,
-                controller: controller,
-                focus: focus,
-                templateLabels:
-                    templateLabels ??
-                    localizedDraftTemplateLabels(context.l10n),
-                entry: entry,
-                onApply: onApply,
-                onSelectGroup: onSelectGroup,
-                onSelectTemplate: onSelectTemplate,
-                actions: compact ? null : _buildDesktopActions(context.l10n),
-              ),
-              const SizedBox(height: KSpace.fieldGap),
-              _buildFieldsSection(),
-              const SizedBox(height: KSpace.lg),
-              _buildDetailsPanel(),
-              const SizedBox(height: KSpace.lg),
-              WorkspaceDraftAutoTypeSection(
-                draftId: controller.draft.draftId,
-                autotype: controller.draft.autotype,
-                readOnly: controller.isBusy,
-                onChanged: controller.updateAutoType,
-                policies: safeReadFillPolicies(session),
-                inherited: controller.draft.inheritedFillPolicy,
-                customFieldNames: [
-                  for (final field in controller.draft.orderedFields)
-                    if (!field.isRemoved && field.role == FieldRoleView.custom)
-                      field.name,
-                ],
-                showAutoTypeControls: usesDesktopWindows(
-                  Theme.of(context).platform,
-                ),
-                onSaveAsPolicy: controller.isBusy
-                    ? null
-                    : () => _saveDraftAsPolicy(context, session),
-              ),
-            ],
-          ),
         ),
       ),
     );

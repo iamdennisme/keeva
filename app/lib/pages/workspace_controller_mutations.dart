@@ -326,6 +326,20 @@ class WorkspaceMutationCoordinator {
     final message = restoredTo == null
         ? structureSuccessText(action, l10n: _store.l10n)
         : _store.l10n.workspaceRestoredTo(restoredTo);
+    final undo = action == StructureActionView.trash
+        ? currentUndoState()
+        : null;
+    if (undo != null && undo.canUndo && _store.onActionToast != null) {
+      _store.onActionToast!(
+        message,
+        isError: false,
+        actionLabel: _store.l10n.commonUndo,
+        onAction: () => unawaited(
+          submitUndo(undo.reference, StructureUndoDirectionView.undo),
+        ),
+      );
+      return;
+    }
     _store.onToast?.call(message, isError: false);
   }
 

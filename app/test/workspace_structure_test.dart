@@ -408,7 +408,10 @@ void main() {
     expect(workspaceKey('workspace-structure-history'), findsNothing);
     expect(workspaceKey('workspace-structure-undo'), findsNothing);
     expect(workspaceKey('workspace-structure-redo'), findsNothing);
-    expect(find.text('撤销'), findsNothing);
+    expect(
+      find.descendant(of: workspaceKey('k-toast'), matching: find.text('撤销')),
+      findsOneWidget,
+    );
 
     await searchWorkspace(t, 'atlas');
     await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -543,14 +546,14 @@ void main() {
     expect(workspaceKey('history-version-0'), findsOneWidget);
   });
 
-  testWidgets('移入回收站后，通知不再提供撤销按钮', (t) async {
+  testWidgets('移入回收站后，通知提供撤销按钮', (t) async {
     await mountWorkspace(t, api, size: const Size(390, 844));
     await tapWorkspace(t, 'entry-synthetic');
     await tapWorkspace(t, 'workspace-entry-actions');
     await tapWorkspace(t, 'workspace-entry-remove');
     expect(workspaceKey('entry-synthetic'), findsNothing);
     expect(find.text('已移入回收站'), findsOneWidget);
-    expect(find.text('撤销'), findsNothing);
+    expect(find.text('撤销'), findsOneWidget);
   });
 
   testWidgets('保存进行中显示居中加载指示器且无禁用取消按钮，完成后消失', (t) async {
@@ -718,18 +721,18 @@ void main() {
         structureConfirmationDetail(
           preview(StructureActionView.trash, groups: 2, entries: 3),
         ),
-        '内含 2 个分组和 3 个条目，可随时恢复。',
+        '内含 2 个分组和 3 个条目，清空前可从回收站恢复。',
       );
       final groupsOnly = structureConfirmationDetail(
         preview(StructureActionView.trash, groups: 2, entries: 0),
       );
-      expect(groupsOnly, '内含 2 个分组，可随时恢复。');
+      expect(groupsOnly, '内含 2 个分组，清空前可从回收站恢复。');
       expect(groupsOnly, isNot(contains('0 个')));
 
       final entriesOnly = structureConfirmationDetail(
         preview(StructureActionView.trash, groups: 0, entries: 5),
       );
-      expect(entriesOnly, '内含 5 个条目，可随时恢复。');
+      expect(entriesOnly, '内含 5 个条目，清空前可从回收站恢复。');
       expect(entriesOnly, isNot(contains('0 个')));
     });
 

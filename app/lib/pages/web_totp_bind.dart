@@ -9,6 +9,7 @@ import '../src/rust/api/autofill.dart';
 import '../src/rust/api/session_views.dart';
 import '../src/rust/api/workspace_save.dart';
 import '../theme/theme.dart';
+import '../ui/glyphs.dart';
 import '../ui/ui.dart';
 import 'draft_save_feedback.dart';
 import 'shared/totp_preview_card.dart';
@@ -376,6 +377,25 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
   ) => (
     filled == true ? l.webTotpSavedAndFilled : l.webTotpSavedToVault,
     [
+      Builder(
+        builder: (context) {
+          final c = KUi.of(context).colors;
+          return Center(
+            child: Container(
+              key: const Key('workspace-web-totp-done-icon'),
+              width: KControlShared.vaultBadgeLarge,
+              height: KControlShared.vaultBadgeLarge,
+              decoration: BoxDecoration(color: c.tealC, shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: GlyphIcon(
+                Glyph.check,
+                size: KIconSize.md,
+                color: c.onTealC,
+              ),
+            ),
+          );
+        },
+      ),
       if (filled == false)
         WebTotpStatusText(l.webTotpNotAutoFilledHint)
       else if (filled == null)
@@ -405,7 +425,7 @@ class _WebTotpBindDialogState extends State<WebTotpBindDialog>
       child: KDialogShell(
         key: const Key('workspace-web-totp-bind'),
         title: title,
-        showClose: canDismiss,
+        showClose: canDismiss && actions.isEmpty,
         onClose: canDismiss ? _escape : null,
         footer: actions.isEmpty
             ? null

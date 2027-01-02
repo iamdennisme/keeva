@@ -198,46 +198,59 @@ class AppearanceSettingsSection extends StatelessWidget {
     BuildContext context,
     AppLocalizations l10n,
     Brightness brightness,
-  ) => SettingsSection(
-    title: l10n.settingsColorThemeTitle,
-    child: _choiceGrid(context, ColorStyleView.values.length, [
-      for (final style in ColorStyleView.values)
-        () {
-          final swatch = keevaColors(
-            brightness: brightness,
-            highContrast: MediaQuery.highContrastOf(context),
-            style: KColorStyle.values.byName(style.name),
-          );
-          final isSelected = projection.colorStyle == style;
-          return KChoice(
-            key: Key('settings-palette-${style.name}'),
-            label: colorStyleLabel(style, l10n: l10n),
-            selected: isSelected,
-            showLabel: false,
-            showCheckBadge: false,
-            onPressed: busy ? null : () => onColorStyle(style),
-            preview: SizedBox.square(
-              dimension: KIconSize.lg,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: swatch.primary,
+  ) {
+    final highContrast = MediaQuery.highContrastOf(context);
+    final ui = KUi.of(context);
+    final columns = compact || MediaQuery.textScalerOf(context).scale(1) >= 1.2
+        ? 3
+        : ColorStyleView.values.length;
+    return SettingsSection(
+      title: l10n.settingsColorThemeTitle,
+      child: _choiceGrid(context, columns, [
+        for (final style in ColorStyleView.values)
+          () {
+            final swatch = keevaColors(
+              brightness: brightness,
+              highContrast: false,
+              style: KColorStyle.values.byName(style.name),
+            );
+            final isSelected = projection.colorStyle == style;
+            return KChoice(
+              key: Key('settings-palette-${style.name}'),
+              label: colorStyleLabel(style, l10n: l10n),
+              selected: isSelected,
+              showLabel: true,
+              showCheckBadge: false,
+              onPressed: busy ? null : () => onColorStyle(style),
+              preview: SizedBox.square(
+                dimension: KIconSize.lg,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: swatch.primary,
+                    border: highContrast
+                        ? Border.all(
+                            color: ui.colors.outlineStrong,
+                            width: KStroke.border,
+                          )
+                        : null,
+                  ),
+                  child: isSelected
+                      ? Center(
+                          child: GlyphIcon(
+                            Glyph.check,
+                            size: KIconSize.sm,
+                            color: swatch.onPrimary,
+                          ),
+                        )
+                      : null,
                 ),
-                child: isSelected
-                    ? Center(
-                        child: GlyphIcon(
-                          Glyph.check,
-                          size: KIconSize.sm,
-                          color: swatch.onPrimary,
-                        ),
-                      )
-                    : null,
               ),
-            ),
-          );
-        }(),
-    ]),
-  );
+            );
+          }(),
+      ]),
+    );
+  }
 
   Widget _iconBadge(KIconPack pack, IdentityGlyph g, Color fill, Color ink) =>
       DecoratedBox(
@@ -274,7 +287,7 @@ class AppearanceSettingsSection extends StatelessWidget {
               key: Key('settings-pack-${pack.name}'),
               label: label,
               selected: projection.iconPack == pack,
-              showLabel: false,
+              showLabel: true,
               preview: Wrap(
                 spacing: compact ? KSpace.xs : KSpace.sm,
                 runSpacing: KSpace.xs,

@@ -231,7 +231,7 @@ class SettingsStorageSection extends StatelessWidget {
                   key: Key('settings-storage-delete-${connection.id}'),
                   destructive: true,
                   leading: const GlyphIcon(Glyph.trash),
-                  label: l10n.commonDelete,
+                  label: l10n.commonRemove,
                   onPressed: busy
                       ? null
                       : () => unawaited(_delete(context, connection)),
@@ -277,6 +277,22 @@ class SettingsStorageSection extends StatelessWidget {
           iconFill: ui.colors.tealC,
           title: l10n.settingsSummaryStorageCount(0),
           subtitle: l10n.settingsStorageEmptySubtitle,
+          action: KButton(
+            l10n.createAddStorage,
+            key: const Key('settings-storage-empty-add'),
+            glyph: Glyph.plus,
+            kind: KButtonKind.primary,
+            onPressed: busy
+                ? null
+                : () => unawaited(() async {
+                    await showRemoteSources(
+                      context,
+                      host: host,
+                      addStorageOnly: true,
+                    );
+                    if (context.mounted) onRefresh();
+                  }()),
+          ),
         ),
       );
     }

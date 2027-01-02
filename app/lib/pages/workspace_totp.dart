@@ -239,23 +239,65 @@ class _WorkspaceRelatedCardState extends State<WorkspaceRelatedCard> {
     if (value == null && widget.attachments.isEmpty) {
       return const SizedBox.shrink();
     }
+    final l = context.l10n;
     final ui = KUi.of(context);
+    final attachmentHeading = Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: KSpace.xs,
+        bottom: KSpace.xs,
+      ),
+      child: Text(
+        l.commonAttachments,
+        style: ui.style(ui.type.fieldLabel, color: ui.colors.onSurfaceVariant),
+      ),
+    );
+    if (value == null) {
+      return Padding(
+        key: const Key('workspace-related-card'),
+        padding: const EdgeInsets.only(top: KSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            attachmentHeading,
+            workspaceGlassRows(ui, widget.attachments),
+          ],
+        ),
+      );
+    }
+    final rows = <Widget>[
+      TotpRow(
+        code: value,
+        clock: widget.clock,
+        onRefresh: () {
+          if (mounted) setState(_read);
+        },
+        onCopy: () =>
+            workspaceCopyTotp(session: widget.session, id: widget.entryId),
+      ),
+      if (widget.attachments.isNotEmpty) ...[
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: KSpace.sm),
+              child: Text(
+                l.commonAttachments,
+                style: ui.style(
+                  ui.type.fieldLabel,
+                  color: ui.colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+            widget.attachments.first,
+          ],
+        ),
+        ...widget.attachments.skip(1),
+      ],
+    ];
     return Padding(
       key: const Key('workspace-related-card'),
       padding: const EdgeInsets.only(top: KSpace.md),
-      child: workspaceGlassRows(ui, [
-        if (value != null)
-          TotpRow(
-            code: value,
-            clock: widget.clock,
-            onRefresh: () {
-              if (mounted) setState(_read);
-            },
-            onCopy: () =>
-                workspaceCopyTotp(session: widget.session, id: widget.entryId),
-          ),
-        ...widget.attachments,
-      ]),
+      child: workspaceGlassRows(ui, rows),
     );
   }
 }

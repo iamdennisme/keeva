@@ -156,6 +156,23 @@ bool _hasAsciiLetter(String value) => RegExp(r'[A-Za-z]').hasMatch(value);
 String _spacedNameSuffix(String name) =>
     _hasAsciiLetter(name) ? '$name ' : name;
 
+bool _openErrorMatchesUnavailable(
+  OpenErrorView? error,
+  UnavailableReasonView? reason,
+) => switch ((error, reason)) {
+  (
+    OpenErrorView.networkUnavailable ||
+        OpenErrorView.tlsFailed ||
+        OpenErrorView.invalidResponse,
+    UnavailableReasonView.networkUnavailable,
+  ) =>
+    true,
+  (OpenErrorView.notFound, UnavailableReasonView.notFound) => true,
+  (OpenErrorView.permissionDenied, UnavailableReasonView.permissionDenied) =>
+    true,
+  _ => false,
+};
+
 String? accessToastText(
   AccessIssue issue,
   String? biometricName, {
@@ -166,7 +183,10 @@ String? accessToastText(
   return switch (issue.kind) {
     AccessIssueKind.requiresPassword => l.accessIssueRequiresPassword,
     AccessIssueKind.differentFile => l.accessIssueDifferentFile,
-    AccessIssueKind.open => errorText(issue.openError, l10n: l),
+    AccessIssueKind.open =>
+      _openErrorMatchesUnavailable(issue.openError, unavailableReason)
+          ? null
+          : errorText(issue.openError, l10n: l),
     AccessIssueKind.unavailable =>
       unavailableReason != null ? null : l.accessLost,
     AccessIssueKind.saveFailed => l.accessIssueSaveFailed,

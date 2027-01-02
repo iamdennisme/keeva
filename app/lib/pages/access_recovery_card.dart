@@ -121,7 +121,7 @@ class AccessRecoveryCard extends StatelessWidget {
       RecoveryActionKindView_OpenOfflineCache() => (
         l10n.commonOpenOfflineCache,
         const Key('offline-cache'),
-        null,
+        Glyph.eye,
         () => onIntent(
           AccessIntent(kind: AccessIntentKind.openOfflineCache, id: targetId),
         ),
@@ -176,9 +176,10 @@ class _RecoveryReasonBanner extends StatelessWidget {
             sourceLabel.isNotEmpty
         ? l10n.accessUnavailableAuthExpiredSource(sourceLabel)
         : copy.heading;
-    final body =
-        reason == UnavailableReasonView.notFound &&
-            target.directory.trim().isNotEmpty
+    final showOriginalPath =
+        reason == UnavailableReasonView.notFound ||
+        reason == UnavailableReasonView.permissionDenied;
+    final body = showOriginalPath && target.directory.trim().isNotEmpty
         ? l10n.accessUnavailableOriginalPath(
             copy.description,
             target.directory.trim(),

@@ -165,9 +165,11 @@ class WebdavFormView extends StatelessWidget {
     const SizedBox(height: KSpace.md),
     KField(
       label: l10n.remoteWebdavUrl,
+      hint: 'https://example.com/dav/',
       fieldKey: const Key('webdav-url'),
       focusNode: urlFocus,
       controller: urlController,
+      keyboardType: TextInputType.url,
       reserveValidationSpace: false,
       enabled: !busy,
       error:
@@ -256,28 +258,49 @@ class WebdavFormView extends StatelessWidget {
     ],
   );
 
-  Widget _reauthCard(KUi ui) => Container(
-    padding: const EdgeInsets.all(KSpace.md),
-    decoration: kCornerDecoration(
-      color: ui.colors.container,
-      borderRadius: BorderRadius.circular(KRadius.liquidCard),
-      side: BorderSide(color: ui.colors.outline, width: KStroke.border),
-    ),
-    child: Row(
-      spacing: KSpace.md,
-      children: [
-        const KRemoteMark.provider(ConnectionKindView.webDav),
-        Expanded(
-          child: Text(
-            connection?.displayName ?? 'WebDAV',
-            style: ui
-                .style(ui.type.control)
-                .copyWith(fontWeight: KTypeTokens.medium),
+  Widget _reauthCard(KUi ui) {
+    final subtitle = connection?.subtitle?.trim();
+    return Container(
+      padding: const EdgeInsets.all(KSpace.md),
+      decoration: kCornerDecoration(
+        color: ui.colors.container,
+        borderRadius: BorderRadius.circular(KRadius.liquidCard),
+        side: BorderSide(color: ui.colors.outline, width: KStroke.border),
+      ),
+      child: Row(
+        spacing: KSpace.md,
+        children: [
+          const KRemoteMark.provider(ConnectionKindView.webDav),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  connection?.displayName ?? 'WebDAV',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui
+                      .style(ui.type.control)
+                      .copyWith(fontWeight: KTypeTokens.medium),
+                ),
+                if (subtitle != null && subtitle.isNotEmpty)
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ui.style(
+                      ui.type.caption,
+                      color: ui.colors.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -311,6 +334,8 @@ class WebdavFormFooter extends StatelessWidget {
     required this.onSubmit,
     required this.onCancel,
     this.showCancel = true,
+    this.formListenable,
+    this.canSubmit,
   });
 
   final bool reauthorizing;
@@ -319,13 +344,12 @@ class WebdavFormFooter extends StatelessWidget {
   final VoidCallback onSubmit;
   final VoidCallback onCancel;
   final bool showCancel;
+  final Listenable? formListenable;
+  final bool Function()? canSubmit;
 
-  @override
-  Widget build(BuildContext context) {
-    final l10n =
-        AppLocalizations.of(context) ??
-        lookupAppLocalizations(const Locale('en'));
-    final submit = KButton(
+  Widget _buildSubmit(AppLocalizations l10n) {
+    final enabled = !busy && (canSubmit?.call() ?? true);
+    return KButton(
       reauthorizing ? l10n.remoteWebdavUpdateAuth : l10n.commonAdd,
       key: const Key('webdav-submit'),
       kind: KButtonKind.primary,
@@ -334,8 +358,21 @@ class WebdavFormFooter extends StatelessWidget {
           busy &&
           busyKind != RemoteBusyKind.submitWebdav &&
           busyKind != RemoteBusyKind.reauthorizeWebdav,
-      onPressed: busy ? null : onSubmit,
+      onPressed: enabled ? onSubmit : null,
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    final submit = formListenable == null
+        ? _buildSubmit(l10n)
+        : ListenableBuilder(
+            listenable: formListenable!,
+            builder: (_, _) => _buildSubmit(l10n),
+          );
     if (!showCancel) return submit;
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,

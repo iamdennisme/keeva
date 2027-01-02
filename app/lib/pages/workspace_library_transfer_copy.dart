@@ -108,6 +108,40 @@ String importFooterSummaryText(
   return l.transferFooterEntriesOnly('${preview.importableEntries}');
 }
 
+String importSlotLabel(
+  ImportSlotView slot, {
+  required bool isCsv,
+  AppLocalizations? l10n,
+}) {
+  if (isCsv) return slot.label;
+  final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
+  return switch (slot.label) {
+    'vault' || 'folder' || 'folders' => l.transferSlotGroupPath,
+    'title' || 'name' => l.fieldTitle,
+    'subtitle' => l.transferSlotSubtitle,
+    'username' || 'login.username' => l.fieldUsername,
+    'email' => l.transferSlotEmail,
+    'password' || 'login.password' => l.fieldPassword,
+    'url' || 'login.uris[0]' => l.fieldUrl,
+    'urls' || 'login.uris[2..]' => l.transferSlotExtraUrls,
+    'totp' || 'login.totp' => l.commonTotp,
+    'creditCard' || 'creditcard' || 'card' => l.transferSlotBankCardFields,
+    'identity' => l.transferSlotIdentityFields,
+    'server' => l.transferSlotServerFields,
+    'notes' || 'note' => l.fieldNotes,
+    'tags' => l.commonTags,
+    'archived' => l.transferSlotArchived,
+    'reprompt' => l.transferSlotReprompt,
+    'sections.fields' || 'fields' => l.transferSlotCustomPlain,
+    'sections.concealed' ||
+    'fields.hidden' ||
+    'fields.sensitive' => l.transferSlotCustomProtected,
+    'files/*' || 'files' || 'attachments' => l.commonAttachments,
+    'passkey' || 'fido2Credentials' => l.commonPasskey,
+    _ => slot.label,
+  };
+}
+
 String? slotSampleText(ImportSlotView slot, {AppLocalizations? l10n}) {
   final l = l10n ?? lookupAppLocalizations(const Locale('zh'));
   if (slot.unimportable case final reason?) {

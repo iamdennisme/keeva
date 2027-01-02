@@ -219,11 +219,13 @@ class KSegmentedChoice<T extends Object> extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     final c = ui.colors;
+    final highContrast = MediaQuery.highContrastOf(context);
     final glass = ui.liquid && !settingsStyle;
     final face = ui.touch
         ? KControlShared.segmentTouchFace
         : KControlShared.segmentFace;
-    final inset = (ui.metrics.target - face) / 2;
+    final height = max(ui.metrics.target, face);
+    final inset = (height - face) / 2;
     final trackRadius = BorderRadius.circular(
       glass ? KRadius.pill : KRadius.navigationMark,
     );
@@ -232,9 +234,7 @@ class KSegmentedChoice<T extends Object> extends StatelessWidget {
         ? BorderSide(color: c.outline, width: KStroke.border)
         : settingsStyle
         ? BorderSide(
-            color: MediaQuery.highContrastOf(context)
-                ? c.outlineStrong
-                : c.outline,
+            color: highContrast ? c.outlineStrong : c.outline,
             width: KStroke.border,
           )
         : BorderSide.none;
@@ -277,7 +277,14 @@ class KSegmentedChoice<T extends Object> extends StatelessWidget {
           child: Row(
             children: [
               for (final option in options.entries)
-                Expanded(child: _option(ui, option)),
+                Expanded(
+                  child: _option(
+                    ui,
+                    option,
+                    height: height,
+                    highContrast: highContrast,
+                  ),
+                ),
             ],
           ),
         ),
@@ -285,14 +292,22 @@ class KSegmentedChoice<T extends Object> extends StatelessWidget {
     );
   }
 
-  Widget _option(KUi ui, MapEntry<T, String> option) {
+  Widget _option(
+    KUi ui,
+    MapEntry<T, String> option, {
+    required double height,
+    required bool highContrast,
+  }) {
     final c = ui.colors;
     final checked = option.key == selected;
     final emphasized = settingsStyle && checked;
     final glass = ui.liquid && !settingsStyle;
     final enabled = onSelected != null;
+    final hcSelected = highContrast && checked;
     final ink = !enabled
         ? ui.disabled
+        : hcSelected
+        ? c.onPrimaryContainer
         : emphasized
         ? c.primary
         : glass && checked
@@ -315,13 +330,22 @@ class KSegmentedChoice<T extends Object> extends StatelessWidget {
         builder: (_, hovered, pressed, ring) => Padding(
           padding: EdgeInsets.symmetric(
             horizontal: KStroke.border,
-            vertical: (ui.metrics.target - KControlShared.segmentThumb) / 2,
+            vertical: max(
+              KStroke.border,
+              (height - KControlShared.segmentThumb) / 2,
+            ),
           ),
           child: _surface(
             ui: ui,
             fill: checked
-                ? (glass ? c.primaryContainer : c.surface)
+                ? (hcSelected || glass ? c.primaryContainer : c.surface)
                 : Colors.transparent,
+            side: hcSelected
+                ? BorderSide(
+                    color: enabled ? c.primary : ui.disabled,
+                    width: KStroke.border,
+                  )
+                : BorderSide.none,
             cornerRadius: glass ? KRadius.pill : KRadius.liquidCheck,
             foreground: ink,
             hovered: hovered,

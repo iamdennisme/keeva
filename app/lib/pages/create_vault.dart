@@ -553,6 +553,22 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
     ),
   };
 
+  int get _stepNumber => switch (_step) {
+    _CreateStep.location => 1,
+    _CreateStep.info => 2,
+    _CreateStep.keyFile => 3,
+  };
+
+  Widget _buildStepIndicator(BuildContext context) => Align(
+    alignment: Alignment.center,
+    child: KStatusChip(
+      key: const Key('create-step-indicator'),
+      label: '$_stepNumber / 3',
+      tone: KStatusTone.neutral,
+      pill: true,
+    ),
+  );
+
   Widget _buildContent({required bool compact}) {
     final stepBody = switch (_step) {
       _CreateStep.location => CreateLocationStep(
@@ -589,7 +605,11 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [stepBody],
+        children: [
+          _buildStepIndicator(context),
+          const SizedBox(height: KSpace.md),
+          stepBody,
+        ],
       );
     }
     final cta = _buildPrimaryCta();
@@ -598,7 +618,9 @@ class _CreateVaultFormState extends State<CreateVaultForm> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildDesktopHeader(),
-        const SizedBox(height: KSpace.xl),
+        const SizedBox(height: KSpace.sm),
+        _buildStepIndicator(context),
+        const SizedBox(height: KSpace.lg),
         stepBody,
         if (cta != null) ...[const SizedBox(height: KSpace.xl), cta],
       ],

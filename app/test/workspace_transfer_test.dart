@@ -165,7 +165,7 @@ void main() {
             .onPressed,
         isNotNull,
       );
-      expect(_key('transfer-import-notice'), findsNothing);
+      expect(_key('transfer-import-notice'), findsOneWidget);
       expect(find.byType(KNotice), findsOneWidget);
     });
 
@@ -195,11 +195,11 @@ void main() {
       expect(find.byType(KNotice), findsOneWidget);
     });
 
-    testWidgets('独立挂载只读或冲突态时内部同样零重复横幅', (tester) async {
+    testWidgets('独立挂载只读或冲突态时内联与外层提示分工清晰', (tester) async {
       api.setReadOnly(true);
       await _mountStandaloneTransfer(tester, api, writable: false);
-      expect(_key('transfer-import-notice'), findsNothing);
-      expect(find.byType(KNotice), findsNothing);
+      expect(_key('transfer-import-notice'), findsOneWidget);
+      expect(find.byType(KNotice), findsOneWidget);
 
       api.resetTransfer();
       api.saveBlock = SaveBlockKindView.externalModification;

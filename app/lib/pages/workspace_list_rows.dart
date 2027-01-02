@@ -239,7 +239,7 @@ class WorkspaceListItem extends StatelessWidget {
         if (group?.isNotEmpty ?? false) group!,
         if (hasPasskey) l.listItemHasPasskey,
         if (favorite) l.commonFavorited,
-      ].join('，'),
+      ].join(l.localeName.startsWith('zh') ? '，' : ', '),
       selected: selected,
       liquidSelection: true,
       cornerRadius: ui.liquid ? KRadius.liquidRow : KRadius.row,

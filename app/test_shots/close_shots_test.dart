@@ -86,7 +86,8 @@ void main() {
         api.saveReply = (_) => failedWith(DraftSaveIssueView.writeFailed);
         await tapWorkspace(t, 'workspace-draft-save');
         await capture(t, failedDraft, 'draft-save-failed-$surface-$name');
-        await t.pump(KDurations.toast);
+        await t.pump(KDurations.errorToast);
+        await t.pumpAndSettle();
 
         api.saveReply = (_) => failedWith(DraftSaveIssueView.titleRequired);
         await t.enterText(titleField(), '');

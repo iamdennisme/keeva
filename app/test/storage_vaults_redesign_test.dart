@@ -344,7 +344,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('1 / 2'), findsNothing);
-    expect(find.text('1 / 3'), findsNothing);
+    expect(find.text('1 / 3'), findsOneWidget);
     expect(find.byKey(const Key('create-step1-next')), findsNothing);
     expect(find.byKey(const Key('create-pick-local-dir')), findsNothing);
     await tester.tap(find.byKey(const Key('create-dest-local')));
@@ -396,10 +396,16 @@ void main() {
     await tester.tap(find.byKey(const Key('create-key-mode-generate')));
     await tester.pumpAndSettle();
     expect(find.text('测试主库.keyx'), findsNothing);
-    expect(find.text('新建的密钥文件仅保存在本机。'), findsNothing);
+    expect(
+      find.byKey(const Key('create-key-local-only-notice')),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const Key('create-key-local-only-tip')));
     await tester.pumpAndSettle();
-    expect(find.text('新建的密钥文件仅保存在本机。'), findsOneWidget);
+    expect(
+      find.byKey(const Key('create-key-local-only-popover')),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const Key('create-key-local-only-tip')));
     await tester.pumpAndSettle();
     expect(

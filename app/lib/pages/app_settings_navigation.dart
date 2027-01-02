@@ -62,14 +62,14 @@ bool isSettingsCategoryAllowed(
 
 enum SettingsCategory {
   appearance(IdentityGlyph.palette),
-  security(IdentityGlyph.timer),
+  security(IdentityGlyph.lock),
   autofill(IdentityGlyph.key),
   vaults(IdentityGlyph.vault),
   storage(IdentityGlyph.globe),
   advanced(IdentityGlyph.terminal),
-  about(IdentityGlyph.star),
-  general(IdentityGlyph.vault, LibrarySettingsSection.general),
-  credentials(IdentityGlyph.lock, LibrarySettingsSection.credentials),
+  about(IdentityGlyph.note),
+  general(IdentityGlyph.tag, LibrarySettingsSection.general),
+  credentials(IdentityGlyph.keyFile, LibrarySettingsSection.credentials),
   transfer(IdentityGlyph.folder, LibrarySettingsSection.transfer);
 
   const SettingsCategory(this.glyph, [this.section]);
@@ -310,28 +310,37 @@ class SettingsNavigationPane extends StatelessWidget {
     required bool compact,
     required EdgeInsetsDirectional padding,
   }) {
+    final canReturn = canLeaveRoute && !busy;
+    final foreground = canReturn
+        ? ui.colors.primary
+        : ui.colors.onSurfaceVariant;
     final content = Row(
       mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
       spacing: KSpace.xs,
       children: [
-        GlyphIcon(
-          Glyph.lock,
-          size: KIconSize.sm,
-          color: ui.colors.onSurfaceVariant,
-        ),
+        GlyphIcon(Glyph.lock, size: KIconSize.sm, color: foreground),
         Flexible(
           child: Text(
             l10n.settingsLockedNotice,
-            style: ui.style(ui.type.caption, color: ui.colors.onSurfaceVariant),
+            style: ui.style(ui.type.caption, color: foreground),
           ),
         ),
+        if (canReturn)
+          GlyphIcon(Glyph.chevronRight, size: KIconSize.sm, color: foreground),
       ],
     );
+    final body = canReturn
+        ? KListAction(
+            label: l10n.settingsLockedNotice,
+            cornerRadius: KRadius.row,
+            onPressed: onLeaveRoute,
+            child: Padding(padding: padding, child: content),
+          )
+        : Padding(padding: padding, child: content);
     if (compact) {
-      return Padding(
+      return KeyedSubtree(
         key: const Key('settings-locked-notice'),
-        padding: padding,
-        child: Center(child: content),
+        child: Center(child: body),
       );
     }
     return DecoratedBox(
@@ -339,7 +348,7 @@ class SettingsNavigationPane extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: ui.colors.outline)),
       ),
-      child: Padding(padding: padding, child: content),
+      child: body,
     );
   }
 
@@ -563,7 +572,9 @@ class SettingsNavigationPane extends StatelessWidget {
     return KNavigationItem(
       key: Key('settings-category-${category.name}'),
       label: category.localizedTitle(l10n),
-      trailingValue: compact ? _categoryTrailingValue(l10n, category) : null,
+      trailingValue: showAutofillAttention
+          ? l10n.autofillAndroidBadgeSetup
+          : (compact ? _categoryTrailingValue(l10n, category) : null),
       trailing: showAutofillAttention
           ? GlyphIcon(
               Glyph.error,

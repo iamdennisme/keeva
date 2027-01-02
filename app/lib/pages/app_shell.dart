@@ -89,6 +89,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _pendingMenuSwitchLocks = 0;
   int _androidFillRefreshVersion = 0;
   bool _androidAutofillBannerDismissed = false;
+  bool _workspaceDrawerOpen = false;
   AndroidFillStatus? _androidFillStatus;
   VoidCallback? _unregisterUpdateInstallPreparer;
 
@@ -572,11 +573,12 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
           _pendingMenuSwitchLocks = 0;
         }
         KStatusToast.dismiss(context);
+        _workspaceDrawerOpen = false;
         _coordinator.handleLockedEvent(preserveSwitchForm: preserveSwitchForm);
         if (!preserveSwitchForm) _dismissLockedUi();
         _paintWhileHidden();
         _nativeMenu.currentState?.queueRefresh();
-        final message = lockReasonText(reason);
+        final message = lockReasonText(reason, l10n: context.l10n);
         if (message != null) KStatusToast.show(context, message);
       default:
         showShellNoticeToast(
@@ -680,7 +682,11 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         case CreateVaultOutcomeView_Created():
           _coordinator.handleCreatedEvent();
         case CreateVaultOutcomeView_Failed(:final error, :final keyFile):
-          _coordinator.handleCreateFailedEvent(error, keyFile);
+          _coordinator.handleCreateFailedEvent(
+            error,
+            keyFile,
+            l10n: mounted ? context.l10n : null,
+          );
         case CreateVaultOutcomeView_Cancelled():
           break;
       }
@@ -722,6 +728,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       if (identity != _workspaceIdentity) {
         _workspaceIdentity = identity;
         _workspaceKey = GlobalKey<WorkspaceState>();
+        _workspaceDrawerOpen = false;
       }
       return Workspace(
         key: _workspaceKey,
@@ -737,6 +744,11 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         onCreateVault: _openCreateFromShell,
         onSettings: _settings,
         onEditMenuChanged: _queueMenuItems,
+        onDrawerChanged: (open) {
+          if (mounted && _workspaceDrawerOpen != open) {
+            setState(() => _workspaceDrawerOpen = open);
+          }
+        },
         host: widget.host,
         onLock: () => unawaited(lock()),
         listTopBanner:
@@ -816,7 +828,16 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final ui = KUi.of(context);
     final unlocked = _coordinator.isUnlocked;
     final generatorOpen = _coordinator.generatorOpen;
+    final compact = MediaQuery.sizeOf(context).width < KBreakpoint.medium;
+    final hideUpdateBanner =
+        generatorOpen ||
+        _coordinator.creating ||
+        (unlocked && compact && _workspaceDrawerOpen);
     final chrome = KWindowChrome.directionalPaddingOf(context);
+    final updateBottom =
+        KSpace.lg +
+        chrome.bottom +
+        (unlocked && compact ? KSpace.fabClearance - KSpace.lg : 0);
     final content = _buildBodyPage(ui, _coordinator.access);
     final scaffold = KWindowChrome.systemOverlay(
       brightness: Theme.of(context).brightness,
@@ -851,13 +872,13 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
             PositionedDirectional(
               start: KSpace.lg + chrome.start,
               end: KSpace.lg + chrome.end,
-              bottom: KSpace.lg + chrome.bottom,
+              bottom: updateBottom,
               child: Offstage(
-                offstage: generatorOpen,
+                offstage: hideUpdateBanner,
                 child: ExcludeFocus(
-                  excluding: generatorOpen,
+                  excluding: hideUpdateBanner,
                   child: ExcludeSemantics(
-                    excluding: generatorOpen,
+                    excluding: hideUpdateBanner,
                     child: Align(
                       alignment: AlignmentDirectional.bottomEnd,
                       child: ConstrainedBox(

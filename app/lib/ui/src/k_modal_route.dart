@@ -3,6 +3,7 @@ import 'dart:ui' show SemanticsHitTestBehavior;
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/theme.dart';
+import 'k_chrome.dart';
 import 'k_surface.dart';
 
 void removeRouteSafely(Route<dynamic>? route) {
@@ -55,11 +56,16 @@ class KModalRoute<T> extends RawDialogRoute<T> {
          barrierColor: Colors.transparent,
          transitionDuration: KDurations.press,
          pageBuilder: (context, animation, secondaryAnimation) => themes.wrap(
-           KModalTransitionScope(
-             active: !sheetTransition,
-             child: Semantics(
-               hitTestBehavior: SemanticsHitTestBehavior.opaque,
-               child: Builder(builder: builder),
+           Builder(
+             builder: (routeContext) => KWindowChrome.systemOverlay(
+               brightness: Theme.of(routeContext).brightness,
+               child: KModalTransitionScope(
+                 active: !sheetTransition,
+                 child: Semantics(
+                   hitTestBehavior: SemanticsHitTestBehavior.opaque,
+                   child: Builder(builder: builder),
+                 ),
+               ),
              ),
            ),
          ),

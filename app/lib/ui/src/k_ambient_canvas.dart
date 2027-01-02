@@ -68,6 +68,11 @@ class KAmbientCanvas extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final navBottom = MediaQuery.viewPaddingOf(context).bottom;
+    final showAndroidNavScrim =
+        Theme.of(context).platform == TargetPlatform.android &&
+        bottomInset == 0 &&
+        navBottom > KSpace.lg;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -95,6 +100,28 @@ class KAmbientCanvas extends StatelessWidget {
             ),
           ),
         ),
+        if (showAndroidNavScrim)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: navBottom,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                key: const Key('android-nav-bar-scrim'),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      ui.colors.surface.withValues(alpha: 0),
+                      ui.colors.surface,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

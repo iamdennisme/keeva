@@ -431,7 +431,7 @@ class _RemoteDeleteConfirmationDialogState
         content: content,
         error: _error == null ? null : remoteErrorText(_error!, l10n: l10n),
         cancel: l10n.commonCancel,
-        action: _busy ? l10n.commonDeleting : l10n.commonDelete,
+        action: l10n.commonRemove,
         danger: true,
         busy: _busy,
         cancelKey: const Key('delete-connection-cancel'),

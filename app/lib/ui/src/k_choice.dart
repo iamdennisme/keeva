@@ -114,7 +114,9 @@ class KChoice extends StatelessWidget {
           side: selected
               ? BorderSide(color: enabled ? c.primary : ui.disabled)
               : hasPreview
-              ? BorderSide.none
+              ? (MediaQuery.highContrastOf(context)
+                    ? BorderSide(color: enabled ? c.outlineStrong : ui.disabled)
+                    : BorderSide.none)
               : BorderSide(color: enabled ? c.outline : ui.disabled),
           child: ExcludeSemantics(
             child: hasPreview

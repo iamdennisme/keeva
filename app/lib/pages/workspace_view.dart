@@ -34,6 +34,7 @@ class Workspace extends StatefulWidget {
     this.onCreateVault,
     this.onSettings,
     this.onEditMenuChanged,
+    this.onDrawerChanged,
     this.listTopBanner,
   });
 
@@ -47,6 +48,7 @@ class Workspace extends StatefulWidget {
   final VoidCallback? onCreateVault;
   final VoidCallback? onSettings;
   final VoidCallback? onEditMenuChanged;
+  final ValueChanged<bool>? onDrawerChanged;
   final Widget? listTopBanner;
 
   @override
@@ -171,8 +173,13 @@ class WorkspaceState extends State<Workspace> implements WorkspaceMenuPort {
   }
 
   double _toastExtraBottomInset() {
-    if (MediaQuery.sizeOf(context).width >= KBreakpoint.medium) return 0;
-    final showsDock = _controller.draft == null && !_controller.showDetail;
+    if (MediaQuery.sizeOf(context).width >= KBreakpoint.medium) {
+      return _controller.draft != null ? KSpace.fabClearance - KSpace.lg : 0;
+    }
+    final showsDock =
+        _controller.draft == null &&
+        !_controller.showDetail &&
+        !_controller.inRecycle;
     return showsDock ? KSpace.fabClearance - KSpace.lg : 0;
   }
 
@@ -313,6 +320,7 @@ class WorkspaceState extends State<Workspace> implements WorkspaceMenuPort {
         onLock: () => unawaited(_requestManualLock()),
         onSettings: widget.onSettings,
         onEditMenuChanged: widget.onEditMenuChanged,
+        onDrawerChanged: widget.onDrawerChanged,
         listTopBanner: widget.listTopBanner,
         ui: ui,
         width: width,

@@ -510,6 +510,16 @@ class _WorkspaceLibraryTransferState extends State<WorkspaceLibraryTransfer> {
   }
 
   Widget? _buildImportInlineNotice(AppLocalizations l10n) {
+    if (!widget.writable && widget.saveBlock == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: KSpace.rowGap),
+        child: KNotice(
+          key: const Key('transfer-import-notice'),
+          tone: KNoticeTone.warning,
+          body: l10n.transferReadOnlyImportNotice,
+        ),
+      );
+    }
     if (_status.importBlock == ImportBlockReasonView.unsavedEntryDraft) {
       return Padding(
         padding: const EdgeInsets.only(top: KSpace.rowGap),

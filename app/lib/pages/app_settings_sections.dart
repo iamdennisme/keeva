@@ -99,15 +99,15 @@ class SecuritySettingsSection extends StatelessWidget {
         ],
       ),
     );
-    final quickUnlockUnavailable =
-        !projection.quickUnlockConfigured &&
-        access.phase != AccessPhase.restoring &&
-        biometricName(access.biometric, l10n: l10n) == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: quickUnlockUnavailable
-          ? [autoLockSection, gap, clipboardSection, gap, quickUnlockSection]
-          : [quickUnlockSection, gap, autoLockSection, gap, clipboardSection],
+      children: [
+        quickUnlockSection,
+        gap,
+        autoLockSection,
+        gap,
+        clipboardSection,
+      ],
     );
   }
 }

@@ -6,7 +6,7 @@
   "settingsLanguageSystem": "System",
   "settingsLanguageZhHans": "简体中文",
   "settingsLanguageEn": "English",
-  "settingsAppearanceModeTitle": "Appearance",
+  "settingsAppearanceModeTitle": "Theme",
   "settingsAppearanceModeSystem": "System",
   "settingsAppearanceModeLight": "Light",
   "settingsAppearanceModeDark": "Dark",
@@ -34,7 +34,6 @@
   "commonClose": "Close",
   "commonRetry": "Retry",
   "commonSave": "Save",
-  "commonDelete": "Delete",
   "commonDeleting": "Deleting…",
   "commonRemove": "Remove",
   "commonOpen": "Open",
@@ -53,7 +52,7 @@
   "commonLocalFileEllipsis": "Local file…",
   "commonReauthorize": "Reauthorize",
   "commonRelocate": "Relocate",
-  "commonOpenOfflineCache": "Open read-only offline cache",
+  "commonOpenOfflineCache": "View offline copy (read-only)",
   "commonUnnamedVault": "Untitled vault",
   "commonUnnamedFile": "Untitled file",
   "commonUnnamedEntry": "Untitled entry",
@@ -263,7 +262,7 @@
       }
     }
   },
-  "totpRemainingShort": "{seconds, plural, one{{seconds} s left} other{{seconds} s left}}",
+  "totpRemainingShort": "{seconds, plural, one{{seconds}s left} other{{seconds}s left}}",
   "@totpRemainingShort": {
     "placeholders": {
       "seconds": {
@@ -273,7 +272,7 @@
   },
   "totpWaitingRefresh": "Refreshing…",
   "accessClipboardGeneratedPassword": "Generated password",
-  "accessClipboardTotp": "Verification code",
+  "accessClipboardTotp": "One-time code",
   "accessClipboardCustomField": "“{name}”",
   "@accessClipboardCustomField": {
     "placeholders": {
@@ -301,7 +300,7 @@
   "accessLost": "This vault is no longer accessible",
   "accessErrorWrongPassword": "Incorrect master password or key file",
   "accessErrorNotKdbx": "The selected file is not a readable vault",
-  "accessErrorUnsupportedVersion": "Only KDBX 4.0 and 4.1 are supported",
+  "accessErrorUnsupportedVersion": "Only KDBX 4.0 and 4.1 are supported. Upgrade older files in Settings",
   "accessErrorTooLarge": "The vault exceeds the size limit",
   "accessErrorPasswordTooLong": "The master password exceeds the length limit",
   "accessErrorResourceLimit": "File size or encryption parameters exceed supported limits. Adjust and retry.",
@@ -516,7 +515,7 @@
   "remoteStorageActions": "Storage actions",
   "remoteBrowseFolders": "Browse folders",
   "remoteBrowseVaults": "Browse vaults",
-  "remoteDeleteStorage": "Delete storage",
+  "remoteDeleteStorage": "Remove storage",
   "remoteStorageActionFor": "Storage actions · {name}",
   "@remoteStorageActionFor": {
     "placeholders": {
@@ -560,7 +559,7 @@
   "remoteDeleteConfirmAffected": "Also removes these vaults",
   "remoteWebdavName": "Name",
   "remoteWebdavNameError": "Check the name",
-  "remoteWebdavUrl": "HTTPS URL",
+  "remoteWebdavUrl": "Server URL",
   "remoteWebdavLanHttpWarning": "Vault contents remain encrypted over LAN HTTP, while WebDAV credentials travel unencrypted on the local network. Use a dedicated least-privilege WebDAV account.",
   "remoteWebdavCredentialsError": "Check username and password",
   "remoteWebdavCredentialsFormatError": "Check username and password format",
@@ -847,7 +846,7 @@
       }
     }
   },
-  "settingsSummaryStorageCount": "{count, plural, =0{No cloud storage} one{{count} cloud storage} other{{count} cloud storages}}",
+  "settingsSummaryStorageCount": "{count, plural, =0{No cloud storage} one{{count} cloud storage} other{{count} cloud storage sources}}",
   "@settingsSummaryStorageCount": {
     "placeholders": {
       "count": {
@@ -1185,7 +1184,7 @@
     }
   },
   "structureConfirmTrashSimple": "You can restore it from the Recycle Bin.",
-  "structureConfirmTrashTarget": "Includes {target}. You can restore it anytime.",
+  "structureConfirmTrashTarget": "Includes {target}. You can restore it from the Recycle Bin until emptied.",
   "@structureConfirmTrashTarget": {
     "placeholders": {
       "target": {
@@ -1777,14 +1776,14 @@
     }
   },
   "webTotpSaveAndFill": "Save and fill",
-  "webTotpReadbackTitle": "Save result pending",
+  "webTotpReadbackTitle": "Save result unconfirmed",
   "webTotpCheckLater": "Check later",
   "webTotpSavedAndFilled": "Saved and filled verification code",
   "webTotpSavedToVault": "Saved to vault",
   "webTotpNotAutoFilledHint": "Not filled automatically. View or copy it in entry details.",
   "webTotpViewInDetailsHint": "View it in entry details",
   "webTotpErrorUnsupported": "Binding verification codes is not supported on this page",
-  "webTotpErrorUnavailable": "Verification code service is temporarily unavailable",
+  "webTotpErrorUnavailable": "One-time code service is temporarily unavailable",
   "webTotpErrorBusy": "Processing. Try again shortly.",
   "webTotpErrorDenied": "No permission to bind verification code",
   "webTotpErrorCancelled": "Binding cancelled",
@@ -1799,7 +1798,7 @@
   "webTotpErrorMultipleQrCodes": "Multiple QR codes are not supported",
   "webTotpErrorInvalidConfig": "Invalid verification code configuration",
   "webTotpErrorSaveFailed": "Save failed. Changes were not saved.",
-  "webTotpErrorReadbackUncertain": "Could not confirm save result. Verification code was not filled.",
+  "webTotpErrorReadbackUncertain": "Could not confirm save result. One-time code was not filled.",
   "webTotpMatchHost": "Exact match",
   "webTotpMatchSite": "Same domain",
   "webTotpMatchManual": "Manual search",
@@ -1812,7 +1811,7 @@
   "webTotpMismatchWarning": "This entry does not match the current site. Confirm the target entry.",
   "webTotpTrustSourceConfirm": "Confirm source is trusted",
   "webTotpBindEntryConfirm": "Confirm binding to this entry",
-  "totpRefreshLabel": "Verification code · Refreshes every {period}s",
+  "totpRefreshLabel": "One-time code · Refreshes every {period}s",
   "@totpRefreshLabel": {
     "placeholders": {
       "period": {
@@ -1829,7 +1828,7 @@
       }
     }
   },
-  "totpCodeOnly": "Verification code only",
+  "totpCodeOnly": "One-time code only",
   "totpSetupErrorUnsupportedHotp": "HOTP verification codes are not supported",
   "totpSetupErrorReadClipboard": "Could not read image from clipboard. Copy it again and retry.",
   "totpSetupErrorReadScreen": "Could not read captured screen image. Try again.",
@@ -1845,7 +1844,7 @@
   "totpSetupErrorWindowsScreen": "Could not capture screen. Make sure the window is not protected against screenshots.",
   "totpSetupErrorLinuxScreen": "Could not capture screen. Make sure screen capture is allowed.",
   "totpSetupErrorMacScreen": "Screen recording permission is required. Enable it in system settings.",
-  "totpSetupErrorReadOnly": "Vault is read-only. Verification code cannot be set.",
+  "totpSetupErrorReadOnly": "Vault is read-only. One-time code cannot be set.",
   "totpSetupErrorDraftExpired": "Draft expired. Close and try again.",
   "totpSetupDropHint": "Drop QR code image or click to choose",
   "totpSetupSupportedFormats": "PNG or JPEG",
@@ -1902,10 +1901,10 @@
   "remoteDropboxStatusCustomShort": "Custom",
   "remoteDropboxStatusBuiltinShort": "Built-in",
   "remoteDropboxStatusUnconfiguredShort": "Not configured",
-  "remoteDropboxRowTitle": "Dropbox key",
+  "remoteDropboxRowTitle": "Dropbox App Key",
   "remoteOnedriveRowTitle": "OneDrive client ID",
   "remoteOnedriveFieldLabel": "Client ID",
-  "remoteDeleteConfirmTitleNamed": "Delete “{name}”?",
+  "remoteDeleteConfirmTitleNamed": "Remove \"{name}\"?",
   "@remoteDeleteConfirmTitleNamed": {
     "placeholders": {
       "name": {
@@ -1926,7 +1925,7 @@
   "transferSlotUsername": "Username",
   "transferSlotPassword": "Password",
   "transferSlotUrl": "URL",
-  "transferSlotTotp": "TOTP",
+  "transferSlotTotp": "One-time code",
   "transferSlotGroupPath": "Group",
   "transferSlotNotes": "Notes",
   "transferSlotTags": "Tags",
@@ -1938,6 +1937,11 @@
   "transferSlotCustomPlain": "Custom field",
   "transferSlotCustomProtected": "Protected field",
   "transferSlotIgnore": "Do not import",
+  "transferSlotArchived": "Archived",
+  "transferSlotExtraUrls": "Additional URLs",
+  "transferSlotEmail": "Email",
+  "transferSlotSubtitle": "Subtitle",
+  "transferSlotReprompt": "Master password reprompt",
   "transferErrorKdbxUseOpen": "Open KDBX files directly from Vaults",
   "transferErrorEncryptedUnsupported": "Export an unencrypted file from the original app first",
   "transferFileInvalidReference": "File reference expired. Please choose again",
@@ -2348,7 +2352,7 @@
   "fillPolicyReadOnlyNote": "This vault is read-only. Policies cannot be edited.",
   "fillPolicyBuiltinStandard": "Standard login",
   "fillPolicyBuiltinTwoStep": "Two-step login",
-  "fillPolicyBuiltinWithTotp": "Login with TOTP",
+  "fillPolicyBuiltinWithTotp": "Login with one-time code",
   "fillPolicyBuiltinExactHost": "Exact host",
   "fillPolicyBuiltinFullUrl": "Full URL",
   "fillPolicyBuiltinAutoTypeDisabled": "Auto-Type disabled",
@@ -2402,7 +2406,7 @@
       }
     }
   },
-  "fillPolicyTargetGroupsOnly": "{groups} group(s)",
+  "fillPolicyTargetGroupsOnly": "{groups, plural, one{{groups} group} other{{groups} groups}}",
   "@fillPolicyTargetGroupsOnly": {
     "placeholders": {
       "groups": {
@@ -2410,7 +2414,7 @@
       }
     }
   },
-  "fillPolicyTargetEntriesOnly": "{entries} entry(ies)",
+  "fillPolicyTargetEntriesOnly": "{entries, plural, one{{entries} entry} other{{entries} entries}}",
   "@fillPolicyTargetEntriesOnly": {
     "placeholders": {
       "entries": {
@@ -2418,7 +2422,7 @@
       }
     }
   },
-  "fillPolicyTargetGroupsAndEntries": "{groups} group(s) and {entries} entry(ies)",
+  "fillPolicyTargetGroupsAndEntries": "{groups, plural, one{{groups} group} other{{groups} groups}} and {entries, plural, one{{entries} entry} other{{entries} entries}}",
   "@fillPolicyTargetGroupsAndEntries": {
     "placeholders": {
       "groups": {
@@ -2447,7 +2451,7 @@
   },
   "fillPolicyPolicyPreviewLabel": "Effective rule",
   "fillPolicyMenuStatusTwoStep": "Two-step",
-  "fillPolicyMenuStatusWithTotp": "With TOTP",
+  "fillPolicyMenuStatusWithTotp": "With one-time code",
   "fillPolicyTokenUsername": "Username",
   "fillPolicyTokenPassword": "Password",
   "fillPolicyTokenTotp": "TOTP",
@@ -2455,7 +2459,7 @@
   "fillPolicyTokenEnter": "Enter",
   "fillPolicyTokenClearField": "Clear",
   "fillPolicyTokenDelay": "Delay",
-  "fillPolicyGroupScopeNote": "{inheriting} entry(ies) inherit this group. {overridden} entry(ies) have custom overrides.",
+  "fillPolicyGroupScopeNote": "{inheriting, plural, one{{inheriting} entry inherits} other{{inheriting} entries inherit}} this group. {overridden, plural, one{{overridden} entry has} other{{overridden} entries have}} custom overrides.",
   "@fillPolicyGroupScopeNote": {
     "placeholders": {
       "inheriting": {
@@ -2466,7 +2470,7 @@
       }
     }
   },
-  "fillPolicyGroupScopeInheritingOnly": "{inheriting} entry(ies) inherit this group.",
+  "fillPolicyGroupScopeInheritingOnly": "{inheriting, plural, one{{inheriting} entry inherits} other{{inheriting} entries inherit}} this group.",
   "@fillPolicyGroupScopeInheritingOnly": {
     "placeholders": {
       "inheriting": {
@@ -2474,7 +2478,7 @@
       }
     }
   },
-  "fillPolicyGroupScopeOverriddenOnly": "{overridden} entry(ies) have custom overrides.",
+  "fillPolicyGroupScopeOverriddenOnly": "{overridden, plural, one{{overridden} entry has} other{{overridden} entries have}} custom overrides.",
   "@fillPolicyGroupScopeOverriddenOnly": {
     "placeholders": {
       "overridden": {
@@ -2482,7 +2486,7 @@
       }
     }
   },
-  "fillPolicyResetOverriddenTitle": "Reset {count} overridden entry(ies) to inherit",
+  "fillPolicyResetOverriddenTitle": "Reset {count, plural, one{{count} overridden entry} other{{count} overridden entries}} to inherit",
   "@fillPolicyResetOverriddenTitle": {
     "placeholders": {
       "count": {
@@ -2523,7 +2527,7 @@
       }
     }
   },
-  "vaultUpgradePickFileAction": "Upgrade local file",
+  "vaultUpgradePickFileAction": "Upgrade another older file",
   "vaultUpgradeSectionFooter": "Supports KDBX 3.0–4.0 without modifying the original.",
   "vaultUpgradeDialogTitle": "Upgrade to KDBX {target}",
   "@vaultUpgradeDialogTitle": {
@@ -2565,14 +2569,16 @@
   "vaultUpgradeClearKeyFile": "Remove key file",
   "vaultUpgradeErrorWrongPassword": "Master password or key file is incorrect.",
   "vaultUpgradeErrorInvalidKeyFile": "Invalid key file.",
-  "vaultUpgradeErrorUnmodeled": "Source vault contains unmodeled extensions; conversion cancelled to prevent data loss.",
-  "vaultUpgradeErrorReferences": "Source vault has broken references or inline binaries that cannot be converted losslessly.",
-  "vaultUpgradeErrorAmbiguousKeys": "Source vault contains duplicate field keys that cannot be converted losslessly.",
+  "vaultUpgradeErrorUnmodeled": "Source vault contains unsupported structures; conversion cancelled to prevent data loss.",
+  "vaultUpgradeErrorReferences": "Source vault has broken references or unsupported attachments that cannot be converted losslessly.",
+  "vaultUpgradeErrorAmbiguousKeys": "Source vault contains duplicate field names that cannot be converted losslessly.",
   "vaultUpgradeErrorSameAsSource": "Cannot overwrite the original vault file. Choose a new file path.",
   "vaultUpgradeErrorCorrupted": "Source vault is corrupted or failed integrity checks.",
-  "vaultUpgradeErrorResourceLimit": "Source vault exceeds safety size or KDF limits.",
+  "vaultUpgradeErrorResourceLimit": "Source vault exceeds safety size or encryption limits.",
   "vaultUpgradeErrorUnsupported": "This vault version cannot be converted.",
   "vaultUpgradeErrorAlreadyLatest": "This vault is already at the latest version.",
-  "vaultUpgradeErrorVerifyFailed": "Readback verification of the exported file failed. Try again.",
-  "vaultUpgradeErrorWriteFailed": "Failed to write the upgraded vault file."
+  "vaultUpgradeErrorVerifyFailed": "Verification of the exported file failed. Try again.",
+  "vaultUpgradeErrorWriteFailed": "Failed to write the upgraded vault file.",
+  "updateSoftwareSectionTitle": "Software update",
+  "transferReadOnlyImportNotice": "This vault is read-only and cannot import entries."
 }

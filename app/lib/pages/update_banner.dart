@@ -190,7 +190,7 @@ class _UpdateBannerState extends State<UpdateBanner> {
               ? null
               : () => unawaited(_openDetailSheet(state)),
         ),
-        if (!compact && showDismissActions)
+        if (showDismissActions)
           KIconAction(
             key: const Key('update-banner-remind'),
             glyph: Glyph.close,

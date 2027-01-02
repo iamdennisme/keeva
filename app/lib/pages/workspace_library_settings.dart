@@ -730,9 +730,10 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
     final pending = settings.pendingSettingsReadback;
     final showCredentials =
         widget.section == LibrarySettingsSection.credentials;
+    final showTransfer = widget.section == LibrarySettingsSection.transfer;
     final hasFeedback =
         _showSaveBusy ||
-        (!widget.writable && widget.saveBlock == null) ||
+        (!widget.writable && !showTransfer && widget.saveBlock == null) ||
         widget.saveBlock != null ||
         (!showCredentials && settings.pendingCredentialsReadback != null) ||
         pending != null ||
@@ -767,10 +768,11 @@ class LibrarySettingsDetailState extends State<LibrarySettingsDetail> {
           ? LibrarySettingsFeedbackPanel(
               saving: _showSaveBusy,
               reloading: _reloading,
-              writable: widget.writable,
+              writable: widget.writable || showTransfer,
               editable: _visualEditable,
               busy: _visualBusy,
               showCredentials: showCredentials,
+              showTransfer: showTransfer,
               hasRetryEdit: _retryEdit != null,
               saveBlock: widget.saveBlock,
               pendingSettingsReadback: pending,

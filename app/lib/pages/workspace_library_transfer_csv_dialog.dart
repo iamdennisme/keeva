@@ -187,10 +187,12 @@ class _WorkspaceCsvExportDialogState extends State<WorkspaceCsvExportDialog> {
               KButton(
                 l10n.commonExport,
                 key: const Key('transfer-csv-submit'),
-                kind: KButtonKind.primary,
+                kind: KButtonKind.danger,
                 capsule: true,
                 busy: _exporting,
-                onPressed: _exporting ? null : _submitCsvExport,
+                onPressed: _exporting || _passwordController.text.isEmpty
+                    ? null
+                    : _submitCsvExport,
               ),
             ],
           ),
@@ -226,9 +228,11 @@ class _WorkspaceCsvExportDialogState extends State<WorkspaceCsvExportDialog> {
                             setState(() => _revealPassword = !_revealPassword),
                 ),
                 onChanged: (_) {
-                  if (_passwordError != null) {
-                    setState(() => _passwordError = null);
-                  }
+                  setState(() {
+                    if (_passwordError != null) {
+                      _passwordError = null;
+                    }
+                  });
                 },
                 onSubmitted: (_) => _submitCsvExport(),
               ),

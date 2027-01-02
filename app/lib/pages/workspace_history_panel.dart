@@ -252,32 +252,47 @@ class WorkspaceHistoryPanelState extends State<WorkspaceHistoryPanel> {
       onPressed: () => _select(index),
       child: Padding(
         padding: const EdgeInsets.all(KSpace.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Row(
+          spacing: KSpace.sm,
           children: [
-            Text(
-              title,
-              style: ui
-                  .style(
-                    ui.type.rowTitle,
-                    color: selected
-                        ? ui.colors.onPrimaryContainer
-                        : ui.colors.onSurface,
-                  )
-                  .copyWith(
-                    fontWeight: selected ? KTypeTokens.medium : null,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    title,
+                    style: ui
+                        .style(
+                          ui.type.rowTitle,
+                          color: selected
+                              ? ui.colors.onPrimaryContainer
+                              : ui.colors.onSurface,
+                        )
+                        .copyWith(
+                          fontWeight: selected ? KTypeTokens.medium : null,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                   ),
+                  if (count > BigInt.zero)
+                    Text(
+                      subtitle,
+                      style: ui.style(
+                        ui.type.caption,
+                        color: selected
+                            ? ui.colors.onPrimaryContainer
+                            : ui.colors.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
             ),
-            if (count > BigInt.zero)
-              Text(
-                subtitle,
-                style: ui.style(
-                  ui.type.caption,
-                  color: selected
-                      ? ui.colors.onPrimaryContainer
-                      : ui.colors.onSurfaceVariant,
-                ),
+            if (widget.compact)
+              GlyphIcon(
+                Glyph.chevronRight,
+                size: KIconSize.sm,
+                color: selected
+                    ? ui.colors.onPrimaryContainer
+                    : ui.colors.onSurfaceVariant,
               ),
           ],
         ),
