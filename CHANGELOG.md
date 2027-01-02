@@ -2,6 +2,36 @@
 
 All notable changes to Keeva are documented in this file.
 
+## [1.2.5] - 2027-01-02
+
+Full diff: https://github.com/iamdennisme/keeva/compare/v1.2.4...v1.2.5
+
+### 中文
+
+#### 功能改进
+
+- **Windows 便携版数据目录隔离**：Windows 便携版应用数据与密钥统一存放在便携目录下的 `user-data` 目录中，打包脚本自动排除 `user-data` 并校验相关常量，同时更新中英文 README 说明。
+- **跨端 UI/UX 与扩展体验打磨**：修复 macOS、Android、国际化及 Chrome 扩展中的焦点管理、布局细节、反馈提示与文案问题，并在 `.gitattributes` 中将 Flutter 桌面端生成注册文件固定为 LF 换行。
+
+#### 问题修复
+
+- **分步登录与人机验证凭据保存（#32）**：桌面浏览器扩展通过 Rust WASM 导出 `is_non_submit_action`、`pick_hidden_capture_username` 与 PSL `registrable_domain`，支持拦截 `button[type=button]`、`[role=button]` 与可信 Enter 提交，并在 worker 内存中暂存第一步用户名、支持同站 HTTPS 重定向保留保存提示；新增 `U4` Google 风格分步登录 + 人机验证夹具。
+- **Android 分步登录用户名保留（#32）**：Rust 层提取隐藏保存用户名并在内存中按同源/同站与原生包名隔离暂存（TTL 5 分钟），Android 侧通过 `FLAG_DELAY_SAVE`、`clientState` 与多 `FillContext` 合并保留分步登录用户名并补齐 JNI 桥接与单测。
+- **Android 自动填充兼容模式加固**：新增 `is_password_field_hint` 文本提示兜底并排除 OTP/搜索/密保/显示密码等负向词，推断前置用户名时优先选择聚焦节点；兼容模式 `AssistStructure` 解析补齐 `EditText` 类名兜底、缺失 `TYPE_CLASS_TEXT` 的密码/邮箱变体识别及 `contentDescription` 合并去重；API 33+ `Dataset` 同步设置 `dialogPresentation` 与 `Field` presentation。
+
+### English
+
+#### Improvements
+
+- **Windows portable user-data directory**: Isolated Windows portable app data and keys under the portable `user-data` directory, excluded `user-data` in packaging scripts with constant checks, and documented the layout in both README files.
+- **Cross-platform UI/UX and extension polish**: Resolved RefineTaste audit findings across macOS, Android, i18n, and Chrome extension focus, layout, feedback, and copy; pinned Flutter desktop generated registrant files to LF in `.gitattributes`.
+
+#### Bug fixes
+
+- **Separated multi-step login capture and save offers (#32)**: Exported `is_non_submit_action`, `pick_hidden_capture_username`, and PSL `registrable_domain` from Rust via WASM to capture `button[type=button]`, `[role=button]`, and trusted Enter submits, stage step-1 usernames in worker RAM across intermediate CAPTCHA steps, and preserve save offers across same-site HTTPS redirects while keeping saved targets locked to the submission origin. Added the `U4` Google-style multi-step + CAPTCHA fixture.
+- **Android multi-step login username preservation (#32)**: Extracted hidden save usernames in Rust with 5-minute RAM staging isolated by origin/site and native package, bridged through JNI, and preserved usernames across separated Android steps using `FLAG_DELAY_SAVE`, `clientState`, and merged `FillContext` values.
+- **Android autofill compat-mode hardening**: Added `is_password_field_hint` fallback rejecting OTP/search/hint/toggle negatives and preferred focused preceding username candidates. Extended `AssistStructure` parsing with `EditText` class-name fallback, password/email input-type variations without `TYPE_CLASS_TEXT`, and deduplicated `contentDescription` merging, plus API 33+ `dialogPresentation` and per-`Field` presentations on `Dataset`.
+
 ## [1.2.4] - 2027-01-01
 
 Full diff: https://github.com/iamdennisme/keeva/compare/v1.2.3...v1.2.4
