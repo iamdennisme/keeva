@@ -388,7 +388,7 @@ class KFloatingNavItem {
   final VoidCallback onPressed;
 }
 
-/// Floating Liquid Glass capsule navigation dock for compact mobile workspaces.
+/// Floating capsule navigation dock for compact mobile workspaces.
 class KFloatingNavDock extends StatelessWidget {
   const KFloatingNavDock({super.key, required this.items});
 
@@ -397,18 +397,47 @@ class KFloatingNavDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = KUi.of(context);
-    return KGlassSurface(
-      kind: KGlassKind.toast,
-      capsule: true,
-      borderRadius: BorderRadius.circular(KRadius.pill),
-      child: Padding(
-        padding: const EdgeInsets.all(KSpace.xs),
-        child: Row(
-          spacing: KSpace.xs,
-          children: [
-            for (final item in items)
-              Expanded(child: _buildItem(context, ui, item)),
-          ],
+    final c = ui.colors;
+    final contrast = MediaQuery.highContrastOf(context);
+    final radius = BorderRadius.circular(KRadius.pill);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: ui.dark ? c.containerHigh : c.surface,
+        borderRadius: radius,
+        border: Border.all(
+          color: contrast ? c.outlineStrong : c.outline,
+          width: contrast ? KStroke.progress : KStroke.border,
+        ),
+        boxShadow: contrast
+            ? null
+            : [
+                KShadow.menuContact.resolve(
+                  c.shadowNeutral.withValues(
+                    alpha: ui.dark
+                        ? KStateOpacity.menuContactDark
+                        : KStateOpacity.menuContactLight,
+                  ),
+                ),
+                KShadow.toast.resolve(
+                  c.shadowNeutral.withValues(
+                    alpha: ui.dark
+                        ? KStateOpacity.menuAmbientDark
+                        : KStateOpacity.toastShadow,
+                  ),
+                ),
+              ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Padding(
+          padding: const EdgeInsets.all(KSpace.xs),
+          child: Row(
+            spacing: KSpace.xs,
+            children: [
+              for (final item in items)
+                Expanded(child: _buildItem(context, ui, item)),
+            ],
+          ),
         ),
       ),
     );
@@ -416,34 +445,12 @@ class KFloatingNavDock extends StatelessWidget {
 
   Widget _buildItem(BuildContext context, KUi ui, KFloatingNavItem item) {
     final c = ui.colors;
-    final glass = ui.liquid;
     final contrast = MediaQuery.highContrastOf(context);
     final selected = item.selected;
     final fg = selected ? c.onPrimaryContainer : c.onSurfaceVariant;
-    final side = selected
-        ? BorderSide(
-            color: contrast
-                ? c.primary
-                : c.primary.withValues(alpha: KStateOpacity.selectionRim),
-          )
+    final side = selected && contrast
+        ? BorderSide(color: c.primary)
         : BorderSide.none;
-    final gradient = glass && selected
-        ? KSurfaceGradient(
-            KLiquid.selectedRowAngle,
-            colors: [
-              Color.lerp(
-                c.primaryContainer,
-                c.highlight,
-                KStateOpacity.selectedRowStart,
-              )!,
-              Color.lerp(
-                c.primaryContainer,
-                ui.dark ? c.surface : c.primary,
-                KStateOpacity.selectedRowEnd,
-              )!,
-            ],
-          )
-        : null;
     return Semantics(
       selected: selected,
       child: _KPressable(
@@ -459,8 +466,6 @@ class KFloatingNavDock extends StatelessWidget {
           focusRing: ring,
           cornerRadius: KRadius.pill,
           side: side,
-          gradient: gradient,
-          sheenColor: glass && selected ? ui.workspaceRim : null,
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: ui.metrics.target),
             child: ExcludeSemantics(
@@ -547,7 +552,6 @@ class KFloatingFab extends StatelessWidget {
                     c.primary,
                   )
                 : null,
-            sheenColor: glass ? ui.workspaceSheen : null,
             shadow: glass
                 ? [
                     KShadow.button.resolve(

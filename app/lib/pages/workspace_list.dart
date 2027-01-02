@@ -107,7 +107,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
           ),
           body: _buildBody(context, page, inRecycle, chrome),
         ),
-        if (compact) _buildBottomDock(context, l, chrome, inRecycle),
+        if (compact) ..._buildBottomDock(context, l, chrome, inRecycle),
       ],
     );
     if (inheritedCache != null) return content;
@@ -398,7 +398,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     );
   }
 
-  Widget _buildBottomDock(
+  List<Widget> _buildBottomDock(
     BuildContext context,
     AppLocalizations l,
     EdgeInsetsDirectional chrome,
@@ -407,7 +407,7 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
     final keyboardOpen =
         MediaQuery.viewInsetsOf(context).bottom > 0 ||
         KAmbientCanvas.viewInsetsBottomOf(context) > 0;
-    if (keyboardOpen || inRecycle) return const SizedBox.shrink();
+    if (keyboardOpen || inRecycle) return const [];
     final ui = KUi.of(context);
     final c = ui.colors;
     final fabAction = _resolveBottomFabAction(l, inRecycle);
@@ -471,30 +471,57 @@ class _WorkspaceEntryListState extends State<WorkspaceEntryList> {
         ),
       ],
     );
-    return PositionedDirectional(
-      start: KSpace.fabEdgeMargin + chrome.start,
-      end: KSpace.fabEdgeMargin + chrome.end,
-      bottom: KSpace.fabEdgeMargin + chrome.bottom,
-      child: fabAction != null
-          ? Row(
-              spacing: KSpace.md,
-              children: [
-                Expanded(child: dock),
-                KFloatingFab(
-                  key: fabAction.key,
-                  focusNode: controls.newEntryFocus,
-                  glyph: Glyph.plus,
-                  label: fabAction.label,
-                  onPressed: fabAction.onPressed,
-                ),
-              ],
-            )
-          : Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: KLayout.entryList),
-                child: dock,
+    final scrimColor = ui.dark ? c.canvasBase : c.surface;
+    return [
+      PositionedDirectional(
+        start: 0,
+        end: 0,
+        bottom: 0,
+        height: KSpace.fabClearance + KSpace.xl + chrome.bottom,
+        child: IgnorePointer(
+          child: DecoratedBox(
+            key: const Key('workspace-bottom-dock-scrim'),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  scrimColor.withValues(alpha: 0),
+                  scrimColor,
+                  scrimColor,
+                ],
               ),
             ),
-    );
+          ),
+        ),
+      ),
+      PositionedDirectional(
+        start: KSpace.fabEdgeMargin + chrome.start,
+        end: KSpace.fabEdgeMargin + chrome.end,
+        bottom: KSpace.fabEdgeMargin + chrome.bottom,
+        child: fabAction != null
+            ? Row(
+                spacing: KSpace.md,
+                children: [
+                  Expanded(child: dock),
+                  KFloatingFab(
+                    key: fabAction.key,
+                    focusNode: controls.newEntryFocus,
+                    glyph: Glyph.plus,
+                    label: fabAction.label,
+                    onPressed: fabAction.onPressed,
+                  ),
+                ],
+              )
+            : Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: KLayout.entryList,
+                  ),
+                  child: dock,
+                ),
+              ),
+      ),
+    ];
   }
 }
