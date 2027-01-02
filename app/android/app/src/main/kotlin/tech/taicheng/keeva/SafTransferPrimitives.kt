@@ -259,8 +259,9 @@ internal object SafWriteStateMachine {
     fun <T> executeReplace(
         bytes: ByteArray,
         openTarget: () -> T,
-        writeAndSync: (T, ByteArray) -> FileIdentityValue?,
+        writeAndSync: (T, ByteArray) -> Unit,
         closeTarget: (T) -> Unit,
+        finalizeIdentity: () -> FileIdentityValue? = { null },
         errnoLookup: (Throwable) -> Int? = ::findErrnoInChain,
     ): Map<String, Any>? {
         var writeStarted = false
@@ -269,15 +270,15 @@ internal object SafWriteStateMachine {
             var closed = false
             try {
                 writeStarted = true
-                val identity = writeAndSync(handle, bytes)
+                writeAndSync(handle, bytes)
                 closeTarget(handle)
                 closed = true
-                return identity?.toMap()
             } finally {
                 if (!closed) {
                     runCatching { closeTarget(handle) }
                 }
             }
+            return runCatching { finalizeIdentity() }.getOrNull()?.toMap()
         } catch (error: Throwable) {
             throw mapFileOpError(error, writeStarted = writeStarted, errnoLookup = errnoLookup)
         } finally {

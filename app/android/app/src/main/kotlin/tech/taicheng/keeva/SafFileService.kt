@@ -245,11 +245,9 @@ internal class SafFileService internal constructor(
             SafWriteStateMachine.executeReplace(
                 bytes = bytes,
                 openTarget = { transport.openReplaceHandle(reference) },
-                writeAndSync = { handle, payload ->
-                    handle.writeAndSync(payload)
-                    handle.readIdentity()
-                },
+                writeAndSync = { handle, payload -> handle.writeAndSync(payload) },
                 closeTarget = { handle -> handle.close() },
+                finalizeIdentity = { transport.readIdentity(reference) },
                 errnoLookup = errnoLookup,
             )
         }

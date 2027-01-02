@@ -47,7 +47,6 @@ internal fun interface SafPickerGateway {
 
 internal interface SafWriteHandle {
     fun writeAndSync(bytes: ByteArray)
-    fun readIdentity(): FileIdentityValue?
     fun close()
 }
 
@@ -60,6 +59,7 @@ internal interface SafTransport {
     fun readBounded(uriString: String, maxBytes: Long): Map<String, Any?>
     fun openNewWriteHandle(uriString: String): SafWriteHandle
     fun openReplaceHandle(uriString: String): SafWriteHandle
+    fun readIdentity(uriString: String): FileIdentityValue? = readIdentityAndMeta(uriString).first
     fun readIdentityAndMeta(uriString: String): Pair<FileIdentityValue?, SafDocumentMeta>
     fun deleteIfEmpty(uriString: String)
 }
@@ -133,7 +133,6 @@ internal fun resolveDocumentWritable(
 
 private class AndroidSafWriteHandle(
     private val pfd: ParcelFileDescriptor,
-    private val identityProvider: () -> FileIdentityValue?,
 ) : SafWriteHandle {
     override fun writeAndSync(bytes: ByteArray) {
         val output = FileOutputStream(pfd.fileDescriptor)
@@ -141,8 +140,6 @@ private class AndroidSafWriteHandle(
         output.flush()
         pfd.fileDescriptor.sync()
     }
-
-    override fun readIdentity(): FileIdentityValue? = identityProvider()
 
     override fun close() {
         pfd.close()
@@ -380,13 +377,19 @@ internal class ContentResolverSafTransport(
     override fun openNewWriteHandle(uriString: String): SafWriteHandle {
         val uri = parseContentUri(uriString)
         val pfd = openWithFallbackModes(uri, listOf("rw", "w"))
-        return AndroidSafWriteHandle(pfd) { extractIdentity(uri, pfd) }
+        return AndroidSafWriteHandle(pfd)
     }
 
     override fun openReplaceHandle(uriString: String): SafWriteHandle {
         val uri = parseContentUri(uriString)
         val pfd = openWithFallbackModes(uri, listOf("rwt", "wt"))
-        return AndroidSafWriteHandle(pfd) { extractIdentity(uri, pfd) }
+        return AndroidSafWriteHandle(pfd)
+    }
+
+    override fun readIdentity(uriString: String): FileIdentityValue? {
+        val uri = parseContentUri(uriString)
+        val pfd = contentResolver.openFileDescriptor(uri, "r") ?: return null
+        return pfd.use { descriptor -> extractIdentity(uri, descriptor) }
     }
 
     override fun readIdentityAndMeta(

@@ -326,7 +326,7 @@ class SafFilesTest {
             SafWriteStateMachine.executeReplace(
                 bytes = deniedBytes,
                 openTarget = { throw SecurityException("denied") },
-                writeAndSync = { _: Unit, _ -> null },
+                writeAndSync = { _: Unit, _ -> },
                 closeTarget = {},
             )
         }
@@ -676,6 +676,51 @@ class SafFilesTest {
     }
 
     @Test
+    fun atomicReplaceReadsIdentityAfterCloseViaReadPathNotWriteHandle() {
+        val events = mutableListOf<String>()
+        val lowerFsIdentity = FileIdentityValue(
+            "com.android.externalstorage.documents",
+            "primary:Download/vault.kdbx:65029:41005",
+        )
+        val uri = "content://com.android.externalstorage.documents/document/primary%3ADownload%2Fvault.kdbx"
+        val base = FakeSafTransport().apply {
+            putFile(
+                uri = uri,
+                displayName = "vault.kdbx",
+                bytes = byteArrayOf(1, 2),
+                writable = true,
+                identity = lowerFsIdentity,
+            )
+        }
+        val transport = object : SafTransport by base {
+            override fun openReplaceHandle(uriString: String): SafWriteHandle {
+                val delegate = base.openReplaceHandle(uriString)
+                return object : SafWriteHandle {
+                    override fun writeAndSync(bytes: ByteArray) {
+                        events += "write"
+                        delegate.writeAndSync(bytes)
+                    }
+
+                    override fun close() {
+                        events += "close"
+                        delegate.close()
+                    }
+                }
+            }
+
+            override fun readIdentity(uriString: String): FileIdentityValue? {
+                events += "readIdentity"
+                return base.readIdentity(uriString)
+            }
+        }
+        val service = createService(transport) { _, onResult -> onResult(null) }
+        var replaceResult: Result<Map<String, Any>?>? = null
+        service.atomicReplace(uri, byteArrayOf(9, 8, 7)) { replaceResult = it }
+        assertEquals(lowerFsIdentity.toMap(), replaceResult!!.getOrThrow())
+        assertEquals(listOf("write", "close", "readIdentity"), events)
+    }
+
+    @Test
     fun safFilesContainsNoBannedPlatformWords() {
         val banned = listOf(
             "vault",
@@ -796,7 +841,6 @@ class SafFilesTest {
                         }
                     }
 
-                    override fun readIdentity(): FileIdentityValue? = delegate.readIdentity()
                     override fun close() = delegate.close()
                 }
             }
@@ -986,7 +1030,7 @@ class SafFilesTest {
     private class TestPosixException(val errnoCode: Int) : RuntimeException()
 
     private fun createService(
-        transport: FakeSafTransport,
+        transport: SafTransport,
         pickerGateway: SafPickerGateway,
     ): SafFileService {
         val directExecutor = Executor { runnable -> runnable.run() }
@@ -1115,10 +1159,13 @@ class SafFilesTest {
                     }
                 }
 
-                override fun readIdentity(): FileIdentityValue? = file.identity
-
                 override fun close() {}
             }
+        }
+
+        override fun readIdentity(uriString: String): FileIdentityValue? {
+            val file = files[uriString] ?: throw FileNotFoundException(uriString)
+            return file.identity
         }
 
         override fun readIdentityAndMeta(
