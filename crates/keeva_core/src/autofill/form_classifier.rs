@@ -617,6 +617,59 @@ pub fn is_login_field_name(name: &str) -> bool {
         || contains_any_substr(name, USERNAME_POSITIVE_CJK)
 }
 
+pub fn is_password_field_hint(hint: &str) -> bool {
+    if is_otp_field_hint(hint) {
+        return false;
+    }
+    const PASSWORD_NEGATIVE_WORDS: &[&str] = &[
+        "search", "query", "filter", "captcha", "sms", "smscode", "vcode", "otp", "totp", "2fa",
+        "mfa", "coupon", "promo", "voucher", "card", "cvv", "cvc", "iban", "hint", "question",
+        "answer", "forgot", "show", "hide", "toggle", "reveal", "comment", "message", "subject",
+        "title",
+    ];
+    const PASSWORD_NEGATIVE_CJK: &[&str] = &[
+        "搜索",
+        "查找",
+        "筛选",
+        "验证码",
+        "校验码",
+        "图形码",
+        "动态码",
+        "动态密码",
+        "短信密码",
+        "密码提示",
+        "密码问题",
+        "密保",
+        "忘记密码",
+        "找回密码",
+        "显示密码",
+        "隐藏密码",
+        "查看密码",
+        "银行卡",
+        "优惠",
+    ];
+    if contains_ascii_word(hint, PASSWORD_NEGATIVE_WORDS)
+        || contains_any_substr(hint, PASSWORD_NEGATIVE_CJK)
+    {
+        return false;
+    }
+    const PASSWORD_POSITIVE_WORDS: &[&str] = &[
+        "password",
+        "passwd",
+        "pswd",
+        "pwd",
+        "newpassword",
+        "currentpassword",
+        "confirmpassword",
+        "oldpassword",
+        "userpassword",
+        "loginpassword",
+    ];
+    const PASSWORD_POSITIVE_CJK: &[&str] = &["密码", "密碼"];
+    contains_ascii_word(hint, PASSWORD_POSITIVE_WORDS)
+        || contains_any_substr(hint, PASSWORD_POSITIVE_CJK)
+}
+
 pub fn is_negative_otp_hint(hint: &str) -> bool {
     contains_ascii_word(hint, OTP_NEGATIVE_WORDS) || contains_any_substr(hint, OTP_NEGATIVE_CJK)
 }
@@ -2175,5 +2228,41 @@ mod tests {
             pick_hidden_capture_username(&[field("text", "", "search username")]),
             None
         );
+    }
+
+    #[test]
+    fn is_password_field_hint_accepts_password_terms_and_rejects_negatives() {
+        for positive in [
+            "password",
+            "passwd",
+            "pswd",
+            "user_pwd",
+            "login_password",
+            "登录密码",
+            "确认新密码",
+            "密碼",
+        ] {
+            assert!(
+                is_password_field_hint(positive),
+                "expected password hint for {positive:?}"
+            );
+        }
+        for negative in [
+            "one-time password",
+            "一次性密码",
+            "forgot password",
+            "显示密码",
+            "密码提示",
+            "密码问题",
+            "短信密码",
+            "search_password",
+            "密保",
+            "email",
+        ] {
+            assert!(
+                !is_password_field_hint(negative),
+                "expected non-password hint for {negative:?}"
+            );
+        }
     }
 }

@@ -2301,3 +2301,152 @@ fn classify_assist_form_accepts_email_address_labels_and_rejects_plain_addresses
         assert_eq!(parsed.field_set, SystemFillFieldSet::Password);
     }
 }
+
+#[test]
+fn classify_assist_form_supports_compat_password_text_hints_and_rejects_negatives() {
+    for pw_node in [
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                view_hint: Some("登录密码".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_name: Some("login_password".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                view_id_entry: Some("passwd".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    ] {
+        let user_node = SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                view_hint: Some("账号".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let parsed = classify_assist_form("com.android.browser", &[user_node, pw_node]).unwrap();
+        assert_eq!(parsed.username_node, Some(0));
+        assert_eq!(parsed.password_node, Some(1));
+        assert_eq!(parsed.field_set, SystemFillFieldSet::UsernamePassword);
+        assert_eq!(
+            parsed.save_spec,
+            Some(SystemAssistSaveSpec {
+                password_node: 1,
+                confirm_password_node: None,
+                current_password_node: None,
+                username_node: Some(0),
+            })
+        );
+    }
+
+    for neg_node in [
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                view_hint: Some("密码提示".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_name: Some("forgot_password".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                view_hint: Some("一次性密码".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                view_hint: Some("短信密码".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_input_type: Some("tel".into()),
+                view_hint: Some("登录密码".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_input_type: Some("search".into()),
+                view_hint: Some("password".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    ] {
+        let parsed = classify_assist_form("com.android.browser", &[neg_node]);
+        assert!(
+            parsed.is_none_or(|form| form.password_node.is_none()),
+            "negative hint or excluded input type must not classify as password"
+        );
+    }
+}
+
+#[test]
+fn classify_assist_form_preceding_username_prefers_focused_eligible_input() {
+    let nodes = vec![
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_input_type: Some("text".into()),
+                ..Default::default()
+            },
+            is_focused: true,
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                html_input_type: Some("text".into()),
+                ..Default::default()
+            },
+            is_focused: false,
+            ..Default::default()
+        },
+        SystemAssistNode {
+            field_hint: SystemFieldHint {
+                focusable_input: true,
+                is_password: true,
+                html_input_type: Some("password".into()),
+                ..Default::default()
+            },
+            is_focused: false,
+            ..Default::default()
+        },
+    ];
+    let parsed = classify_assist_form("com.android.browser", &nodes).unwrap();
+    assert_eq!(parsed.username_node, Some(0));
+    assert_eq!(parsed.password_node, Some(2));
+    assert_eq!(parsed.field_set, SystemFillFieldSet::UsernamePassword);
+}

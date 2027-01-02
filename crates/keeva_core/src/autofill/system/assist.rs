@@ -6,7 +6,7 @@ use super::{
 use crate::autofill::form_classifier::{
     WebCaptureKind, WebFormFieldInput, has_disallowed_autocomplete, inspect_web_capture_form,
     is_current_password_hint, is_login_field_name, is_non_text_html_input, is_otp_field_hint,
-    is_preceding_username_hints_eligible, pick_hidden_capture_username,
+    is_password_field_hint, is_preceding_username_hints_eligible, pick_hidden_capture_username,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,6 +156,13 @@ fn classify_assist_node(node: &SystemAssistNode) -> Option<AssistNodeKind> {
         if is_otp_field_hint(&text_hints) {
             return Some(AssistNodeKind::Otp);
         }
+        if !matches!(
+            html_input_type.as_deref(),
+            Some("search" | "tel" | "url" | "email")
+        ) && is_password_field_hint(&text_hints)
+        {
+            return Some(AssistNodeKind::Password);
+        }
         if !hint.is_numeric && is_login_field_name(&text_hints) {
             return Some(AssistNodeKind::Username);
         }
@@ -200,7 +207,8 @@ fn is_preceding_username_candidate(node: &SystemAssistNode) -> bool {
         .map(|s| s.trim().to_ascii_lowercase())
         .unwrap_or_default();
     let text_hints = combined_field_hints(node);
-    is_preceding_username_hints_eligible(&autocomplete, &text_hints)
+    !is_password_field_hint(&text_hints)
+        && is_preceding_username_hints_eligible(&autocomplete, &text_hints)
 }
 
 fn select_assist_slot(slot: &mut Option<(usize, bool)>, index: usize, is_focused: bool) {
@@ -418,12 +426,13 @@ fn pick_hidden_save_username_node(nodes: &[SystemAssistNode]) -> Option<usize> {
             autocomplete_parts.push("email");
         }
 
+        let text_hints = combined_field_hints(node);
+        if is_password_field_hint(&text_hints) {
+            continue;
+        }
+
         mapped_indices.push(index);
-        owned_meta.push((
-            field_type,
-            autocomplete_parts.join(" "),
-            combined_field_hints(node),
-        ));
+        owned_meta.push((field_type, autocomplete_parts.join(" "), text_hints));
     }
 
     if owned_meta.is_empty() {
@@ -478,16 +487,23 @@ pub fn classify_assist_form(
 
     if username.is_none()
         && let Some((pass_idx, _)) = password
-        && let Some(inferred_idx) = (0..pass_idx)
-            .rev()
-            .find(|&idx| is_preceding_username_candidate(&nodes[idx]))
     {
-        username = Some((inferred_idx, nodes[inferred_idx].is_focused));
-        let pos = classified_kinds
-            .iter()
-            .position(|&(i, _)| i > inferred_idx)
-            .unwrap_or(classified_kinds.len());
-        classified_kinds.insert(pos, (inferred_idx, AssistNodeKind::Username));
+        let inferred = (0..pass_idx)
+            .rev()
+            .find(|&idx| nodes[idx].is_focused && is_preceding_username_candidate(&nodes[idx]))
+            .or_else(|| {
+                (0..pass_idx)
+                    .rev()
+                    .find(|&idx| is_preceding_username_candidate(&nodes[idx]))
+            });
+        if let Some(inferred_idx) = inferred {
+            username = Some((inferred_idx, nodes[inferred_idx].is_focused));
+            let pos = classified_kinds
+                .iter()
+                .position(|&(i, _)| i > inferred_idx)
+                .unwrap_or(classified_kinds.len());
+            classified_kinds.insert(pos, (inferred_idx, AssistNodeKind::Username));
+        }
     }
 
     let mapped_to_node: Vec<usize> = classified_kinds.iter().map(|&(i, _)| i).collect();
