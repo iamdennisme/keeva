@@ -89,7 +89,7 @@ Get the latest installers from [GitHub Releases](https://github.com/iamdennisme/
 2. Load extracted Chrome folders at `chrome://extensions` and Edge folders at `edge://extensions` with Developer mode enabled.
 3. Load the `.xpi` file in Firefox at `about:debugging#/runtime/this-firefox`.
 4. Install Keeva desktop on the same computer for local pairing.
-5. The Windows portable `.zip` runs without installing (app data stays in `%LOCALAPPDATA%\Keeva`). Updates open GitHub Releases instead of running the installer, and browser extension local pairing requires the installer.
+5. The Windows portable `.zip` runs without installing and stores app data in `user-data\` next to `Keeva.exe` (keep `user-data\` when upgrading). Updates open GitHub Releases instead of running the installer, and browser extension registration is managed per-user from Autofill settings.
 
 </details>
 

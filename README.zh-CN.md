@@ -89,7 +89,7 @@
 2. Chrome 在 `chrome://extensions`、Edge 在 `edge://extensions` 开启开发者模式并加载解压目录。
 3. Firefox 在 `about:debugging#/runtime/this-firefox` 临时载入 `.xpi` 文件。
 4. 同机安装 Keeva 桌面版以启用本地加密配对。
-5. Windows 便携版 `.zip` 解压即用（应用数据仍存 `%LOCALAPPDATA%\Keeva`），点击更新会打开 GitHub Releases 而不是静默运行安装器；浏览器扩展本地配对需使用安装包。
+5. Windows 便携版 `.zip` 解压即用，应用数据保存在程序目录下的 `user-data\`（升级时保留该目录即可），点击更新会打开 GitHub Releases 而不是静默运行安装器；浏览器扩展注册可在自动填充设置中按当前用户管理。
 
 </details>
 
