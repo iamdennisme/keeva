@@ -67,28 +67,45 @@ std::vector<std::string> GetCommandLineArguments() {
   return args;
 }
 
-std::wstring ExecutableDataDirectory() {
+std::optional<std::wstring> ExecutableDirectory() {
   std::wstring buffer(MAX_PATH, L'\0');
   for (;;) {
     const DWORD len =
         ::GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
     if (len == 0) {
-      return L"data";
+      return std::nullopt;
     }
     if (len < buffer.size()) {
       buffer.resize(len);
       break;
     }
     if (buffer.size() >= 32768) {
-      return L"data";
+      return std::nullopt;
     }
     buffer.resize(buffer.size() * 2, L'\0');
   }
   const size_t slash = buffer.find_last_of(L"\\/");
   if (slash == std::wstring::npos) {
+    return std::nullopt;
+  }
+  if (slash == 2 && buffer.size() >= 3 && buffer[1] == L':') {
+    return buffer.substr(0, 3);
+  }
+  if (slash == 0) {
+    return buffer.substr(0, 1);
+  }
+  return buffer.substr(0, slash);
+}
+
+std::wstring ExecutableDataDirectory() {
+  const auto dir = ExecutableDirectory();
+  if (!dir.has_value() || dir->empty()) {
     return L"data";
   }
-  return buffer.substr(0, slash) + L"\\data";
+  if (dir->back() == L'\\' || dir->back() == L'/') {
+    return *dir + L"data";
+  }
+  return *dir + L"\\data";
 }
 
 void SecureWipe(std::vector<uint8_t>& buffer) {

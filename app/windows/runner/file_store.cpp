@@ -220,9 +220,80 @@ void ApplyDialogFilters(IFileDialog* dialog, const std::vector<std::string>& ext
   dialog->SetFileTypeIndex(1);
 }
 
+std::wstring JoinWinPath(std::wstring_view base, std::wstring_view child) {
+  std::wstring out(base);
+  if (!out.empty() && out.back() != L'\\' && out.back() != L'/') {
+    out.push_back(L'\\');
+  }
+  out.append(child);
+  return out;
+}
+
 }  // namespace
 
-FileResult<std::string> ApplicationSupportDirectory() {
+bool IsSymlinkOrMountPoint(std::wstring_view path, DWORD attrs) {
+  if ((attrs & FILE_ATTRIBUTE_REPARSE_POINT) == 0) {
+    return false;
+  }
+  std::wstring trimmed(path);
+  while (trimmed.size() > 1 && (trimmed.back() == L'\\' || trimmed.back() == L'/')) {
+    if (trimmed.size() == 3 && trimmed[1] == L':') {
+      break;
+    }
+    trimmed.pop_back();
+  }
+  WIN32_FIND_DATAW data{};
+  HANDLE find = ::FindFirstFileW(trimmed.c_str(), &data);
+  if (find == INVALID_HANDLE_VALUE) {
+    return true;
+  }
+  ::FindClose(find);
+  return data.dwReserved0 == IO_REPARSE_TAG_SYMLINK ||
+         data.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT;
+}
+
+bool IsPortableDirectory(std::wstring_view exe_dir) {
+  if (exe_dir.empty()) {
+    return false;
+  }
+  const std::wstring marker = JoinWinPath(exe_dir, kPortableMarkerFilename);
+  const DWORD attrs = ::GetFileAttributesW(marker.c_str());
+  return attrs != INVALID_FILE_ATTRIBUTES &&
+         (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0 &&
+         !IsSymlinkOrMountPoint(marker, attrs);
+}
+
+FileResult<std::string> ApplicationSupportDirectoryForExecutable(std::wstring_view exe_dir) {
+  if (IsPortableDirectory(exe_dir)) {
+    const std::wstring dir = JoinWinPath(exe_dir, kPortableDataDirectoryName);
+    DWORD attrs = ::GetFileAttributesW(dir.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES) {
+      const DWORD attr_err = ::GetLastError();
+      if (attr_err != ERROR_FILE_NOT_FOUND && attr_err != ERROR_PATH_NOT_FOUND) {
+        return FileResult<std::string>::Err(MapWin32FileCode(attr_err), Win32Error(attr_err));
+      }
+      if (!::CreateDirectoryW(dir.c_str(), nullptr)) {
+        const DWORD create_err = ::GetLastError();
+        if (create_err != ERROR_ALREADY_EXISTS) {
+          return FileResult<std::string>::Err(
+              MapWin32FileCode(create_err), Win32Error(create_err));
+        }
+      }
+      attrs = ::GetFileAttributesW(dir.c_str());
+    }
+    if (attrs == INVALID_FILE_ATTRIBUTES) {
+      return FileResult<std::string>::Err("io", Win32Error(::GetLastError()));
+    }
+    if ((attrs & FILE_ATTRIBUTE_DIRECTORY) == 0 || IsSymlinkOrMountPoint(dir, attrs)) {
+      return FileResult<std::string>::Err("permissionDenied");
+    }
+    auto utf8 = Utf8FromUtf16(dir);
+    if (!utf8) {
+      return FileResult<std::string>::Err("io");
+    }
+    return FileResult<std::string>::Ok(std::move(*utf8));
+  }
+
   PWSTR raw_path = nullptr;
   const HRESULT hr = ::SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &raw_path);
   CoTaskMemGuard releaser{raw_path};
@@ -249,6 +320,12 @@ FileResult<std::string> ApplicationSupportDirectory() {
     return FileResult<std::string>::Err("io");
   }
   return FileResult<std::string>::Ok(std::move(*utf8));
+}
+
+FileResult<std::string> ApplicationSupportDirectory() {
+  const auto exe_dir = ExecutableDirectory();
+  return ApplicationSupportDirectoryForExecutable(
+      exe_dir.has_value() ? std::wstring_view(*exe_dir) : std::wstring_view{});
 }
 
 FileResult<std::string> EncodePathReference(std::wstring_view path) {

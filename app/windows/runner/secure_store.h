@@ -79,6 +79,8 @@ std::unique_ptr<HelloVerifier> CreateWinRtHelloVerifier(
     UiThreadPostFn post_to_ui = nullptr,
     OwnerHwndResolverFn resolve_owner = nullptr);
 
+std::wstring DefaultRecordDirectoryForExecutable(std::wstring_view exe_dir);
+
 class WindowsSecureStore {
  public:
   WindowsSecureStore(

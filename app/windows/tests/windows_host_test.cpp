@@ -1,8 +1,10 @@
 #include <windows.h>
 #include <commctrl.h>
+#include <winioctl.h>
 
 #include <chrono>
 #include <condition_variable>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -29,13 +31,16 @@
 namespace {
 
 using keeva::win::ApplicationSupportDirectory;
+using keeva::win::ApplicationSupportDirectoryForExecutable;
 using keeva::win::AtomicReplaceFile;
 using keeva::win::ClearClipboardIfToken;
 using keeva::win::ClipboardClearStatus;
+using keeva::win::DefaultRecordDirectoryForExecutable;
 using keeva::win::DescribePathReference;
 using keeva::win::DecodePathReference;
 using keeva::win::DroppedFileHandles;
 using keeva::win::EncodePathReference;
+using keeva::win::IsPortableDirectory;
 using keeva::win::IsSafeExternalUrl;
 using keeva::win::OpenHttpOrHttpsUrl;
 using keeva::win::ProcessClipboardImageBytes;
@@ -83,7 +88,12 @@ struct TempDir {
         }
         const std::wstring item = dir + L"\\" + fd.cFileName;
         if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
-          CleanupRecursive(item);
+          if ((fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+            ::SetFileAttributesW(item.c_str(), FILE_ATTRIBUTE_NORMAL);
+            ::RemoveDirectoryW(item.c_str());
+          } else {
+            CleanupRecursive(item);
+          }
         } else {
           ::SetFileAttributesW(item.c_str(), FILE_ATTRIBUTE_NORMAL);
           ::DeleteFileW(item.c_str());
@@ -123,12 +133,92 @@ std::vector<uint8_t> MakeTiny2x2Dib() {
   return dib;
 }
 
+bool EndsWithString(const std::string& value, const std::string& suffix) {
+  return value.size() >= suffix.size() &&
+         value.compare(value.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+bool EndsWithWString(const std::wstring& value, const std::wstring& suffix) {
+  return value.size() >= suffix.size() &&
+         value.compare(value.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+bool CreateDirectoryJunctionForTest(const std::wstring& junction_path,
+                                      const std::wstring& target_path) {
+  if (!::CreateDirectoryW(junction_path.c_str(), nullptr)) {
+    return false;
+  }
+  const std::wstring substitute_name = L"\\??\\" + target_path;
+  const std::wstring& print_name = target_path;
+  const size_t sub_bytes = substitute_name.size() * sizeof(wchar_t);
+  const size_t print_bytes = print_name.size() * sizeof(wchar_t);
+  const size_t data_bytes = sub_bytes + sizeof(wchar_t) + print_bytes + sizeof(wchar_t);
+
+  struct MountPointReparseBuffer {
+    ULONG ReparseTag;
+    USHORT ReparseDataLength;
+    USHORT Reserved;
+    USHORT SubstituteNameOffset;
+    USHORT SubstituteNameLength;
+    USHORT PrintNameOffset;
+    USHORT PrintNameLength;
+    WCHAR PathBuffer[1];
+  };
+
+  constexpr size_t kHeaderSize = offsetof(MountPointReparseBuffer, ReparseDataLength) +
+                                 sizeof(USHORT) * 2;
+  const size_t payload_offset = offsetof(MountPointReparseBuffer, PathBuffer);
+  const size_t buffer_size = payload_offset + data_bytes;
+  if (buffer_size > MAXIMUM_REPARSE_DATA_BUFFER_SIZE) {
+    ::RemoveDirectoryW(junction_path.c_str());
+    return false;
+  }
+  std::vector<uint8_t> raw(buffer_size, 0);
+  auto* reparse = reinterpret_cast<MountPointReparseBuffer*>(raw.data());
+  reparse->ReparseTag = IO_REPARSE_TAG_MOUNT_POINT;
+  reparse->ReparseDataLength = static_cast<USHORT>(buffer_size - kHeaderSize);
+  reparse->SubstituteNameOffset = 0;
+  reparse->SubstituteNameLength = static_cast<USHORT>(sub_bytes);
+  reparse->PrintNameOffset = static_cast<USHORT>(sub_bytes + sizeof(wchar_t));
+  reparse->PrintNameLength = static_cast<USHORT>(print_bytes);
+  std::memcpy(reparse->PathBuffer, substitute_name.data(), sub_bytes);
+  std::memcpy(reinterpret_cast<uint8_t*>(reparse->PathBuffer) + reparse->PrintNameOffset,
+              print_name.data(), print_bytes);
+
+  HANDLE handle = ::CreateFileW(
+      junction_path.c_str(),
+      GENERIC_WRITE,
+      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+      nullptr,
+      OPEN_EXISTING,
+      FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+      nullptr);
+  if (handle == INVALID_HANDLE_VALUE) {
+    ::RemoveDirectoryW(junction_path.c_str());
+    return false;
+  }
+  DWORD bytes_returned = 0;
+  const BOOL ok = ::DeviceIoControl(
+      handle,
+      FSCTL_SET_REPARSE_POINT,
+      raw.data(),
+      static_cast<DWORD>(raw.size()),
+      nullptr,
+      0,
+      &bytes_returned,
+      nullptr);
+  ::CloseHandle(handle);
+  if (!ok) {
+    ::RemoveDirectoryW(junction_path.c_str());
+    return false;
+  }
+  return true;
+}
+
 void TestApplicationSupportDirectory() {
   auto dir = ApplicationSupportDirectory();
   CHECK(dir.ok() && !dir.value->empty());
-  const auto suffix = std::string("\\Keeva");
-  CHECK(dir.value->size() >= suffix.size() &&
-        dir.value->compare(dir.value->size() - suffix.size(), suffix.size(), suffix) == 0);
+  CHECK(EndsWithString(*dir.value, "\\Keeva"));
   auto wide = Utf16FromUtf8(*dir.value);
   CHECK(wide.has_value());
   const DWORD attrs = ::GetFileAttributesW(wide->c_str());
@@ -1500,6 +1590,117 @@ static_assert(std::is_same_v<decltype(KeevaPlatformVTable::open_input_injection_
 static_assert(std::is_same_v<decltype(&keeva_host_trigger_global_hotkey),
                              void (*)(const char*)>);
 
+void TestPortableApplicationSupportAndSecureStoreDirectories(const TempDir& dir) {
+  using keeva::win::WindowsSecureStore;
+
+  // 1. Empty exe directory is never portable.
+  CHECK(!IsPortableDirectory(L""));
+
+  // 2. Non-portable directory uses %LOCALAPPDATA%\Keeva and does not create user-data.
+  const std::wstring installed_dir = dir.Child(L"installed_app");
+  CHECK(::CreateDirectoryW(installed_dir.c_str(), nullptr) != FALSE);
+  CHECK(!IsPortableDirectory(installed_dir));
+  auto installed_support = ApplicationSupportDirectoryForExecutable(installed_dir);
+  CHECK(installed_support.ok() && EndsWithString(*installed_support.value, "\\Keeva"));
+  CHECK(::GetFileAttributesW((installed_dir + L"\\user-data").c_str()) ==
+        INVALID_FILE_ATTRIBUTES);
+  CHECK(EndsWithWString(DefaultRecordDirectoryForExecutable(installed_dir), L"\\Keeva\\keys"));
+
+  // 3. Directory named .portable does not enable portable mode.
+  const std::wstring dir_marker_app = dir.Child(L"dir_marker_app");
+  CHECK(::CreateDirectoryW(dir_marker_app.c_str(), nullptr) != FALSE);
+  CHECK(::CreateDirectoryW((dir_marker_app + L"\\.portable").c_str(), nullptr) != FALSE);
+  CHECK(!IsPortableDirectory(dir_marker_app));
+  auto dir_marker_support = ApplicationSupportDirectoryForExecutable(dir_marker_app);
+  CHECK(dir_marker_support.ok() && EndsWithString(*dir_marker_support.value, "\\Keeva"));
+  CHECK(::GetFileAttributesW((dir_marker_app + L"\\user-data").c_str()) ==
+        INVALID_FILE_ATTRIBUTES);
+
+  // 4. Regular-file .portable with spaces and Unicode uses <exe_dir>\user-data and user-data\keys.
+  const std::wstring portable_dir = dir.Child(L"Keeva \u4fbf\u643a \u6d4b\u8bd5");
+  CHECK(::CreateDirectoryW(portable_dir.c_str(), nullptr) != FALSE);
+  WriteRawFile(portable_dir + L"\\.portable", Bytes("portable"));
+  CHECK(IsPortableDirectory(portable_dir));
+
+  const std::wstring expected_support_w = portable_dir + L"\\user-data";
+  auto expected_support_u8 = Utf8FromUtf16(expected_support_w);
+  CHECK(expected_support_u8.has_value());
+  auto support1 = ApplicationSupportDirectoryForExecutable(portable_dir);
+  CHECK(support1.ok() && *support1.value == *expected_support_u8);
+  const DWORD created_attrs = ::GetFileAttributesW(expected_support_w.c_str());
+  CHECK(created_attrs != INVALID_FILE_ATTRIBUTES &&
+        (created_attrs & FILE_ATTRIBUTE_DIRECTORY) != 0);
+  auto support2 = ApplicationSupportDirectoryForExecutable(portable_dir);
+  CHECK(support2.ok() && *support2.value == *expected_support_u8);
+  auto support_trailing = ApplicationSupportDirectoryForExecutable(portable_dir + L"\\");
+  CHECK(support_trailing.ok() && *support_trailing.value == *expected_support_u8);
+
+  const std::wstring expected_keys_w = portable_dir + L"\\user-data\\keys";
+  CHECK(DefaultRecordDirectoryForExecutable(portable_dir) == expected_keys_w);
+  CHECK(DefaultRecordDirectoryForExecutable(portable_dir + L"\\") == expected_keys_w);
+
+  {
+    FakeWrapperState tpm_state;
+    FakeHelloState hello_state;
+    WindowsSecureStore store(
+        expected_keys_w,
+        std::make_unique<FakeKeyWrapper>(&tpm_state),
+        std::make_unique<FakeHelloVerifier>(&hello_state),
+        keeva::win::CreateDpapiKeyWrapper());
+    const std::vector<uint8_t> dek(32, 0x37);
+    CHECK(store.Put(nullptr, "portable-acct", dek, "deviceUnlocked", "").ok());
+    CHECK(ListDekFiles(expected_keys_w).size() == 1);
+    auto got = store.Get(nullptr, "portable-acct", "");
+    CHECK(got.ok() && *got.value == dek);
+    CHECK(store.Delete("portable-acct").ok());
+    CHECK(ListDekFiles(expected_keys_w).empty());
+  }
+
+  // 5. Regular file at user-data fails with permissionDenied instead of falling back.
+  const std::wstring collision_dir = dir.Child(L"collision_app");
+  CHECK(::CreateDirectoryW(collision_dir.c_str(), nullptr) != FALSE);
+  WriteRawFile(collision_dir + L"\\.portable", Bytes("portable"));
+  WriteRawFile(collision_dir + L"\\user-data", Bytes("not-a-dir"));
+  auto collision_res = ApplicationSupportDirectoryForExecutable(collision_dir);
+  CHECK(!collision_res.ok() && collision_res.error->code == "permissionDenied");
+
+  // 6. Directory junctions at user-data or user-data\keys are rejected without writing to target.
+  const std::wstring junction_target = dir.Child(L"junction_target");
+  CHECK(::CreateDirectoryW(junction_target.c_str(), nullptr) != FALSE);
+
+  const std::wstring junc_app = dir.Child(L"junction_app");
+  CHECK(::CreateDirectoryW(junc_app.c_str(), nullptr) != FALSE);
+  WriteRawFile(junc_app + L"\\.portable", Bytes("portable"));
+  const std::wstring junc_user_data = junc_app + L"\\user-data";
+  CHECK(CreateDirectoryJunctionForTest(junc_user_data, junction_target));
+  auto junc_res = ApplicationSupportDirectoryForExecutable(junc_app);
+  CHECK(!junc_res.ok() && junc_res.error->code == "permissionDenied");
+  CHECK(ListDekFiles(junction_target).empty());
+  ::RemoveDirectoryW(junc_user_data.c_str());
+
+  const std::wstring junc_keys_app = dir.Child(L"junction_keys_app");
+  CHECK(::CreateDirectoryW(junc_keys_app.c_str(), nullptr) != FALSE);
+  WriteRawFile(junc_keys_app + L"\\.portable", Bytes("portable"));
+  CHECK(::CreateDirectoryW((junc_keys_app + L"\\user-data").c_str(), nullptr) != FALSE);
+  const std::wstring junc_keys_dir = DefaultRecordDirectoryForExecutable(junc_keys_app);
+  CHECK(junc_keys_dir == junc_keys_app + L"\\user-data\\keys");
+  CHECK(CreateDirectoryJunctionForTest(junc_keys_dir, junction_target));
+  {
+    FakeWrapperState tpm_state;
+    FakeWrapperState dpapi_state;
+    FakeHelloState hello_state;
+    WindowsSecureStore store(
+        junc_keys_dir,
+        std::make_unique<FakeKeyWrapper>(&tpm_state),
+        std::make_unique<FakeHelloVerifier>(&hello_state),
+        std::make_unique<FakeKeyWrapper>(&dpapi_state));
+    const std::vector<uint8_t> dek(32, 0x55);
+    CHECK(!store.Put(nullptr, "junction-acct", dek, "deviceUnlocked", "").ok());
+    CHECK(ListDekFiles(junction_target).empty());
+  }
+  ::RemoveDirectoryW(junc_keys_dir.c_str());
+}
+
 void TestWindowBoundsHooksAndWorkAreaClamping() {
   const RECT work{0, 0, 1920, 1040};
   const RECT clamped = ClampWindowRectToWorkArea(
@@ -1929,6 +2130,7 @@ int main() {
   TestResolveRootHelloOwner();
   TestHelloForegroundAndRestorePolicies();
   TestApplicationSupportDirectory();
+  TestPortableApplicationSupportAndSecureStoreDirectories(dir);
   TestReferenceRoundtripAndInvalid();
   TestReadFileBoundsReadonlyAndDirectory(dir);
   TestWriteNewFileAndAtomicReplace(dir);

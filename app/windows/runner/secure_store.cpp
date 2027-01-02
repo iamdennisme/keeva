@@ -185,13 +185,9 @@ bool ReadU32Le(const std::vector<uint8_t>& data, size_t* offset, uint32_t* out_v
 }
 
 std::wstring DefaultRecordDirectory() {
-  PWSTR raw_local = nullptr;
-  const HRESULT hr = ::SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &raw_local);
-  CoTaskMemGuard mem_guard(raw_local);
-  if (FAILED(hr) || raw_local == nullptr) {
-    return L"Keeva\\keys";
-  }
-  return std::wstring(raw_local) + L"\\Keeva\\keys";
+  const auto exe_dir = ExecutableDirectory();
+  return DefaultRecordDirectoryForExecutable(
+      exe_dir.has_value() ? std::wstring_view(*exe_dir) : std::wstring_view{});
 }
 
 void LogCorruptRecord(const wchar_t* filename, const char* reason) {
@@ -283,7 +279,8 @@ FileResult<bool> EnsureUserOnlyDirectory(const std::wstring& dir) {
   }
   const DWORD existing_attrs = ::GetFileAttributesW(dir.c_str());
   if (existing_attrs != INVALID_FILE_ATTRIBUTES) {
-    if ((existing_attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+    if ((existing_attrs & FILE_ATTRIBUTE_DIRECTORY) != 0 &&
+        !IsSymlinkOrMountPoint(dir, existing_attrs)) {
       return FileResult<bool>::Ok(true);
     }
     return FileResult<bool>::Err("failed");
@@ -327,7 +324,8 @@ FileResult<bool> EnsureUserOnlyDirectory(const std::wstring& dir) {
     if (err == ERROR_ALREADY_EXISTS) {
       const DWORD retry_attrs = ::GetFileAttributesW(dir.c_str());
       if (retry_attrs != INVALID_FILE_ATTRIBUTES &&
-          (retry_attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+          (retry_attrs & FILE_ATTRIBUTE_DIRECTORY) != 0 &&
+          !IsSymlinkOrMountPoint(dir, retry_attrs)) {
         return FileResult<bool>::Ok(true);
       }
       return FileResult<bool>::Err("failed", Win32Error(err));
@@ -1513,6 +1511,25 @@ std::unique_ptr<HelloVerifier> CreateWinRtHelloVerifier(
     OwnerHwndResolverFn resolve_owner) {
   return std::make_unique<WinRtHelloVerifier>(
       std::move(post_to_ui), std::move(resolve_owner));
+}
+
+std::wstring DefaultRecordDirectoryForExecutable(std::wstring_view exe_dir) {
+  if (IsPortableDirectory(exe_dir)) {
+    std::wstring dir(exe_dir);
+    if (!dir.empty() && dir.back() != L'\\' && dir.back() != L'/') {
+      dir.push_back(L'\\');
+    }
+    dir.append(kPortableDataDirectoryName);
+    dir.append(L"\\keys");
+    return dir;
+  }
+  PWSTR raw_local = nullptr;
+  const HRESULT hr = ::SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &raw_local);
+  CoTaskMemGuard mem_guard(raw_local);
+  if (FAILED(hr) || raw_local == nullptr) {
+    return L"Keeva\\keys";
+  }
+  return std::wstring(raw_local) + L"\\Keeva\\keys";
 }
 
 WindowsSecureStore::WindowsSecureStore(

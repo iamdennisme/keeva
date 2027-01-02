@@ -86,6 +86,12 @@ class SaveGrantStore {
   std::unordered_map<std::string, std::wstring> grants_;
 };
 
+inline constexpr wchar_t kPortableMarkerFilename[] = L".portable";
+inline constexpr wchar_t kPortableDataDirectoryName[] = L"user-data";
+
+bool IsSymlinkOrMountPoint(std::wstring_view path, DWORD attrs);
+bool IsPortableDirectory(std::wstring_view exe_dir);
+FileResult<std::string> ApplicationSupportDirectoryForExecutable(std::wstring_view exe_dir);
 FileResult<std::string> ApplicationSupportDirectory();
 
 FileResult<std::string> EncodePathReference(std::wstring_view path);
