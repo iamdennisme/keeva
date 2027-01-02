@@ -170,7 +170,7 @@ def format_dart(raw):
                           encoding='utf-8', check=True, cwd=OUT.parent).stdout
 
 def shared_glyphs(glyph_data):
-    actions = ('vault', 'star', 'tag', 'folder', 'folder-add', 'lock', 'menu', 'sidebar', 'search', 'sort', 'move',
+    actions = ('vault', 'star', 'tag', 'folder', 'folder-add', 'edit', 'lock', 'menu', 'sidebar', 'search', 'sort', 'move',
                'plus', 'copy', 'open-website', 'eye', 'eye-off', 'remove-circle', 'trash', 'more',
                'back', 'empty', 'undo', 'redo', 'password-generate', 'check', 'close', 'chevron',
                'info', 'identity', 'globe', 'note', 'timer', 'paperclip', 'versions', 'download',

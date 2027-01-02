@@ -9,6 +9,7 @@ enum Glyph {
   tag,
   folder,
   folderAdd,
+  edit,
   lock,
   menu,
   sidebar,
@@ -424,6 +425,17 @@ const Map<KIconPack, Map<Glyph, _GlyphDef>> _packGlyphs = {
         ),
       ],
     ),
+    Glyph.edit: (
+      viewBox: 24,
+      stroke: [],
+      fill: [
+        _P(
+          'M14.5 6l2-2a2.475 2.475 0 0 1 3.5 3.5l-2 2Zm-1.2 1.2l3.5 3.5-8.3 8.3-4.5 1 1-4.5Z',
+          evenOdd: false,
+          opacity: 1,
+        ),
+      ],
+    ),
     Glyph.lock: (
       viewBox: 24,
       stroke: [],
@@ -775,6 +787,27 @@ const Map<KIconPack, Map<Glyph, _GlyphDef>> _packGlyphs = {
         ),
         _P(
           'M12 11C12.4142 11 12.75 11.3358 12.75 11.75V13H14C14.4142 13 14.75 13.3358 14.75 13.75C14.75 14.1642 14.4142 14.5 14 14.5H12.75V15.75C12.75 16.1642 12.4142 16.5 12 16.5C11.5858 16.5 11.25 16.1642 11.25 15.75V14.5H10C9.58579 14.5 9.25 14.1642 9.25 13.75C9.25 13.3358 9.58579 13 10 13H11.25V11.75C11.25 11.3358 11.5858 11 12 11Z',
+          evenOdd: false,
+          opacity: 1,
+        ),
+      ],
+    ),
+    Glyph.edit: (
+      viewBox: 24,
+      stroke: [],
+      fill: [
+        _P(
+          'M13.3 7.2l3.5 3.5-8.3 8.3-4.5 1 1-4.5Z',
+          evenOdd: false,
+          opacity: 0.5,
+        ),
+        _P(
+          'M14.5 6l2-2a2.475 2.475 0 0 1 3.5 3.5l-2 2Z',
+          evenOdd: false,
+          opacity: 1,
+        ),
+        _P(
+          'M13 19.25h7a.75.75 0 0 1 0 1.5h-7a.75.75 0 0 1 0-1.5Z',
           evenOdd: false,
           opacity: 1,
         ),
@@ -1421,6 +1454,23 @@ const Map<KIconPack, Map<Glyph, _GlyphDef>> _packGlyphs = {
         ),
       ],
     ),
+    Glyph.edit: (
+      viewBox: 24,
+      stroke: [
+        _P(
+          'M16.5 4a2.475 2.475 0 0 1 3.5 3.5L8.5 19l-4.5 1 1-4.5L16.5 4Zm-2.5 2.5 3.5 3.5',
+          width: 1.5,
+          opacity: 1,
+        ),
+      ],
+      fill: [
+        _P(
+          'M13.3 7.2l3.5 3.5-8.3 8.3-4.5 1 1-4.5Z',
+          evenOdd: false,
+          opacity: 0.2,
+        ),
+      ],
+    ),
     Glyph.lock: (
       viewBox: 256,
       stroke: [],
@@ -1868,6 +1918,17 @@ const Map<KIconPack, Map<Glyph, _GlyphDef>> _packGlyphs = {
       stroke: [
         _P(
           'M13 20H8c-2.828 0-4.243 0-5.121-.879C2 18.243 2 16.828 2 14V8.492c0-2.338 0-3.507.616-4.313a3 3 0 0 1 .563-.563C3.985 3 5.154 3 7.492 3c.674 0 1.012 0 1.322.104q.125.043.245.101c.293.145.533.382 1.012.857l.777.772c.577.573.866.859 1.232 1.01c.366.15.772.15 1.586.15H16c2.828 0 4.243 0 5.121.88c.879.878.879 2.292.879 5.12v.506M19 15v6m3-3h-6',
+          width: 1.5,
+          opacity: 1,
+        ),
+      ],
+      fill: [],
+    ),
+    Glyph.edit: (
+      viewBox: 24,
+      stroke: [
+        _P(
+          'M16.5 4a2.475 2.475 0 0 1 3.5 3.5L8.5 19l-4.5 1 1-4.5L16.5 4Zm-2.5 2.5 3.5 3.5M13.5 20H20',
           width: 1.5,
           opacity: 1,
         ),

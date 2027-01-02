@@ -251,7 +251,7 @@ class GroupStructureMenu extends StatelessWidget {
           KMenuRow(
             minHeight: KPopover.contextRow,
             label: compact ? l.structureRename : l.structureRenameEllipsis,
-            reserveLeading: true,
+            leading: const GlyphIcon(Glyph.edit),
             onPressed: () => onOpen(
               StructureRequest(
                 StructureIntentView(
