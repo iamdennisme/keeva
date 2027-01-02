@@ -55,31 +55,71 @@ class KMenuAnchor extends StatefulWidget {
 
 class _KMenuAnchorState extends State<KMenuAnchor> {
   VoidCallback? _closeSheet;
+  ValueNotifier<int>? _sheetRevision;
+  bool _sheetSyncPending = false;
   late final _SheetMenuController _sheetController = _SheetMenuController(
     onOpen: _openSheet,
     onClose: () => _closeSheet?.call(),
   );
 
+  void _notifySheetChanged() {
+    if (_sheetRevision == null || _sheetSyncPending) return;
+    _sheetSyncPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _sheetSyncPending = false;
+      if (!mounted) return;
+      final revision = _sheetRevision;
+      if (revision != null) revision.value++;
+    });
+  }
+
+  @override
+  void didUpdateWidget(KMenuAnchor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_sheetController.openState) {
+      _notifySheetChanged();
+    }
+  }
+
+  @override
+  void dispose() {
+    _sheetRevision = null;
+    super.dispose();
+  }
+
   Future<void> _openSheet() async {
     if (_sheetController.openState) return;
     setState(() => _sheetController.openState = true);
     widget.onOpen?.call();
+    final revision = ValueNotifier<int>(0);
+    _sheetRevision = revision;
+    var lastChildren = widget.menuChildren;
     await showKBottomSheet<void>(
       context,
       title: widget.sheetTitle,
       grouped: true,
       builder: (_, close) {
         _closeSheet = close;
-        final sections = _buildSheetMenuSections(widget.menuChildren);
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: KSpace.sm,
-          children: sections,
+        return ValueListenableBuilder<int>(
+          valueListenable: revision,
+          builder: (_, _, _) {
+            if (mounted) lastChildren = widget.menuChildren;
+            final sections = _buildSheetMenuSections(lastChildren);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: KSpace.sm,
+              children: sections,
+            );
+          },
         );
       },
     );
     _closeSheet = null;
+    if (identical(_sheetRevision, revision)) {
+      _sheetRevision = null;
+    }
+    revision.dispose();
     if (!mounted) return;
     setState(() => _sheetController.openState = false);
     widget.onClose?.call();

@@ -1513,4 +1513,61 @@ void main() {
       await t.pumpAndSettle();
     },
   );
+
+  testWidgets(
+    'KMenuAnchor adaptiveSheet updates KSwitchRow across repeated toggles',
+    (t) async {
+      t.view.physicalSize = const Size(390, 844);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        t.view.resetPhysicalSize();
+        t.view.resetDevicePixelRatio();
+      });
+      var protected = true;
+      await t.pumpWidget(
+        _host(
+          StatefulBuilder(
+            builder: (_, setState) => KMenuAnchor(
+              adaptiveSheet: true,
+              sheetTitle: 'Password',
+              menuChildren: [
+                KSwitchRow(
+                  key: const Key('sheet-protect-switch'),
+                  leading: const GlyphIcon(Glyph.lock),
+                  title: 'Protect this field',
+                  value: protected,
+                  onChanged: (value) => setState(() => protected = value),
+                ),
+              ],
+              builder: (_, menu) => KIconAction(
+                key: const Key('open-sheet-menu'),
+                label: 'More',
+                glyph: Glyph.more,
+                onPressed: menu.open,
+              ),
+            ),
+          ),
+          platform: TargetPlatform.android,
+        ),
+      );
+
+      await t.tap(find.byKey(const Key('open-sheet-menu')));
+      await t.pumpAndSettle();
+
+      KSwitchRow readSwitch() =>
+          t.widget<KSwitchRow>(find.byKey(const Key('sheet-protect-switch')));
+
+      expect(readSwitch().value, isTrue);
+
+      await t.tap(find.byKey(const Key('sheet-protect-switch')));
+      await t.pumpAndSettle();
+      expect(protected, isFalse);
+      expect(readSwitch().value, isFalse);
+
+      await t.tap(find.byKey(const Key('sheet-protect-switch')));
+      await t.pumpAndSettle();
+      expect(protected, isTrue);
+      expect(readSwitch().value, isTrue);
+    },
+  );
 }
