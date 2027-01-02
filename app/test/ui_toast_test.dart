@@ -323,4 +323,18 @@ void main() {
     KStatusToast.dismiss(context);
     await t.pumpAndSettle();
   });
+
+  testWidgets('触屏带操作按钮的提示：图标、文案、按钮三者垂直居中对齐', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_host(platform: TargetPlatform.android, undo: () {}));
+    await t.tap(find.byKey(const Key('a')));
+    await t.pumpAndSettle();
+    final icon = t.getRect(find.byKey(const Key('k-toast-icon')));
+    final text = t.getRect(find.byKey(const Key('k-toast-text')));
+    final button = t.getRect(find.byType(KButton));
+    expect(text.center.dy, closeTo(icon.center.dy, 1));
+    expect(button.center.dy, closeTo(icon.center.dy, 1));
+  });
 }

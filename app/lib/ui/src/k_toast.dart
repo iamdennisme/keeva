@@ -226,7 +226,18 @@ class _KStatusToastState extends State<KStatusToast> {
                 children: [
                   Padding(
                     padding: EdgeInsets.only(
-                      top: topPad + (firstLine - ui.line(ui.type.control)) / 2,
+                      top:
+                          (widget.action != null ? 0.0 : topPad) +
+                          math.max(
+                            0.0,
+                            (firstLine - ui.line(ui.type.control)) / 2,
+                          ),
+                      bottom: widget.action != null
+                          ? math.max(
+                              0.0,
+                              (firstLine - ui.line(ui.type.control)) / 2,
+                            )
+                          : 0.0,
                     ),
                     child: Semantics(
                       liveRegion: true,
@@ -280,6 +291,7 @@ class _KStatusToastState extends State<KStatusToast> {
                     KButton(
                       button.label,
                       kind: KButtonKind.tonal,
+                      layout: KButtonLayout.compact,
                       capsule: true,
                       onPressed: button.onPressed,
                     ),

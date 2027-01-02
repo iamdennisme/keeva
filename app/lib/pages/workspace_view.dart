@@ -180,7 +180,7 @@ class WorkspaceState extends State<Workspace> implements WorkspaceMenuPort {
         _controller.draft == null &&
         !_controller.showDetail &&
         !_controller.inRecycle;
-    return showsDock ? KSpace.fabClearance - KSpace.lg : 0;
+    return showsDock ? KSpace.fabClearance : 0;
   }
 
   void _showToast(String message, {bool isError = false, KToastTone? tone}) {
