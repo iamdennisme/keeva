@@ -155,6 +155,7 @@
   --kl-teal: var(--kl-light-teal);
   --kl-teal-c: var(--kl-light-teal-c);
   --kl-on-teal-c: var(--kl-light-on-teal-c);
+  --kl-shadow: rgb(0 0 0 / 16%);
 }
 [data-kl-theme="dark"] {
   color-scheme: dark;
@@ -178,6 +179,7 @@
   --kl-teal: var(--kl-dark-teal);
   --kl-teal-c: var(--kl-dark-teal-c);
   --kl-on-teal-c: var(--kl-dark-on-teal-c);
+  --kl-shadow: rgb(0 0 0 / 42%);
 }
 @media (prefers-color-scheme: dark) {
   [data-kl-theme="system"] {
@@ -202,6 +204,7 @@
   --kl-teal: var(--kl-dark-teal);
   --kl-teal-c: var(--kl-dark-teal-c);
   --kl-on-teal-c: var(--kl-dark-on-teal-c);
+  --kl-shadow: rgb(0 0 0 / 42%);
 }
 }
 /* Only the copy action uses a family-specific glyph in the autofill review. */
@@ -222,11 +225,11 @@ body.kl-popup { margin: 0; inline-size: 304px; background: var(--kl-container); 
 .kl-popup .kl-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; max-height: 540px; }
 .kl-panel {
   box-sizing: border-box;
-  width: 100%; min-width: 0; max-height: min(540px, 85vh);
+  width: 100%; min-width: 0; max-height: inherit;
   overflow: auto; overscroll-behavior: contain;
   background: var(--kl-container); color: var(--kl-ink);
   border: 1px solid var(--kl-line); border-radius: 16px;
-  box-shadow: 0 10px 30px color-mix(in srgb, var(--kl-ink) 16%, transparent);
+  box-shadow: 0 10px 30px var(--kl-shadow);
   font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   text-align: start; letter-spacing: normal; direction: ltr;
   outline: none;
@@ -253,7 +256,7 @@ body.kl-popup { margin: 0; inline-size: 304px; background: var(--kl-container); 
   height: 30px; padding: 0 10px 0 6px;
   border: 1px solid var(--kl-line); border-radius: 999px;
   background: var(--kl-surface); color: var(--kl-ink);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--kl-ink) 14%, transparent);
+  box-shadow: 0 4px 14px var(--kl-shadow);
   font: 600 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   white-space: nowrap; cursor: pointer;
 }
@@ -270,7 +273,7 @@ body.kl-popup { margin: 0; inline-size: 304px; background: var(--kl-container); 
   pointer-events: auto;
   background: var(--kl-container); color: var(--kl-ink);
   border: 1px solid var(--kl-line); border-radius: 16px;
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--kl-ink) 18%, transparent);
+  box-shadow: 0 12px 32px var(--kl-shadow);
   font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   text-align: start; letter-spacing: normal; direction: ltr;
   overflow: hidden;
@@ -324,7 +327,7 @@ body.kl-popup { margin: 0; inline-size: 304px; background: var(--kl-container); 
   font-size: 12px !important; font-weight: 500 !important;
   color: var(--kl-accent) !important; white-space: nowrap;
 }
-.kl-cred-link:hover { background: var(--kl-tint) !important; }
+.kl-cred-link:hover { background: var(--kl-tint) !important; color: var(--kl-on-tint) !important; }
 .kl-cred-hint {
   display: flex; align-items: center; gap: 6px;
   padding: 7px 10px; border-radius: 10px;
@@ -451,6 +454,7 @@ body.kl-popup { margin: 0; inline-size: 304px; background: var(--kl-container); 
 .kl-notice[data-tone="error"] .kl-state-icon { color: var(--kl-on-error-container); background: var(--kl-error-container); box-shadow: 0 0 0 5px color-mix(in srgb, var(--kl-error-container) 50%, transparent); }
 .kl-state-title { display: block; font-size: 14px; font-weight: 600; color: var(--kl-ink); }
 .kl-description { margin: 4px 0 0; font-size: 12px; color: var(--kl-muted); }
+.kl-results .kl-description { margin: 0; padding: 10px 12px; }
 .kl-strip {
   display: flex; align-items: center; gap: 10px;
   min-height: 56px; padding: 12px 14px;
@@ -464,8 +468,9 @@ body.kl-popup { margin: 0; inline-size: 304px; background: var(--kl-container); 
 }
 .kl-strip-icon .kl-icon { width: 16px; height: 16px; }
 .kl-strip-text { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; color: var(--kl-ink); }
-.kl-actions { display: flex; gap: 8px; flex-wrap: nowrap; margin-top: 10px; }
-.kl-actions button { flex: 1; padding: 8px 12px; min-height: 36px; font-size: 13px; font-weight: 600; border-radius: 999px; white-space: nowrap; }
+.kl-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.kl-actions button { flex: 1 1 auto; padding: 8px 12px; min-height: 36px; font-size: 13px; font-weight: 600; border-radius: 999px; white-space: nowrap; }
+.kl-actions > :nth-child(3):last-child { flex-basis: 100%; }
 .kl-actions .kl-primary { background: var(--kl-accent); color: var(--kl-on-accent); }
 .kl-actions .kl-primary:focus-visible { outline-color: var(--kl-on-accent); outline-offset: -4px; }
 .kl-actions .kl-action { background: var(--kl-surface); border: 1px solid var(--kl-line); }
@@ -475,7 +480,7 @@ body.kl-popup { margin: 0; inline-size: 304px; background: var(--kl-container); 
 .kl-actions .kl-danger:focus-visible { outline-color: var(--kl-on-error); outline-offset: -4px; }
 .kl-panel button:active:not(:disabled) { filter: brightness(.96); }
 .kl-panel button:disabled { cursor: default; opacity: .55; }
-.kl-copy::before { content: ''; display: inline-block; width: 15px; height: 15px; vertical-align: text-bottom; margin-inline-end: 4px; background: currentColor; -webkit-mask: var(--kl-clipboard) center / contain no-repeat; }
+.kl-copy::before { content: ''; display: inline-block; width: 15px; height: 15px; vertical-align: text-bottom; margin-inline-end: 4px; background: currentColor; -webkit-mask: var(--kl-clipboard) center / contain no-repeat; mask: var(--kl-clipboard) center / contain no-repeat; }
 .kl-origins { margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--kl-surface); border: 1px solid var(--kl-line); }
 .kl-origins dt { font-size: 11px; color: var(--kl-muted); }
 .kl-destination { display: block; margin: 0 0 6px; font: 12px/1.5 ui-monospace, monospace; color: var(--kl-ink); }
@@ -488,20 +493,27 @@ body.kl-popup { margin: 0; inline-size: 304px; background: var(--kl-container); 
   animation: kl-spin .8s linear infinite;
 }
 .kl-toast {
-  position: fixed; z-index: 3; top: 16px; right: 16px;
+  position: fixed; z-index: 3; bottom: 16px; right: 16px;
+  display: inline-flex; align-items: center; gap: 8px;
   width: max-content; max-width: min(344px, calc(100vw - 24px));
   padding: 10px 14px;
   border: 1px solid var(--kl-line); border-radius: 14px;
   color: var(--kl-ink); background: var(--kl-surface);
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--kl-ink) 16%, transparent);
+  box-shadow: 0 10px 28px var(--kl-shadow);
   font: 500 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   overflow-wrap: anywhere; text-align: start; pointer-events: none;
 }
+.kl-toast::before {
+  content: ''; display: inline-block; flex: none; width: 16px; height: 16px;
+  background: currentColor;
+  -webkit-mask: var(--kl-toast-icon) center / contain no-repeat;
+  mask: var(--kl-toast-icon) center / contain no-repeat;
+}
 .kl-toast[hidden], .kl-toast:empty { display: none; }
-.kl-toast[data-tone="info"] { border-color: color-mix(in srgb, var(--kl-accent) 32%, var(--kl-line)); }
-.kl-toast[data-tone="success"] { border-color: color-mix(in srgb, var(--kl-teal) 40%, var(--kl-line)); }
-.kl-toast[data-tone="warning"] { border-color: color-mix(in srgb, var(--kl-orange) 40%, var(--kl-line)); }
-.kl-toast[data-tone="error"] { border-color: color-mix(in srgb, var(--kl-error) 40%, var(--kl-line)); color: var(--kl-error); }
+.kl-toast[data-tone="info"] { border-color: color-mix(in srgb, var(--kl-accent) 32%, var(--kl-line)); --kl-toast-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http%3A//www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%229%22/%3E%3Cpath d=%22M12 11v6M12 7.5h.01%22/%3E%3C/svg%3E"); }
+.kl-toast[data-tone="success"] { border-color: color-mix(in srgb, var(--kl-teal) 40%, var(--kl-line)); --kl-toast-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http%3A//www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 12l4 4L19 6%22/%3E%3C/svg%3E"); }
+.kl-toast[data-tone="warning"] { border-color: color-mix(in srgb, var(--kl-orange) 40%, var(--kl-line)); --kl-toast-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http%3A//www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 3L2 21h20L12 3ZM12 9v5M12 17h.01%22/%3E%3C/svg%3E"); }
+.kl-toast[data-tone="error"] { border-color: color-mix(in srgb, var(--kl-error) 40%, var(--kl-line)); color: var(--kl-error); --kl-toast-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http%3A//www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%229%22/%3E%3Cpath d=%22M12 7v6M12 17h.01%22/%3E%3C/svg%3E"); }
 :is([data-kl-material="liquid"] .kl-panel, .kl-panel[data-kl-material="liquid"]) .kl-actions button { border-radius: 999px; }
 :is([data-kl-material="liquid"] .kl-panel, .kl-panel[data-kl-material="liquid"]) .kl-search-box {
   border-radius: 999px; background: color-mix(in srgb, var(--kl-surface) 78%, transparent);
@@ -528,11 +540,13 @@ body.kl-popup { margin: 0; inline-size: 304px; background: var(--kl-container); 
 }
 @media (pointer: coarse) {
   .kl-panel :is(button,input), .kl-cred-banner button { min-height: 44px; }
+  .kl-panel :is(.kl-close, .kl-info-btn), .kl-cred-banner .kl-close { min-width: 44px; }
   .kl-panel .kl-search-clear { min-width: 44px; }
   .kl-qr-badge { min-height: 36px; }
 }
 @media (forced-colors: active) {
   .kl-panel, .kl-panel button, .kl-cred-banner, .kl-cred-banner button, .kl-trigger, .kl-qr-badge { border: 1px solid ButtonText; }
-  .kl-panel :is(button,input):focus-visible, .kl-cred-banner button:focus-visible, .kl-trigger:focus-visible, .kl-qr-badge:focus-visible { outline-color: Highlight; }
+  .kl-panel :is(button,input):focus-visible, .kl-actions :is(.kl-primary,.kl-danger):focus-visible, .kl-cred-banner :is(button,input,select):focus-visible, .kl-trigger:focus-visible, .kl-qr-badge:focus-visible { outline-color: Highlight; }
+  .kl-copy::before, .kl-toast::before { forced-color-adjust: none; background: ButtonText; }
   .kl-spinner { border-color: CanvasText; border-top-color: Highlight; }
 }

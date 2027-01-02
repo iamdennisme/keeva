@@ -111,7 +111,7 @@
     "message": "Passwords"
   },
   "heading_web_totp": {
-    "message": "Link website code"
+    "message": "Bind verification code"
   },
   "heading_copy_totp": {
     "message": "Select account to copy code"
@@ -346,7 +346,7 @@
     "message": "Form detector unavailable"
   },
   "status_classifier_unavailable_text": {
-    "message": "Rebuild or reload the Keeva extension and try again"
+    "message": "Reinstall or reload the Keeva extension and try again"
   },
   "status_reload_required_title": {
     "message": "Reload this page"
@@ -358,7 +358,7 @@
     "message": "Request expired"
   },
   "status_cancelled_text": {
-    "message": "Page or vault state changed. Click below to reload."
+    "message": "Page or vault state changed. Click below to reload"
   },
   "action_reload": {
     "message": "Reload"
@@ -520,7 +520,7 @@
     "message": "Unlock and save"
   },
   "web_cred_waiting_confirm": {
-    "message": "Waiting for confirmation…"
+    "message": "Confirm save in Keeva…"
   },
   "web_cred_update_heading": {
     "message": "Update password"

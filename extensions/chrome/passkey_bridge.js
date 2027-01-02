@@ -186,6 +186,9 @@
     if (active !== item) return;
     active = undefined;
     item.host?.remove();
+    if (item.priorFocus?.isConnected) {
+      try { item.priorFocus.focus({ preventScroll: true }); } catch { /* Focus restore failed. */ }
+    }
     if (cancel) { try { item.port?.postMessage({ op: 'cancel' }); } catch { /* Port closed. */ } }
     try { item.port?.disconnect(); } catch { /* Port closed. */ }
     if (action) respond({ id: item.id, action, ...extra });
@@ -222,6 +225,7 @@
       return;
     }
     if (!item.host) {
+      item.priorFocus = document.activeElement;
       item.host = document.createElement('div');
       item.root = item.host.attachShadow({ mode: 'closed' });
       document.documentElement.appendChild(item.host);
@@ -232,7 +236,7 @@
     const rpId = view.rpId ?? options.rp?.id ?? options.rpId ?? location.hostname;
     const style = document.createElement('style');
     const sharedCss = globalThis.KeevaAssets?.css || '';
-    style.textContent = `:host{all:initial!important;position:fixed!important;right:20px!important;top:20px!important;z-index:2147483647!important;width:min(304px,calc(100vw - 40px))!important}${sharedCss}`;
+    style.textContent = `:host{all:initial!important;position:fixed!important;right:20px!important;top:20px!important;z-index:2147483647!important;width:min(304px,calc(100vw - 40px))!important;max-height:min(540px,85vh)!important}${sharedCss}`;
     item.root.appendChild(style);
     if (typeof globalThis.KeevaUIViews?.renderPasskeyPanel === 'function') {
       const panel = globalThis.KeevaUIViews.renderPasskeyPanel(document, view, {
@@ -255,6 +259,12 @@
         },
       });
       item.root.appendChild(panel);
+      const firstFocus =
+        panel.querySelector?.('button.kl-candidate') ||
+        panel.querySelector?.('button.kl-primary') ||
+        panel.querySelector?.('button:not(:disabled)') ||
+        panel;
+      globalThis.KeevaUIViews.focusElement?.(firstFocus);
       return;
     }
     const panel = document.createElement('section');

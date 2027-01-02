@@ -134,7 +134,7 @@
     panel = document.createElement('div');
     panel.hidden = true;
     panel.style.cssText =
-      'position:fixed;pointer-events:auto;width:min(340px, 96vw);max-height:70vh;overflow:auto';
+      'position:fixed;pointer-events:auto;display:flex;flex-direction:column;width:min(340px, 96vw);max-height:70vh;overflow:visible';
     toast = document.createElement('div');
     toast.className = 'kl-toast';
     toast.hidden = true;
@@ -207,6 +207,12 @@
         event.preventDefault();
         event.stopPropagation();
         void dismissCredentialBanner();
+      } else if (qrState === 'pending' && qrContextKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        const contextKey = qrContextKey;
+        resetQrState();
+        void send({ action: 'webTotpElement', op: 'cancel', contextKey });
       }
     });
     KeevaUI.applyAppearance(surface, appearance ?? {});
@@ -226,7 +232,7 @@
     clearTimeout(toastTimer);
     if (!ensureUi()) return;
     if (!host.isConnected) document.documentElement?.append(host);
-    toast.textContent = [message.title, message.text].filter(Boolean).join(' ');
+    toast.textContent = [message.title, message.text].filter(Boolean).join(' · ');
     toast.dataset.tone = ['info', 'success', 'warning', 'error'].includes(message.tone) ? message.tone : 'info';
     toast.hidden = false;
     toastTimer = setTimeout(() => {
@@ -862,7 +868,7 @@
     } else if (qrState === 'locked' && qrContextKey) {
       const contextKey = qrContextKey;
       qrState = 'uploading';
-      setQrBadgeLabel(t('qr_saving'), { disabled: true, busy: true });
+      setQrBadgeLabel(t('waiting_unlock'), { disabled: true, busy: true });
       const view = await send({ action: 'webTotpElement', op: 'unlock', contextKey });
       if (disposed || qrContextKey !== contextKey) return;
       applyQrStatus(view);
@@ -975,19 +981,18 @@
       );
       credBanner.hidden = false;
       clearTimeout(credDismissTimer);
-      credDismissTimer = setTimeout(() => hideCredBanner(), 4200);
       return;
     }
 
     if (credBusy || status === 'saving') {
       credHeading.textContent = credMode === 'update' ? t('web_cred_updating_heading') : t('web_cred_saving_heading');
-      credBody.append(renderCredLoading(status === 'locked' ? t('waiting_unlock') : t('web_cred_saving_status')));
+      credBody.append(renderCredLoading((status === 'locked' || view.vaultLocked) ? t('waiting_unlock') : t('web_cred_saving_status')));
       credBanner.hidden = false;
       return;
     }
 
     if (status === 'locked' || view.vaultLocked) {
-      credHeading.textContent = t('web_cred_locked_heading');
+      credHeading.textContent = 'Keeva';
       credBody.append(
         renderCredStrip({
           icon: 'lock',
@@ -1048,7 +1053,7 @@
         const avatar = document.createElement('span');
         avatar.className = 'kl-avatar';
         avatar.setAttribute('aria-hidden', 'true');
-        avatar.textContent = Array.from((selected.title || 'K').trim())[0] || 'K';
+        avatar.textContent = (Array.from((selected.title || 'K').trim())[0] || 'K').toUpperCase();
         const summary = document.createElement('div');
         summary.className = 'kl-summary';
         const tEl = document.createElement('strong');
@@ -1071,7 +1076,8 @@
         for (const item of entries) {
           const opt = document.createElement('option');
           opt.value = item.entryToken;
-          opt.textContent = item.username ? `${item.title} (${item.username})` : item.title;
+          const itemTitle = item.title?.trim() || t('untitled');
+          opt.textContent = item.username ? `${itemTitle} (${item.username})` : itemTitle;
           opt.selected = item.entryToken === credSelectedToken;
           select.append(opt);
         }
@@ -1104,9 +1110,15 @@
       titleInput.placeholder = formatOriginLabel(view.origin || location.origin);
       titleInput.autocomplete = 'off';
       titleInput.spellcheck = false;
+      const onInputEnter = (event) => {
+        if (!event.isTrusted || event.isComposing || event.key !== 'Enter') return;
+        event.preventDefault();
+        onCredPrimaryClick(event);
+      };
       titleInput.addEventListener('input', () => {
         credTitleValue = titleInput.value;
       });
+      titleInput.addEventListener('keydown', onInputEnter);
       titleField.append(titleLabel, titleInput);
 
       const userField = document.createElement('label');
@@ -1124,6 +1136,7 @@
       userInput.addEventListener('input', () => {
         credUserValue = userInput.value;
       });
+      userInput.addEventListener('keydown', onInputEnter);
       userField.append(userLabel, userInput);
 
       fieldsWrap.append(titleField, userField);
@@ -1145,6 +1158,8 @@
         if (!event.isTrusted || credBusy) return;
         credMode = isUpdate ? 'save' : 'update';
         renderCredBanner();
+        const nextFocus = credBody.querySelector?.('input, select') || credBody.querySelector?.('button');
+        nextFocus?.focus?.({ preventScroll: true });
       });
       meta.append(toggleBtn);
     }

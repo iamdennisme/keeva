@@ -92,7 +92,7 @@ test('disabled filling offers open app and a secondary retry', async () => {
     return new Promise(resolve => { finish = resolve; });
   } });
   menu.show({ status: 'serviceDisabled' });
-  assert.ok(root.text.includes('浏览器填充未开启'));
+  assert.ok(root.text.includes('浏览器自动填充未开启'));
   assert.ok(root.text.includes('请在 Keeva 设置中开启自动填充'));
   assert.equal(button('打开 Keeva').className, 'kl-primary');
   button('打开 Keeva').emit('click');
@@ -260,7 +260,8 @@ test('hostChanged warns the user and requires explicit trusted click to reset an
   const requests = [];
   const { menu, root, button } = fixture({ retry: async params => { requests.push(params); return ready(); } });
   menu.show({ status: 'hostChanged' });
-  assert.ok(root.text.includes('Keeva 主机身份已变更'));
+  assert.ok(root.text.includes('Keeva 桌面端身份已变更'));
+  assert.notEqual(root.activeElement, button('重置并重新配对'));
   button('重置并重新配对').emit('click', { isTrusted: false });
   assert.deepEqual(requests, []);
   button('重置并重新配对').emit('click');
@@ -967,8 +968,23 @@ test('exclamation button toggles extension fingerprint strip and persists across
   infoBtn.emit('click');
   assert.equal(idBar.hidden, true);
   assert.equal(infoBtn.getAttribute('aria-expanded'), 'false');
+  const idCopy = root.descendants().find(n => n.className === 'kl-id-copy');
+  assert.equal(idCopy.disabled, true);
   infoBtn.emit('click');
   await settle();
   assert.equal(fetches, 1);
   assert.equal(idBar.hidden, false);
+  assert.equal(idCopy.disabled, false);
+
+  // Without navigator.clipboard.writeText, clicking copy must not claim Copied.
+  const prevNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true, writable: true });
+  try {
+    idCopy.emit('click');
+    await settle();
+    assert.equal(idCopy.textContent, '复制');
+  } finally {
+    if (prevNav) Object.defineProperty(globalThis, 'navigator', prevNav);
+    else delete globalThis.navigator;
+  }
 });

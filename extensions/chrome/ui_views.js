@@ -130,7 +130,7 @@
       tone: 'warning', icon: 'shieldAlert',
       button: ['reset_and_repair', 'retry', { pair: true, resetHost: true }, 'kl-danger'],
     },
-    busy: { title: 'status_busy_title', button: ['retry', 'retry'] },
+    busy: { title: 'status_busy_title', icon: 'clock', button: ['retry', 'retry'] },
     denied: { title: 'status_denied_title', text: 'status_denied_text', tone: 'error', icon: 'shieldAlert' },
     classifierUnavailable: {
       title: 'status_classifier_unavailable_title',
@@ -155,7 +155,7 @@
     copied: { title: 'status_copied_title', text: 'status_copied_text', tone: 'success', icon: 'check' },
     filled: { title: 'status_filled_title', tone: 'success', icon: 'check' },
   };
-  const fallbackStatusSpecKeys = { title: 'status_fallback_title', text: 'status_fallback_text' };
+  const fallbackStatusSpecKeys = { title: 'status_fallback_title', text: 'status_fallback_text', tone: 'warning', icon: 'warning' };
 
   function localizeSpec(spec) {
     if (!spec) return null;
@@ -186,6 +186,7 @@
     check: 'M5 12l4 4L19 6',
     warning: 'M12 3L2 21h20L12 3ZM12 9v5M12 17h.01',
     error: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v6M12 17h.01',
+    info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v6M12 7.5h.01',
     exclamation: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8v5M12 16.5h.01',
     clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3 2',
     qr: 'M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6z',
@@ -233,6 +234,7 @@
   }
 
   function resolveWaitingText(op, status, params) {
+    if (op === 'signPasskey') return t('waiting_verifying');
     if (op === 'unlock') return params?.openWindow ? t('waiting_open_keeva') : t('waiting_unlock');
     if (params?.launch) return status === 'serviceDisabled' ? t('waiting_open_keeva') : t('waiting_launch_keeva');
     if (params?.pair) return t('waiting_connect_keeva');
@@ -279,7 +281,12 @@
       event.preventDefault();
       focusElement(candidates[next]);
     } else if (event.key === 'Tab') {
-      const controls = [...panel.querySelectorAll('button:not(:disabled), input:not(:disabled)')];
+      const controls = [...panel.querySelectorAll('button:not(:disabled), input:not(:disabled)')]
+        .filter(el => !el.hidden && !el.closest?.('[hidden]'));
+      if (!controls.length) {
+        event.preventDefault();
+        return;
+      }
       const active = panel.getRootNode().activeElement;
       if (active === (event.shiftKey ? controls[0] : controls.at(-1))) {
         event.preventDefault();
@@ -314,15 +321,17 @@
     let idCopy = null;
     if (handlers.onToggleId) {
       infoBtn = createNode(doc, 'button', 'kl-info-btn');
-      infoBtn.append(createIcon(doc, 'exclamation'));
+      infoBtn.append(createIcon(doc, 'info'));
       infoBtn.type = 'button';
       infoBtn.setAttribute('aria-label', t('id_view_label'));
       infoBtn.setAttribute('title', t('id_view_label'));
       infoBtn.setAttribute('aria-expanded', 'false');
+      infoBtn.setAttribute('aria-controls', 'kl-id-bar');
       infoBtn.addEventListener('click', (event) => {
         if (event.isTrusted && !handlers.isDisposed()) handlers.onToggleId();
       });
       idBar = createNode(doc, 'div', 'kl-id-bar');
+      idBar.id = 'kl-id-bar';
       idBar.hidden = true;
       idBar.setAttribute('role', 'region');
       idBar.setAttribute('aria-label', t('id_region_label'));
@@ -377,6 +386,7 @@
 
   function updateClearSearch({ input, clearSearch }) {
     clearSearch.hidden = clearSearch.disabled = !input.value;
+    if (input.value) clearSearch.removeAttribute?.('aria-disabled');
   }
 
   function buildCandidateRow(doc, entry, buttonEl) {
@@ -412,7 +422,7 @@
     }
     if (view.status !== 'webTotpError') return null;
     if (view.code === 'cancelled') {
-      return { title: t(webTotpErrorKeys.cancelled.title), tone: 'info', buttons: [[t('close'), 'close', 'kl-primary']] };
+      return { title: t(webTotpErrorKeys.cancelled.title), tone: 'info', icon: 'close', buttons: [[t('close'), 'close', 'kl-primary']] };
     }
     const meta = view.errorSpec ||
       (Object.hasOwn(configuredWebTotpErrors, view.code) ? configuredWebTotpErrors[view.code] : null);
@@ -474,6 +484,7 @@
     if (view?.status === 'pairing') {
       return {
         title: t('status_pairing_title'),
+        icon: 'link',
         button: pendingPairingId ? [t('cancel_pairing'), 'cancelPairing', { pairingId: view.pairingId }] : undefined,
       };
     }
@@ -518,7 +529,7 @@
         results.append(createNode(host.doc, 'small', 'kl-group', t('group_passkey')));
         for (const pk of filtered) {
           const row = host.button('', () => host.request('signPasskey', { entryToken: pk.entryToken }), 'kl-candidate kl-passkey-candidate');
-          const primary = pk.username || pk.entryTitle || '';
+          const primary = pk.username || pk.entryTitle || t('untitled');
           const secondary = pk.userDisplayName || (pk.username ? pk.entryTitle : '');
           const avatar = createNode(host.doc, 'span', 'kl-avatar teal');
           avatar.setAttribute('aria-hidden', 'true');
@@ -621,6 +632,7 @@
     const buttons = specs.map(([label, op, params, className]) =>
       host.button(label, () => host.request(op, params), className));
     appendActions(host.doc, host.dom.body, ...buttons);
+    if (specs[0]?.[3] === 'kl-danger') return host.dom.panel;
     return buttons[0];
   }
 
@@ -635,11 +647,7 @@
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', isInlineCreate ? t('passkey_save_title') : t('group_passkey'));
     panel.addEventListener('keydown', (event) => {
-      if (event.isTrusted && event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation?.();
-        onClose();
-      }
+      handlePanelKeydown(event, panel, onClose);
     });
     const brand = createNode(doc, 'img', 'kl-brand');
     brand.src = globalThis.KeevaAssets?.brandUrl || 'brand.png';
@@ -664,7 +672,7 @@
       for (const candidate of view.items ?? []) {
         const row = createNode(doc, 'button', 'kl-candidate');
         row.type = 'button';
-        const primary = candidate.username || candidate.entryTitle || '';
+        const primary = candidate.username || candidate.entryTitle || t('untitled');
         const secondary = candidate.userDisplayName || (candidate.username ? candidate.entryTitle : '');
         const avatar = createNode(doc, 'span', 'kl-avatar teal');
         avatar.setAttribute('aria-hidden', 'true');
@@ -694,7 +702,7 @@
       unlockBtn.addEventListener('click', (event) => {
         if (event.isTrusted === true) onUnlock();
       });
-      const openBtn = createNode(doc, 'button', '', t('open_keeva'));
+      const openBtn = createNode(doc, 'button', 'kl-action', t('open_keeva'));
       openBtn.type = 'button';
       openBtn.addEventListener('click', (event) => {
         if (event.isTrusted === true) onUnlock({ openWindow: true });

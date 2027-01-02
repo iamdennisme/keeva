@@ -121,7 +121,8 @@
       const pending = ++this.version;
       this.busy = op !== 'webTotp' && op !== 'unlockWebTotp';
       this.dom.panel.setAttribute('aria-busy', 'true');
-      if (op === 'unlock' || op === 'retry') this.showWaiting(op, params);
+      if (this.busy && op !== 'query') disableButtons(this.dom.body);
+      if (op === 'unlock' || op === 'retry' || op === 'signPasskey') this.showWaiting(op, params);
       let next;
       try { next = await this.options[op](params); }
       catch { next = { status: 'offline' }; }
@@ -155,7 +156,10 @@
       this.idOpen = !this.idOpen;
       this.dom.idBar.hidden = !this.idOpen;
       this.dom.infoBtn.setAttribute('aria-expanded', String(this.idOpen));
-      if (!this.idOpen) return;
+      if (!this.idOpen) {
+        this.dom.idCopy.disabled = true;
+        return;
+      }
       if (this.clientId) {
         this.dom.idCode.textContent = this.clientId;
         this.dom.idCopy.hidden = this.dom.idCopy.disabled = false;
@@ -182,8 +186,10 @@
 
     async copyClientId() {
       if (this.disposed || !this.clientId || !this.dom.idCopy) return;
+      const writeText = globalThis.navigator?.clipboard?.writeText;
+      if (typeof writeText !== 'function') return;
       try {
-        await globalThis.navigator?.clipboard?.writeText?.(this.clientId);
+        await writeText.call(globalThis.navigator.clipboard, this.clientId);
         if (this.disposed) return;
         this.dom.idCopy.textContent = t('action_copied');
         clearTimeout(this.copyTimer);

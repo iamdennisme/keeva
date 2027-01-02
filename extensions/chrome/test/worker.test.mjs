@@ -735,7 +735,7 @@ test('a repeated QR shortcut cannot replace the pending shortcut original tab', 
 });
 
 for (const [status, title] of [
-  ['appNotRunning', 'Keeva 未启动'], ['serviceDisabled', '浏览器填充未开启'], ['hostMissing', '未找到 Keeva'],
+  ['appNotRunning', 'Keeva 未启动'], ['serviceDisabled', '浏览器自动填充未开启'], ['hostMissing', '未找到 Keeva'],
 ]) {
   test(`QR shortcut explains ${status} instead of generic offline`, async t => {
     const fixture = await shortcutWorker(t, () => ({status}));

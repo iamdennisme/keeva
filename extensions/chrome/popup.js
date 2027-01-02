@@ -40,7 +40,11 @@
     menu.destroy();
     void send('close');
   }
-  KeevaUI.applyAppearance(container);
+  function applyPopupAppearance(appearance) {
+    if (document.body) KeevaUI.applyAppearance(document.body, appearance);
+    KeevaUI.applyAppearance(container, appearance);
+  }
+  applyPopupAppearance();
   const menu = KeevaUI.mount(container, {
     surface: 'popup',
     webTotp: () => webOperation('webTotpBegin'),
@@ -90,7 +94,7 @@
     } else if (message?.action === 'pairingEnded') {
       menu.pairingEnded(message);
     } else if (message?.action === 'appearanceChanged') {
-      KeevaUI.applyAppearance(container, message.appearance);
+      applyPopupAppearance(message.appearance);
     }
   }
   chrome.runtime.onMessage.addListener(changed);

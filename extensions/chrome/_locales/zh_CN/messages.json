@@ -286,7 +286,7 @@
     "message": "Keeva 未启动"
   },
   "status_service_disabled_title": {
-    "message": "浏览器填充未开启"
+    "message": "浏览器自动填充未开启"
   },
   "status_service_disabled_text": {
     "message": "请在 Keeva 设置中开启自动填充"
@@ -328,7 +328,7 @@
     "message": "重新发起后请在 Keeva 中允许连接"
   },
   "status_host_changed_title": {
-    "message": "Keeva 主机身份已变更"
+    "message": "Keeva 桌面端身份已变更"
   },
   "status_host_changed_text": {
     "message": "仅在重装或重置 Keeva 后继续，否则请勿重新配对"
@@ -346,7 +346,7 @@
     "message": "表单识别组件不可用"
   },
   "status_classifier_unavailable_text": {
-    "message": "请重新构建或重新加载 Keeva 扩展后重试"
+    "message": "请重新安装或重新加载 Keeva 扩展后重试"
   },
   "status_reload_required_title": {
     "message": "请刷新当前页面"
@@ -511,7 +511,7 @@
     "message": "Keeva 已锁定"
   },
   "web_cred_locked_subtitle": {
-    "message": "解锁 Keeva 后自动完成保存"
+    "message": "解锁 Keeva 后继续保存"
   },
   "web_cred_ignore": {
     "message": "忽略"
@@ -520,7 +520,7 @@
     "message": "解锁并保存"
   },
   "web_cred_waiting_confirm": {
-    "message": "正在等待确认…"
+    "message": "请在 Keeva 中确认保存…"
   },
   "web_cred_update_heading": {
     "message": "更新密码"
