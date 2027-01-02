@@ -11,7 +11,7 @@ if str(TOOLS) not in sys.path:
 from installer.checksums import verify_sha256sums
 from installer.chrome_manifest import verify_manifest
 from installer.spec import load_spec
-from windows.package import PORTABLE_MARKER_FILENAME, PREVIEW_HELPER
+from windows.package import PORTABLE_DATA_DIRNAME, PORTABLE_MARKER_FILENAME, PREVIEW_HELPER
 from windows.payload import read_payload
 
 
@@ -50,8 +50,17 @@ def check_package(staging: Path, arch: str, output: Path | None = None) -> None:
             require(rel in files, f'Missing payload entry: {rel}')
         require(spec.windows.chrome_manifest_filename not in files,
                 'Prebuilt Chrome manifest must not be embedded inside payload')
+        portable_data_prefix = f'{PORTABLE_DATA_DIRNAME.lower()}/'
         require(PORTABLE_MARKER_FILENAME not in files,
                 'Portable marker must not be embedded inside setup.exe')
+        require(
+            not any(
+                rel.lower() == PORTABLE_DATA_DIRNAME.lower()
+                or rel.lower().startswith(portable_data_prefix)
+                for rel in files
+            ),
+            'Portable user-data must not be embedded inside setup.exe',
+        )
 
         root_prefix = f'{spec.app_name}-{spec.version_short}/'
         zip_files: dict[str, bytes] = {}
@@ -92,6 +101,14 @@ def check_package(staging: Path, arch: str, output: Path | None = None) -> None:
         require(
             not any(rel.lower().endswith('.pdb') for rel in zip_files),
             'Debug symbols must not be embedded inside portable ZIP',
+        )
+        require(
+            not any(
+                rel.lower() == PORTABLE_DATA_DIRNAME.lower()
+                or rel.lower().startswith(portable_data_prefix)
+                for rel in zip_files
+            ),
+            'Portable user-data must not be embedded inside portable ZIP',
         )
         for dll in spec.windows.crt_dlls:
             if (staging / dll).is_file():

@@ -13,7 +13,12 @@ if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
 
 from installer.spec import load_spec
-from windows.package import PE_MACHINES, PORTABLE_MARKER_FILENAME, verify_matching_signatures
+from windows.package import (
+    PE_MACHINES,
+    PORTABLE_DATA_DIRNAME,
+    PORTABLE_MARKER_FILENAME,
+    verify_matching_signatures,
+)
 from windows.payload import pack_payload_onto_stub, read_payload
 from windows.test_package import check_package
 
@@ -277,10 +282,27 @@ class WindowsInstallerTest(unittest.TestCase):
         self.assertIsNotNone(match, 'Missing WINDOWS_PORTABLE_MARKER_FILENAME in update.rs')
         self.assertEqual(match.group(1), PORTABLE_MARKER_FILENAME)
 
+        file_store_h = (TOOLS.parent / 'app/windows/runner/file_store.h').read_text(encoding='utf-8')
+        marker_h_match = re.search(
+            r'inline\s+constexpr\s+wchar_t\s+kPortableMarkerFilename\[\]\s*=\s*L"([^"]+)";',
+            file_store_h,
+        )
+        self.assertIsNotNone(marker_h_match, 'Missing kPortableMarkerFilename in file_store.h')
+        self.assertEqual(marker_h_match.group(1), PORTABLE_MARKER_FILENAME)
+        data_dir_h_match = re.search(
+            r'inline\s+constexpr\s+wchar_t\s+kPortableDataDirectoryName\[\]\s*=\s*L"([^"]+)";',
+            file_store_h,
+        )
+        self.assertIsNotNone(data_dir_h_match, 'Missing kPortableDataDirectoryName in file_store.h')
+        self.assertEqual(data_dir_h_match.group(1), PORTABLE_DATA_DIRNAME)
+
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             bundle = self.bundle(root, arch='x64')
             (bundle / PORTABLE_MARKER_FILENAME).write_bytes(b'stray marker')
+            stray_data = bundle / PORTABLE_DATA_DIRNAME / 'keeva' / 'settings.json'
+            stray_data.parent.mkdir(parents=True, exist_ok=True)
+            stray_data.write_bytes(b'{}')
             stub = root / 'stub.exe'
             stub.write_bytes(synthetic_pe('x64'))
             output = root / 'output'
@@ -290,11 +312,23 @@ class WindowsInstallerTest(unittest.TestCase):
             setup = output / f'{spec.app_name}-{spec.version_short}-windows-x64-setup.exe'
             _, setup_files = read_payload(setup.read_bytes())
             self.assertNotIn(PORTABLE_MARKER_FILENAME, setup_files)
+            self.assertFalse(
+                any(k.lower().startswith(f'{PORTABLE_DATA_DIRNAME.lower()}/') for k in setup_files)
+            )
             portable = output / f'{spec.app_name}-{spec.version_short}-windows-x64-portable.zip'
             with zipfile.ZipFile(portable, 'r') as zf:
-                marker_entry = f'{spec.app_name}-{spec.version_short}/{PORTABLE_MARKER_FILENAME}'
+                root_prefix = f'{spec.app_name}-{spec.version_short}/'
+                marker_entry = f'{root_prefix}{PORTABLE_MARKER_FILENAME}'
                 self.assertIn(marker_entry, zf.namelist())
                 self.assertNotEqual(zf.read(marker_entry), b'stray marker')
+                self.assertFalse(
+                    any(
+                        name.lower().startswith(
+                            f'{root_prefix.lower()}{PORTABLE_DATA_DIRNAME.lower()}/'
+                        )
+                        for name in zf.namelist()
+                    )
+                )
 
     def test_windows_dev_chrome_host_register_and_unregister(self):
         from windows import chrome_host

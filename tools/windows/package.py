@@ -20,9 +20,11 @@ from windows.payload import pack_payload_onto_stub
 PREVIEW_HELPER = r'C:\Users\合成用户\AppData\Local\Programs\Keeva\KeevaNativeMessagingHost.exe'
 PE_MACHINES = {'x64': 0x8664, 'arm64': 0xAA64}
 PORTABLE_MARKER_FILENAME = '.portable'
+PORTABLE_DATA_DIRNAME = 'user-data'
 PORTABLE_MARKER_CONTENT = (
     b'Keeva Windows portable release marker. '
-    b'In-app updates open GitHub Releases instead of running the installer.\n'
+    b'App data is stored in user-data\\ next to Keeva.exe, '
+    b'and in-app updates open GitHub Releases.\n'
 )
 
 
@@ -145,11 +147,18 @@ def collect_bundle_files(bundle: Path, crt_dir: Path | None, arch: str, spec) ->
         spec.windows.chrome_manifest_filename.lower(),
         PORTABLE_MARKER_FILENAME.lower(),
     }
+    portable_data_lower = PORTABLE_DATA_DIRNAME.lower()
+    portable_data_prefix = f'{portable_data_lower}/'
     for path in sorted(bundle.rglob('*')):
         if not path.is_file():
             continue
         rel = path.relative_to(bundle).as_posix()
-        if rel.lower() in skip_names:
+        rel_lower = rel.lower()
+        if (
+            rel_lower in skip_names
+            or rel_lower == portable_data_lower
+            or rel_lower.startswith(portable_data_prefix)
+        ):
             continue
         files.append((rel, path.read_bytes()))
     if crt_dir is not None:
