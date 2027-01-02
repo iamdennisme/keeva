@@ -36,14 +36,22 @@ private object Api33AutofillDatasetBuilder {
         authentication: IntentSender?,
         fieldIds: List<AutofillId>,
     ): Dataset {
-        val presentations = Presentations.Builder().setMenuPresentation(menuPresentation)
+        val presentations = Presentations.Builder()
+            .setMenuPresentation(menuPresentation)
+            .setDialogPresentation(menuPresentation)
         if (inlinePresentation != null) {
             presentations.setInlinePresentation(inlinePresentation)
         }
-        val datasetBuilder = Dataset.Builder(presentations.build())
+        val builtPresentations = presentations.build()
+        val datasetBuilder = Dataset.Builder(builtPresentations)
             .setAuthentication(authentication)
         for (id in fieldIds) {
-            datasetBuilder.setField(id, Field.Builder().build())
+            datasetBuilder.setField(
+                id,
+                Field.Builder()
+                    .setPresentations(builtPresentations)
+                    .build(),
+            )
         }
         return datasetBuilder.build()
     }

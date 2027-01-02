@@ -22,6 +22,8 @@ class AssistStructureParserTest {
         override val visibility: Int = View.VISIBLE,
         override val hint: String? = null,
         override val idEntry: String? = null,
+        override val className: String? = null,
+        override val contentDescription: String? = null,
         override val children: List<AssistNodeSource<String>> = emptyList(),
     ) : AssistNodeSource<String>
 
@@ -347,5 +349,100 @@ class AssistStructureParserTest {
             ),
         )
         assertEquals("second@example.invalid", overridden["user-id"])
+    }
+
+    @Test
+    fun extractFieldHintRecognizesEditTextClassNamesForCompatNodes() {
+        for (cls in listOf(
+            "android.widget.EditText",
+            "android.widget.AutoCompleteTextView",
+            "android.widget.MultiAutoCompleteTextView",
+            "androidx.appcompat.widget.AppCompatEditText",
+            "com.example.CustomEditText",
+        )) {
+            val hint = AssistStructureParser.extractFieldHint(
+                hasAutofillId = true,
+                autofillType = View.AUTOFILL_TYPE_NONE,
+                inputType = 0,
+                htmlTag = null,
+                className = cls,
+            )
+            assertTrue("Expected focusableInput=true for $cls", hint.focusableInput)
+        }
+        for (cls in listOf("android.widget.TextView", "com.example.EditTextLayout")) {
+            val hint = AssistStructureParser.extractFieldHint(
+                hasAutofillId = true,
+                autofillType = View.AUTOFILL_TYPE_NONE,
+                inputType = 0,
+                htmlTag = null,
+                className = cls,
+            )
+            assertFalse("Expected focusableInput=false for $cls", hint.focusableInput)
+        }
+    }
+
+    @Test
+    fun extractFieldHintCombinesAndDeduplicatesViewHintAndContentDescription() {
+        val descOnly = AssistStructureParser.extractFieldHint(
+            hasAutofillId = true,
+            autofillType = View.AUTOFILL_TYPE_TEXT,
+            viewHint = null,
+            contentDescription = "Email address",
+        )
+        assertEquals("Email address", descOnly.viewHint)
+
+        val duplicate = AssistStructureParser.extractFieldHint(
+            hasAutofillId = true,
+            autofillType = View.AUTOFILL_TYPE_TEXT,
+            viewHint = "Password",
+            contentDescription = "Password",
+        )
+        assertEquals("Password", duplicate.viewHint)
+
+        val distinct = AssistStructureParser.extractFieldHint(
+            hasAutofillId = true,
+            autofillType = View.AUTOFILL_TYPE_TEXT,
+            viewHint = "账号",
+            contentDescription = "Email address",
+        )
+        assertEquals("账号 Email address", distinct.viewHint)
+    }
+
+    @Test
+    fun extractFieldHintRecognizesCompatVariationsWithoutTextClass() {
+        val passwordVar = AssistStructureParser.extractFieldHint(
+            hasAutofillId = true,
+            autofillType = View.AUTOFILL_TYPE_TEXT,
+            inputType = InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        )
+        assertTrue(passwordVar.isPassword)
+
+        val webPasswordVar = AssistStructureParser.extractFieldHint(
+            hasAutofillId = true,
+            autofillType = View.AUTOFILL_TYPE_TEXT,
+            inputType = InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+        )
+        assertTrue(webPasswordVar.isPassword)
+
+        val emailVar = AssistStructureParser.extractFieldHint(
+            hasAutofillId = true,
+            autofillType = View.AUTOFILL_TYPE_TEXT,
+            inputType = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+        )
+        assertTrue(emailVar.isEmail)
+
+        val webEmailVar = AssistStructureParser.extractFieldHint(
+            hasAutofillId = true,
+            autofillType = View.AUTOFILL_TYPE_TEXT,
+            inputType = InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+        )
+        assertTrue(webEmailVar.isEmail)
+
+        val visiblePasswordNoClass = AssistStructureParser.extractFieldHint(
+            hasAutofillId = true,
+            autofillType = View.AUTOFILL_TYPE_TEXT,
+            inputType = InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+        )
+        assertFalse(visiblePasswordNoClass.isPassword)
     }
 }

@@ -37,6 +37,8 @@ internal data class AutofillNodeSnapshot<ID : Any>(
             uaAutofillHints: String? = null,
             viewHint: String? = null,
             viewIdEntry: String? = null,
+            className: String? = null,
+            contentDescription: String? = null,
             visibility: Int = View.VISIBLE,
             webDomain: String? = null,
             webScheme: String? = null,
@@ -56,6 +58,8 @@ internal data class AutofillNodeSnapshot<ID : Any>(
                 uaAutofillHints = uaAutofillHints,
                 viewHint = viewHint,
                 viewIdEntry = viewIdEntry,
+                className = className,
+                contentDescription = contentDescription,
                 visibility = visibility,
                 inputType = inputType,
             ),
@@ -103,6 +107,8 @@ internal interface AssistNodeSource<ID : Any> {
     val visibility: Int get() = View.VISIBLE
     val hint: String? get() = null
     val idEntry: String? get() = null
+    val className: String? get() = null
+    val contentDescription: String? get() = null
     val children: List<AssistNodeSource<ID>>
 }
 
@@ -123,6 +129,8 @@ private class ViewNodeAdapter(
     override val visibility: Int get() = node.visibility
     override val hint: String? get() = node.hint
     override val idEntry: String? get() = node.idEntry
+    override val className: String? get() = node.className
+    override val contentDescription: String? get() = node.contentDescription?.toString()
     override val children: List<AssistNodeSource<AutofillId>>
         get() = buildList(node.childCount) {
             for (i in 0 until node.childCount) {
@@ -149,6 +157,15 @@ internal object AssistStructureParser {
         return parseNodes(packageName, nodes, classifier)
     }
 
+    private fun isEditTextClassName(className: String?): Boolean {
+        val trimmed = className?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        return trimmed == "android.widget.EditText" ||
+            trimmed == "android.widget.AutoCompleteTextView" ||
+            trimmed == "android.widget.MultiAutoCompleteTextView" ||
+            trimmed.endsWith(".EditText") ||
+            trimmed.endsWith("EditText")
+    }
+
     internal fun extractFieldHint(
         hasAutofillId: Boolean,
         autofillType: Int = View.AUTOFILL_TYPE_NONE,
@@ -161,6 +178,8 @@ internal object AssistStructureParser {
         uaAutofillHints: String? = null,
         viewHint: String? = null,
         viewIdEntry: String? = null,
+        className: String? = null,
+        contentDescription: String? = null,
         visibility: Int = View.VISIBLE,
         inputType: Int = 0,
     ): SystemFieldHint {
@@ -168,12 +187,15 @@ internal object AssistStructureParser {
         val variation = inputType and InputType.TYPE_MASK_VARIATION
         val isTextClass = inputClass == InputType.TYPE_CLASS_TEXT
         val isNumberClass = inputClass == InputType.TYPE_CLASS_NUMBER
-        val isPassword = (isTextClass && (
+        val isUnspecifiedClass = inputClass == 0
+        val isEditTextClass = isEditTextClassName(className)
+        val isPassword = ((isTextClass || isUnspecifiedClass) && (
             variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            )) || (isNumberClass && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
-        val isEmail = isTextClass && (
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            )) ||
+            (isTextClass && variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) ||
+            (isNumberClass && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+        val isEmail = (isTextClass || isUnspecifiedClass) && (
             variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
                 variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
             )
@@ -189,8 +211,13 @@ internal object AssistStructureParser {
             autofillType != View.AUTOFILL_TYPE_NONE ||
                 autofillHints.isNotEmpty() ||
                 isHtmlInputTag ||
-                inputType != 0
+                inputType != 0 ||
+                isEditTextClass
             )
+        val combinedViewHint = listOfNotNull(
+            viewHint?.trim()?.takeIf { it.isNotEmpty() },
+            contentDescription?.trim()?.takeIf { it.isNotEmpty() },
+        ).distinct().joinToString(" ").takeIf { it.isNotEmpty() }
         return SystemFieldHint(
             isPassword = isPassword,
             isEmail = isEmail,
@@ -200,7 +227,7 @@ internal object AssistStructureParser {
             focusableInput = focusableInput,
             autofillHints = autofillHints,
             htmlInputType = htmlInputType,
-            viewHint = viewHint?.takeIf { it.isNotBlank() },
+            viewHint = combinedViewHint,
             viewIdEntry = viewIdEntry?.takeIf { it.isNotBlank() },
             htmlName = htmlName?.takeIf { it.isNotBlank() },
             htmlId = htmlId?.takeIf { it.isNotBlank() },
@@ -247,6 +274,8 @@ internal object AssistStructureParser {
             uaAutofillHints = uaAutofillHints,
             viewHint = node.hint,
             viewIdEntry = node.idEntry,
+            className = node.className,
+            contentDescription = node.contentDescription,
             visibility = node.visibility,
             inputType = node.inputType,
         )
