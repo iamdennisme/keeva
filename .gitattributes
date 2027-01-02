@@ -2,3 +2,9 @@
 crates/keeva_core/resources/eff_large_wordlist_2016.txt text eol=lf
 # The reviewed codec files and reverse patch are verified byte for byte.
 vendor/keepass/** text=auto eol=lf
+# Flutter regenerates desktop plugin registrants with LF on all platforms.
+app/linux/flutter/generated_plugin_registrant.* text eol=lf
+app/linux/flutter/generated_plugins.cmake text eol=lf
+app/macos/Flutter/GeneratedPluginRegistrant.swift text eol=lf
+app/windows/flutter/generated_plugin_registrant.* text eol=lf
+app/windows/flutter/generated_plugins.cmake text eol=lf
