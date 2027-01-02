@@ -671,9 +671,9 @@
   // Preload hidden showcase tab images on idle so switching feels instant
   function preloadShowcaseAssets() {
     var srcs = [
-      './assets/themes-showcase.webp?v=9',
-      './assets/features-workflow.webp?v=9',
-      './assets/mobile-showcase.webp?v=9',
+      './assets/themes-showcase.webp?v=10',
+      './assets/features-workflow.webp?v=10',
+      './assets/mobile-showcase.webp?v=10',
     ];
     srcs.forEach(function (src) {
       var img = new Image();
@@ -693,7 +693,7 @@
     var galleryItems = [
       {
         src: function () {
-          return state.theme === 'dark' ? './assets/hero-dark.webp?v=9' : './assets/hero-light.webp?v=9';
+          return state.theme === 'dark' ? './assets/hero-dark.webp?v=10' : './assets/hero-light.webp?v=10';
         },
         altKey: function () {
           return state.theme === 'dark' ? 'hero.imgDarkAlt' : 'hero.imgLightAlt';
@@ -701,22 +701,22 @@
         captionKey: 'hero.zoomCaption',
       },
       {
-        src: function () { return './assets/totp-showcase.webp?v=9'; },
+        src: function () { return './assets/totp-showcase.webp?v=10'; },
         altKey: function () { return 'showcase.alt.totp'; },
         captionKey: 'showcase.cap.totp',
       },
       {
-        src: function () { return './assets/themes-showcase.webp?v=9'; },
+        src: function () { return './assets/themes-showcase.webp?v=10'; },
         altKey: function () { return 'showcase.alt.themes'; },
         captionKey: 'showcase.cap.themes',
       },
       {
-        src: function () { return './assets/features-workflow.webp?v=9'; },
+        src: function () { return './assets/features-workflow.webp?v=10'; },
         altKey: function () { return 'showcase.alt.workflow'; },
         captionKey: 'showcase.cap.workflow',
       },
       {
-        src: function () { return './assets/mobile-showcase.webp?v=9'; },
+        src: function () { return './assets/mobile-showcase.webp?v=10'; },
         altKey: function () { return 'showcase.alt.mobile'; },
         captionKey: 'showcase.cap.mobile',
       },
